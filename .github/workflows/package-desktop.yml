@@ -45,7 +45,8 @@ jobs:
             artifact_glob: |
               build/desktop/doku_v*-setup.exe
               build/desktop/doku_v*-portable.zip
-          - os: macos-14
+          # macos-14 was retired by GitHub on 2026-11-02; macos-15 is arm64 too.
+          - os: macos-15
             label: macOS
             package_script: package:mac
             artifact_glob: build/desktop/*.dmg
