@@ -6,10 +6,12 @@ const {
   createMarkdownFile,
   launchDokuApp,
   prepareDokuProfile,
+  chooseMoreMenuItem,
 } = require('./helpers/dokuApp.cjs');
 
 /**
- * The in-app Guide: nine sections with icons, search with a live count,
+ * The in-app Guide: ten sections with icons (the vault one shows because
+ * the released `vault` flag is on by default), search with a live count,
  * shortcuts as a keyboard table, live rendering of the visual-block examples,
  * the full manual with a sticky outline — and a dialog whose scrollbars stay
  * inside the card.
@@ -23,12 +25,13 @@ const SECTION_TITLES = [
   'Export to PDF',
   'Typography, theme and zoom',
   'Workspace, panels and data',
+  'Vault, links and references',
   'Shortcuts and rhythm',
   'Markdown manual',
 ];
 
 async function openGuide(page) {
-  await page.getByRole('button', { name: 'Guide' }).click();
+  await chooseMoreMenuItem(page, 'Guide');
   const dialog = page.getByRole('dialog');
   await expect(dialog).toBeVisible();
   await expect(dialog.getByRole('heading', { level: 2, name: 'Guide Center' })).toBeVisible();
@@ -78,7 +81,7 @@ test.describe('Guide Center', () => {
         await expect(items.nth(index).locator('.guide-center__nav-title')).toHaveText(title);
         await expect(items.nth(index).locator('svg[data-icon]')).toBeVisible();
       }
-      await expect(dialog.getByText('9 sections')).toBeVisible();
+      await expect(dialog.getByText('10 sections')).toBeVisible();
 
       // Markdown basics was previously defined but never shown: now it is.
       await items.nth(2).click();
@@ -110,7 +113,7 @@ test.describe('Guide Center', () => {
       await nav.getByRole('button', { name: /Shortcuts and rhythm/ }).click();
       const table = dialog.locator('.guide-center__shortcuts');
       await expect(table).toBeVisible();
-      await expect(table.locator('tbody tr')).toHaveCount(9);
+      await expect(table.locator('tbody tr')).toHaveCount(10);
       await expect(table.locator('kbd').first()).toHaveText('Ctrl/Cmd');
       await expect(table).toContainText('Save the document');
       await expect(table).toContainText('Scroll the preview page');
@@ -159,7 +162,7 @@ test.describe('Guide Center', () => {
       await search.fill('');
       await expect(items).toHaveCount(SECTION_TITLES.length);
 
-      await items.nth(8).click();
+      await items.filter({ hasText: 'Markdown manual' }).click();
       await expect(dialog.getByRole('heading', { level: 3, name: 'Markdown manual' })).toBeVisible();
       const outline = dialog.getByRole('navigation', { name: 'Contents' });
       await expect(outline).toBeVisible();
@@ -207,7 +210,7 @@ test.describe('Guide Center', () => {
       expect(owners.contentOverflowY).toBe('auto');
       await page.keyboard.press('Escape');
 
-      await page.getByRole('button', { name: 'Preferences' }).click();
+      await chooseMoreMenuItem(page, 'Preferences');
       await expect(page.getByRole('dialog')).toBeVisible();
       owners = await readScrollOwners(page);
       expect(owners.dialogScrolls).toBe(false);

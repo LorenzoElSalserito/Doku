@@ -1,4 +1,11 @@
-import { useMemo, useState, type CSSProperties, type ReactNode } from 'react';
+import {
+  useMemo,
+  useState,
+  type CSSProperties,
+  type DragEvent,
+  type KeyboardEvent,
+  type ReactNode,
+} from 'react';
 import { Icon } from '@doku/ui';
 import type { WorkspaceNode } from '@doku/application';
 import { useDict } from '../../i18n/I18nProvider.js';
@@ -9,7 +16,14 @@ interface WorkspaceExplorerProps {
   onOpenFile: (path: string) => void;
   onCreateFile: () => void;
   onCreateFolder: () => void;
+  /**
+   * Drop of a note on a folder (host paths; `null` folder for the root). When
+   * present, notes can be dragged; the caller confirms the move (PLAN K2.5).
+   */
+  onMoveNote?: (filePath: string, folderPath: string | null) => void;
 }
+
+const NOTE_DRAG_TYPE = 'application/x-doku-note';
 
 export function WorkspaceExplorer({
   nodes,
@@ -17,9 +31,11 @@ export function WorkspaceExplorer({
   onOpenFile,
   onCreateFile,
   onCreateFolder,
+  onMoveNote,
 }: WorkspaceExplorerProps) {
   const dict = useDict();
   const [expandedPaths, setExpandedPaths] = useState<Record<string, boolean>>({});
+  const [focusedPath, setFocusedPath] = useState<string | null>(null);
 
   const normalizedExpanded = useMemo(() => {
     const initial: Record<string, boolean> = {};
@@ -30,6 +46,14 @@ export function WorkspaceExplorer({
     }
     return initial;
   }, [expandedPaths, nodes]);
+
+  const toggle = (path: string) =>
+    setExpandedPaths((current) => ({ ...current, [path]: !(current[path] ?? true) }));
+
+  // Roving tabindex (WAI-ARIA tree): one Tab stop, arrows move inside.
+  const visible = useMemo(() => visiblePaths(nodes, expandedPaths), [nodes, expandedPaths]);
+  const tabStop =
+    [focusedPath, activePath].find((path) => path && visible.includes(path)) ?? visible[0] ?? null;
 
   return (
     <>
@@ -51,6 +75,8 @@ export function WorkspaceExplorer({
           className="workspace-explorer"
           role="tree"
           aria-label={dict.workspace.workspaceExplorer.title}
+          onKeyDown={(event) => handleTreeKeyDown(event, toggle)}
+          {...(onMoveNote ? dropTarget(null, onMoveNote) : {})}
         >
           {nodes.map((node) => (
             <WorkspaceExplorerNode
@@ -59,13 +85,11 @@ export function WorkspaceExplorer({
               depth={0}
               activePath={activePath}
               expandedPaths={normalizedExpanded}
-              onToggle={(path) =>
-                setExpandedPaths((current) => ({
-                  ...current,
-                  [path]: !(current[path] ?? true),
-                }))
-              }
+              tabStop={tabStop}
+              onFocusPath={setFocusedPath}
+              onToggle={toggle}
               onOpenFile={onOpenFile}
+              onMoveNote={onMoveNote}
             />
           ))}
         </div>
@@ -79,8 +103,11 @@ interface WorkspaceExplorerNodeProps {
   depth: number;
   activePath?: string;
   expandedPaths: Record<string, boolean>;
+  tabStop: string | null;
+  onFocusPath: (path: string) => void;
   onToggle: (path: string) => void;
   onOpenFile: (path: string) => void;
+  onMoveNote?: (filePath: string, folderPath: string | null) => void;
 }
 
 function WorkspaceExplorerNode({
@@ -88,8 +115,11 @@ function WorkspaceExplorerNode({
   depth,
   activePath,
   expandedPaths,
+  tabStop,
+  onFocusPath,
   onToggle,
   onOpenFile,
+  onMoveNote,
 }: WorkspaceExplorerNodeProps) {
   const dict = useDict();
   const isDirectory = node.kind === 'directory';
@@ -104,6 +134,9 @@ function WorkspaceExplorerNode({
         role="treeitem"
         aria-expanded={isDirectory ? isExpanded : undefined}
         aria-current={isActive ? 'page' : undefined}
+        tabIndex={node.path === tabStop ? 0 : -1}
+        data-path={node.path}
+        onFocus={() => onFocusPath(node.path)}
         className={`workspace-explorer__item${isActive ? ' workspace-explorer__item--active' : ''}`}
         style={{ '--explorer-depth': depth } as CSSProperties}
         onClick={() => {
@@ -117,6 +150,16 @@ function WorkspaceExplorerNode({
           }
         }}
         title={`${label}: ${node.name}`}
+        draggable={onMoveNote && node.kind === 'markdown' ? true : undefined}
+        onDragStart={
+          onMoveNote && node.kind === 'markdown'
+            ? (event) => {
+                event.dataTransfer.setData(NOTE_DRAG_TYPE, node.path);
+                event.dataTransfer.effectAllowed = 'move';
+              }
+            : undefined
+        }
+        {...(onMoveNote && isDirectory ? dropTarget(node.path, onMoveNote) : {})}
       >
         <span
           className={`workspace-explorer__chevron${isExpanded ? ' workspace-explorer__chevron--open' : ''}`}
@@ -139,14 +182,46 @@ function WorkspaceExplorerNode({
               depth={depth + 1}
               activePath={activePath}
               expandedPaths={expandedPaths}
+              tabStop={tabStop}
+              onFocusPath={onFocusPath}
               onToggle={onToggle}
               onOpenFile={onOpenFile}
+              onMoveNote={onMoveNote}
             />
           ))}
         </div>
       ) : null}
     </div>
   );
+}
+
+/** Drag-over and drop handlers of a folder (or of the tree, for the root). */
+function dropTarget(
+  folderPath: string | null,
+  onMoveNote: (filePath: string, folderPath: string | null) => void,
+): {
+  onDragOver: (event: DragEvent<HTMLElement>) => void;
+  onDragLeave: (event: DragEvent<HTMLElement>) => void;
+  onDrop: (event: DragEvent<HTMLElement>) => void;
+} {
+  return {
+    onDragOver: (event) => {
+      if (!event.dataTransfer.types.includes(NOTE_DRAG_TYPE)) return;
+      event.preventDefault();
+      event.stopPropagation();
+      event.dataTransfer.dropEffect = 'move';
+      event.currentTarget.classList.add('workspace-explorer--drop');
+    },
+    onDragLeave: (event) => event.currentTarget.classList.remove('workspace-explorer--drop'),
+    onDrop: (event) => {
+      event.currentTarget.classList.remove('workspace-explorer--drop');
+      const filePath = event.dataTransfer.getData(NOTE_DRAG_TYPE);
+      if (!filePath) return;
+      event.preventDefault();
+      event.stopPropagation();
+      onMoveNote(filePath, folderPath);
+    },
+  };
 }
 
 function iconForNode(kind: WorkspaceNode['kind'], isExpanded: boolean): ReactNode {
@@ -176,4 +251,62 @@ function resolveNodeLabel(
     default:
       return dict.other;
   }
+}
+
+/** Paths of the tree items currently shown, in display order. */
+function visiblePaths(nodes: WorkspaceNode[], expanded: Record<string, boolean>): string[] {
+  const out: string[] = [];
+  const walk = (list: WorkspaceNode[]) => {
+    for (const node of list) {
+      out.push(node.path);
+      if (node.kind === 'directory' && (expanded[node.path] ?? true) && node.children) walk(node.children);
+    }
+  };
+  walk(nodes);
+  return out;
+}
+
+/**
+ * WAI-ARIA tree keys: ↑ ↓ Home End move, → opens a folder or enters it,
+ * ← closes it or goes to the parent. Enter and Space stay native (click).
+ */
+function handleTreeKeyDown(event: KeyboardEvent<HTMLElement>, toggle: (path: string) => void): void {
+  const current = (event.target as HTMLElement).closest<HTMLElement>('[role="treeitem"]');
+  if (!current) return;
+  const items = [...event.currentTarget.querySelectorAll<HTMLElement>('[role="treeitem"]')];
+  const index = items.indexOf(current);
+  const expanded = current.getAttribute('aria-expanded');
+  const path = current.dataset.path ?? '';
+  let next: HTMLElement | null | undefined;
+
+  switch (event.key) {
+    case 'ArrowDown':
+      next = items[index + 1];
+      break;
+    case 'ArrowUp':
+      next = items[index - 1];
+      break;
+    case 'Home':
+      next = items[0];
+      break;
+    case 'End':
+      next = items.at(-1);
+      break;
+    case 'ArrowRight':
+      if (expanded === 'false') toggle(path);
+      else if (expanded === 'true')
+        next = current.parentElement?.querySelector<HTMLElement>(':scope > [role="group"] [role="treeitem"]');
+      break;
+    case 'ArrowLeft':
+      if (expanded === 'true') toggle(path);
+      else
+        next = current
+          .closest('[role="group"]')
+          ?.parentElement?.querySelector<HTMLElement>(':scope > [role="treeitem"]');
+      break;
+    default:
+      return;
+  }
+  event.preventDefault();
+  next?.focus();
 }

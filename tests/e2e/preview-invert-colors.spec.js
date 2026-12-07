@@ -148,14 +148,14 @@ test.describe('preview colour inversion', () => {
       ).toBeVisible();
 
       // Switching to split view removes the zoom bar and the invert toggle.
-      await run.page.getByRole('tab', { name: 'Split' }).click();
+      await run.page.getByRole('radio', { name: 'Split' }).click();
       await expect(
         run.page.getByRole('button', { name: 'Invert preview colours' }),
       ).toHaveCount(0);
       await expect(run.page.getByRole('group', { name: 'Preview zoom' })).toHaveCount(0);
 
       // Back to preview: the toggle returns in its default (non-inverted) state.
-      await run.page.getByRole('tab', { name: 'Preview' }).click();
+      await run.page.getByRole('radio', { name: 'Preview' }).click();
       const toggle = run.page.getByRole('button', { name: 'Invert preview colours' });
       await expect(toggle).toBeVisible();
       await expect(toggle).toHaveAttribute('aria-pressed', 'false');

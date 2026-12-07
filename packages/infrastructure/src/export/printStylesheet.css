@@ -50,7 +50,7 @@
   color-scheme: light;
   /* Paper/ink palette of the preview page. */
   --print-accent: #00a3ee;
-  --print-link: #007eb8;
+  --print-link: #0070a4; /* = preview links; 5.45:1 on white (WCAG AA) */
   --print-text: #1a1816;
   --print-text-secondary: #5f5953;
   --print-border: #d9d3ca;
@@ -92,8 +92,13 @@ main {
 
 /* -------------------------------------------------------------- headings */
 
+/* The preview page is a flex column: margins between blocks add up instead
+   of collapsing. Space above headings and rules is therefore padding here
+   (paddings never collapse), so a heading after a paragraph sits at
+   1em + 1.6em, exactly as in the preview. */
 h1, h2, h3, h4, h5, h6 {
-  margin: 1.6em 0 0.5em;
+  margin: 0 0 0.5em;
+  padding-top: 1.6em;
   color: var(--print-text);
   font-family: var(--print-font-heading, "Source Serif 4", "Libertinus Serif", "Georgia", serif);
   line-height: 1.15;
@@ -104,7 +109,7 @@ h1, h2, h3, h4, h5, h6 {
 }
 
 h1 {
-  margin-top: 0;
+  padding-top: 0;
   font-size: 2.2em;
 }
 
@@ -151,6 +156,41 @@ ul, ol {
   padding-left: 1.3em;
 }
 
+ul > li {
+  list-style: none;
+  position: relative;
+}
+
+/* Bullets are drawn, not left to the renderer's marker glyph, so the preview
+   and the WeasyPrint PDF place and size them identically: a disc, a ring one
+   level down, a square below that. */
+ul > li::before {
+  content: '';
+  position: absolute;
+  top: 0.66em;
+  left: -0.85em;
+  width: 0.34em;
+  height: 0.34em;
+  box-sizing: border-box;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+ul ul > li::before {
+  border: 1px solid currentColor;
+  background: transparent;
+}
+
+ul ul ul > li::before {
+  border: 0;
+  border-radius: 0;
+  background: currentColor;
+}
+
+.doku-task-list li::before {
+  content: none;
+}
+
 li + li {
   margin-top: 0.25em;
 }
@@ -160,13 +200,13 @@ li > ol {
   margin: 0.25em 0 0;
 }
 
+/* Loose lists (items separated by blank lines): every item's paragraph is
+   followed by 1em, the last one too, as in the preview where a list item is
+   a grid cell and never lets a margin collapse through it. Padding does the
+   same here. */
 li > p {
   margin: 0;
-}
-
-ul.task-list {
-  list-style: none;
-  padding-left: 0.4em;
+  padding-bottom: 1em;
 }
 
 blockquote {
@@ -182,10 +222,15 @@ blockquote > :last-child {
   margin-bottom: 0;
 }
 
+/* 1.5em of air on both sides on top of the previous block's 1em, like the
+   preview: the line is the 1px content box, the air above it padding. */
 hr {
-  margin: 1.5em 0;
+  height: 1px;
+  margin: 0 0 1.5em;
+  padding-top: 1.5em;
   border: 0;
-  border-top: 1px solid var(--print-border);
+  background: var(--print-border);
+  background-clip: content-box;
 }
 
 a {
@@ -195,6 +240,14 @@ a {
   /* URLs have no spaces: allow a break anywhere rather than overflowing. */
   overflow-wrap: anywhere;
   word-break: break-word;
+}
+
+/* A link to another note (PRD V2.5.2) reads like a link, but a PDF of one
+   note has nowhere to send it: tableWidths.lua leaves no URL. */
+.doku-note-link {
+  color: var(--print-link);
+  text-decoration: underline;
+  text-underline-offset: 0.16em;
 }
 
 /* Bold inherits the surrounding ink, exactly like the preview. */
@@ -215,6 +268,7 @@ code {
 }
 
 pre {
+  font-size: 0.95em;
   padding: 0.9em 1em;
   border-radius: 10px;
   background: var(--print-code-bg);
@@ -368,19 +422,23 @@ caption {
    span drawn like the preview's check box. */
 .doku-task-list ul {
   list-style: none;
-  padding-left: 0.4em;
 }
 
+.doku-task-list li {
+  position: relative;
+}
+
+/* In the list indent, centred on the first line: the preview's rule. */
 .doku-task {
-  display: inline-block;
+  position: absolute;
+  box-sizing: border-box;
+  top: 0.35em; /* (line height 1.65em - box 0.95em) / 2 */
+  left: -1.3em;
   width: 0.95em;
   height: 0.95em;
-  margin-right: 0.5em;
   border: 1px solid var(--print-border);
   border-radius: 3px;
-  vertical-align: -0.14em;
   background: #ffffff;
-  position: relative;
 }
 
 .doku-task--checked {

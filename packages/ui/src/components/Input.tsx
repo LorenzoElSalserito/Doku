@@ -7,10 +7,6 @@ export const Input = forwardRef<HTMLInputElement, InputProps>(function Input(
   ref,
 ) {
   return (
-    <input
-      ref={ref}
-      className={['doku-input', className].filter(Boolean).join(' ')}
-      {...rest}
-    />
+    <input ref={ref} className={['doku-input', className].filter(Boolean).join(' ')} {...rest} />
   );
 });

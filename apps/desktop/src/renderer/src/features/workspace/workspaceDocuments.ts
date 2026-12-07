@@ -222,12 +222,13 @@ export function basenameOf(filePath: string): string {
   return normalized.slice(normalized.lastIndexOf('/') + 1);
 }
 
-export function formatTimestamp(value: string): string {
+/** Date and time in the app language (not the system one). */
+export function formatTimestamp(value: string, language: string): string {
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) {
     return value;
   }
-  return new Intl.DateTimeFormat(undefined, {
+  return new Intl.DateTimeFormat(language, {
     dateStyle: 'medium',
     timeStyle: 'short',
   }).format(date);
@@ -263,4 +264,16 @@ export function viewModeLabel(
   if (viewMode === 'preview') return dict.previewMode;
   if (viewMode === 'split') return dict.splitMode;
   return dict.writeMode;
+}
+
+/** Plain text of a Markdown snippet: no heading marks, emphasis, code ticks or link syntax. */
+export function stripMarkdown(text: string): string {
+  return text
+    .replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1')
+    .replace(/^\s{0,3}(?:#{1,6}\s+|>\s?|[-*+]\s+(?:\[[ xX]\]\s+)?|\d+[.)]\s+)/gm, '')
+    .replace(/(\*\*|__|\*|_|~~|`)(.+?)\1/g, '$2')
+    // Stored snippets are already flattened: headings can sit mid-line.
+    .replace(/(^|\s)#{1,6}\s+/g, '$1')
+    .replace(/\s+/g, ' ')
+    .trim();
 }

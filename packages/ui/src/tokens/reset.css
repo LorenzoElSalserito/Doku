@@ -30,7 +30,9 @@ h5,
 h6,
 p,
 figure,
-blockquote {
+blockquote,
+dl,
+dd {
   margin: 0;
 }
 
@@ -52,22 +54,35 @@ textarea {
   color: inherit;
 }
 
+/* Links: AA text colour and an underline, so colour is never the only cue (WCAG 1.4.1). */
 a {
-  color: var(--color-accent);
-  text-decoration: none;
+  color: var(--color-accent-strong);
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.18em;
 }
 
 a:hover {
-  text-decoration: underline;
+  text-decoration-thickness: 2px;
 }
 
 :focus-visible {
+  /* One focus language everywhere: the outline follows each control's own
+     radius, so focusing never changes its shape. */
   outline: 2px solid var(--color-focus-ring);
   outline-offset: 2px;
-  border-radius: var(--radius-xs);
 }
 
 ::selection {
   background: var(--color-accent-soft);
   color: var(--color-text-primary);
+}
+
+/* Windows high contrast / forced colours drop box-shadows, which many focus
+   rings use: draw a system-colour outline instead. */
+@media (forced-colors: active) {
+  :focus-visible {
+    outline: 2px solid CanvasText;
+    outline-offset: 2px;
+  }
 }

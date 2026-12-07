@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { PdfExportRequestSchema, type PdfExportRequest, type PdfExportResult } from '@doku/schemas';
 import { shouldInjectPandocTitle } from './markdownTitle.js';
+import { pandocFilterEnv, pandocInputFormat } from './pandocInput.js';
 import { buildLatexFontVariables, resolvePdfTypography } from './pdfTypography.js';
 import { materializeVisualAssets } from './visualAssets.js';
 
@@ -13,14 +14,6 @@ const execFileAsync = promisify(execFile);
 const DEFAULT_FONT_ASSETS_DIR = fileURLToPath(new URL('./fonts', import.meta.url));
 const DEFAULT_PREAMBLE_PATH = fileURLToPath(new URL('./latexPreamble.tex', import.meta.url));
 const DEFAULT_TABLE_FILTER_PATH = fileURLToPath(new URL('./tableWidths.lua', import.meta.url));
-
-/**
- * The bundled families are single-file variable fonts: bold and italic are
- * axes, not separate files. fontspec is told to synthesise the faces from the
- * weight/slant axes so `**bold**` and `*italic*` render in the PDF.
- */
-const VARIABLE_FONT_OPTIONS =
-  'BoldFont={*},BoldFeatures={RawFeature={axis={wght=700}}},ItalicFont={*},ItalicFeatures={RawFeature={axis={slnt=-10,ital=1}}},BoldItalicFont={*},BoldItalicFeatures={RawFeature={axis={wght=700,slnt=-10,ital=1}}}';
 
 interface LatexPdfExportServiceOptions {
   pandocPath?: string;
@@ -118,29 +111,31 @@ async function runPandoc(
     const args = [
       markdownPath,
       ...(runtime.latexRuntimeRoot ? [`--data-dir=${join(runtime.latexRuntimeRoot, 'share/pandoc')}`] : []),
-      // Same dialect as the preview: GFM without raw HTML or implicit figures.
-      '--from=gfm-raw_html-implicit_figures',
+      pandocInputFormat(input),
       '--standalone',
       `--pdf-engine=${runtime.lualatexPath}`,
       '--pdf-engine-opt=-halt-on-error',
       '--variable=papersize:a4',
       '--variable=classoption:twoside',
-      '--variable=geometry:inner=26mm,outer=16mm,top=20mm,bottom=20mm',
+      // Binding-safe text band (26 mm gutter, 16 mm outer edge) with room for
+      // the running head above and the folio below.
+      '--variable=geometry:inner=26mm,outer=16mm,top=25mm,bottom=25mm,headsep=8mm,footskip=12mm',
       '--variable=fontsize:11pt',
-      // 1.65 line height like the preview: LaTeX stretches 1.2 × font size.
-      '--variable=linestretch:1.375',
+      // Book leading: 11 on 14.7 pt (LaTeX's 1.2 × size stretched by 1.08).
+      '--variable=linestretch:1.08',
+      // Links are part of the text: ink colour, no boxes.
       '--variable=colorlinks:true',
       '--variable=linkcolor:dokulink',
       '--variable=urlcolor:dokulink',
       '--variable=citecolor:dokulink',
-      // Plain code, like the preview: no syntax colours, and every line wraps
+      '--variable=urlstyle:same',
+      // Hyphenation and quotation rules of the document's language.
+      ...(input.language ? [`--variable=lang:${input.language}`] : []),
+      // Plain monospace code: no syntax colours, and every line wraps
       // (highlighted tokens would be unbreakable macro arguments).
       '--no-highlight',
       `--include-in-header=${runtime.preamblePath}`,
       `--lua-filter=${runtime.tableFilterPath}`,
-      `--variable=mainfontoptions:${VARIABLE_FONT_OPTIONS}`,
-      `--variable=sansfontoptions:${VARIABLE_FONT_OPTIONS}`,
-      `--variable=monofontoptions:${VARIABLE_FONT_OPTIONS}`,
       ...buildLatexFontVariables(resolvePdfTypography(input.typography)),
       '--output',
       outputPath,
@@ -151,12 +146,10 @@ async function runPandoc(
     }
 
     await execFileAsync(runtime.pandocPath, args, {
-      env: buildLatexEnvironment(
-        cacheDir,
-        runtime.latexRuntimeRoot,
-        runtime.fontAssetsDir,
-        runtime.nativeLibraryDir,
-      ),
+      env: {
+        ...buildLatexEnvironment(cacheDir, runtime.latexRuntimeRoot, runtime.fontAssetsDir, runtime.nativeLibraryDir),
+        ...pandocFilterEnv(input),
+      },
     });
   } catch (error: unknown) {
     throw humanizeExportError(error);

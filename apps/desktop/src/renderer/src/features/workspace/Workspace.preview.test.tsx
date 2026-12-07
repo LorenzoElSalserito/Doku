@@ -204,7 +204,7 @@ describe('Workspace preview', () => {
       previewScroll.scrollTop = 120;
     }
 
-    fireEvent.click(screen.getByRole('tab', { name: 'Write' }));
+    fireEvent.click(screen.getByRole('radio', { name: 'Write' }));
 
     expect(previewScroll?.scrollTop).toBe(0);
     expect(monacoRefState.layout).toHaveBeenCalled();
@@ -237,7 +237,7 @@ describe('Workspace preview', () => {
     expect(splitScroller).not.toBeNull();
     expect(splitScroller).not.toHaveAttribute('tabindex');
 
-    fireEvent.click(screen.getByRole('tab', { name: 'Preview' }));
+    fireEvent.click(screen.getByRole('radio', { name: 'Preview' }));
 
     const scroller = view.container.querySelector<HTMLElement>('.workspace__preview-scroll');
     expect(scroller).not.toBeNull();
@@ -251,7 +251,7 @@ describe('Workspace preview', () => {
     mockScrollMetrics(scroller!, { clientHeight: 500, scrollHeight: 4000 });
     fireEvent.keyDown(scroller!, { key: 'ArrowDown' });
     expect(scroller!.scrollTop).toBe(48);
-    expect(screen.getByRole('tab', { name: 'Preview' })).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByRole('radio', { name: 'Preview' })).toHaveAttribute('aria-checked', 'true');
 
     requestAnimationFrameSpy.mockRestore();
   });
@@ -294,7 +294,7 @@ describe('Workspace preview', () => {
     expect(scroller!.scrollTop).toBe(0);
 
     // Focus on a plain toolbar button: still scrolls.
-    const saveButton = screen.getByRole('button', { name: 'Save' });
+    const saveButton = screen.getByRole('button', { name: 'Export' });
     saveButton.focus();
     fireEvent.keyDown(saveButton, { key: 'ArrowDown' });
     expect(scroller!.scrollTop).toBe(48);
@@ -333,7 +333,7 @@ describe('Workspace preview', () => {
     expect(scroller!.scrollTop).toBe(0);
 
     // The view-mode tab list navigates with arrows too: never hijack it.
-    const previewTab = screen.getByRole('tab', { name: 'Preview' });
+    const previewTab = screen.getByRole('radio', { name: 'Preview' });
     previewTab.focus();
     fireEvent.keyDown(previewTab, { key: 'ArrowDown' });
     expect(scroller!.scrollTop).toBe(0);

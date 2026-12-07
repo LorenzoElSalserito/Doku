@@ -1,7 +1,9 @@
-import { lazy, Suspense, type CSSProperties, type MutableRefObject } from 'react';
+import { lazy, Suspense, type CSSProperties, type MutableRefObject, type ReactNode } from 'react';
 import { Card } from '@doku/ui';
 import type { DocumentSession } from '@doku/application';
 import { useDict } from '../../i18n/I18nProvider.js';
+import type { PreviewLinks } from '../links/previewLinks.js';
+import type { EditorLinkSource } from '../links/monacoLinks.js';
 import { MarkdownPreview } from './MarkdownPreview.js';
 import type { MonacoEditorHandle } from './MonacoEditor.js';
 import { PlainTextEditor } from './PlainTextEditor.js';
@@ -28,6 +30,12 @@ const MonacoEditor = lazy(async () => {
 });
 
 interface EditorPanesProps {
+  /** Formatting toolbar shown at the top of the card (quick actions). */
+  toolbar?: ReactNode;
+  /** Note links in the preview (PLAN K2.3); absent when the `links` flag is off. */
+  previewLinks?: PreviewLinks;
+  /** Note links in the editor (PLAN K2.2). */
+  editorLinks?: EditorLinkSource | null;
   document: DocumentSession | null;
   loadState: LoadState;
   errorMessage: string | null;
@@ -54,6 +62,9 @@ interface EditorPanesProps {
 
 /** Central card: loading / error states, the editor pane and the preview pane. */
 export function EditorPanes({
+  toolbar,
+  previewLinks,
+  editorLinks,
   document,
   loadState,
   errorMessage,
@@ -104,6 +115,7 @@ export function EditorPanes({
           </div>
         ) : (
           <div className={`workspace__editor-shell workspace__editor-shell--${viewMode}`}>
+            {toolbar}
             {noticeMessage ? <div className="workspace__editor-notice">{noticeMessage}</div> : null}
             <div className={`workspace__editor-panels workspace__editor-panels--${viewMode}`}>
               {(viewMode === 'write' || viewMode === 'split') && (
@@ -148,6 +160,7 @@ export function EditorPanes({
                         onScrollChange={onEditorScrollChange}
                         onReady={onMonacoReady}
                         onError={onMonacoError}
+                        links={editorLinks}
                       />
                     </Suspense>
                   )}
@@ -190,11 +203,8 @@ export function EditorPanes({
                         content={previewContent}
                         sourcePath={document?.path}
                         emptyLabel={dict.workspace.previewEmpty}
-                        visualLabels={{
-                          loading: dict.workspace.visualBlocks.loading,
-                          fallback: dict.workspace.visualBlocks.fallback,
-                          errorTitle: dict.workspace.visualBlocks.errorTitle,
-                        }}
+                        visualLabels={dict.workspace.visualBlocks}
+                        links={previewLinks}
                       />
                     </div>
                   </div>

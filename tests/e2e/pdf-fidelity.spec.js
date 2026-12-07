@@ -23,9 +23,10 @@ const {
 } = require('./helpers/pdfAudit.cjs');
 
 /**
- * Both PDF profiles must be the printed twin of the preview page: a realistic
- * document (tables of every width, task lists, nested lists, code, footnote)
- * exports with no clipped text, no word split across lines inside a table
+ * Both PDF profiles keep the preview's content and table layout (the web one
+ * is its printed twin, the typographic one a book): a realistic document
+ * (tables of every width, task lists, nested lists, code, footnote) exports
+ * with no clipped text, no word split across lines inside a table
  * that fits, the same column proportions as the preview, and real ink on the
  * page (a regression once turned the whole body near-white).
  */
@@ -44,15 +45,17 @@ const WHOLE_WORDS = [
 ];
 
 const PROFILES = [
-  { tab: 'Typographic', name: 'lualatex', available: hasLatexExportRuntime },
-  { tab: 'Web/print', name: 'weasy', available: hasWeasyExportRuntime },
+  // The book profile hangs punctuation and hyphens a hair into the margin
+  // (microtype's optical margin alignment): up to ~2.5pt, never clipped.
+  { tab: 'Typographic', name: 'lualatex', available: hasLatexExportRuntime, edgeTolerance: 4 },
+  { tab: 'Web/print', name: 'weasy', available: hasWeasyExportRuntime, edgeTolerance: 1.5 },
 ];
 
 async function exportPdf(page, profileTab) {
   await page.getByRole('button', { name: 'Export' }).click();
-  const profiles = page.getByRole('tablist', { name: 'PDF profile' });
+  const profiles = page.getByRole('radiogroup', { name: 'PDF profile' });
   await profiles.waitFor({ state: 'visible' });
-  await profiles.getByRole('tab', { name: profileTab }).click();
+  await profiles.getByRole('radio', { name: profileTab }).click();
   await page.getByRole('button', { name: 'Export PDF', exact: true }).click();
   await expect(page.getByText('Export completed')).toBeVisible({ timeout: 180_000 });
   await page.keyboard.press('Escape');
@@ -183,7 +186,7 @@ test.describe('PDF fidelity with the preview', () => {
         expect(readPdfPageCount(outputPath)).toBeGreaterThanOrEqual(3);
 
         // Nothing clipped, nothing lost.
-        expect(findOverflowingWords(words)).toEqual([]);
+        expect(findOverflowingWords(words, profile.edgeTolerance)).toEqual([]);
         expect(findMissingMarkers(FIDELITY, text, words)).toEqual([]);
 
         // Words in fitting columns are never split across lines.

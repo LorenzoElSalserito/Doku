@@ -2,9 +2,9 @@ import { useEffect, useState } from 'react';
 import { Button, Dialog, Icon } from '@doku/ui';
 import { useDict } from '../../i18n/I18nProvider.js';
 import { PRODUCT_ICON_URL } from '../../branding.js';
+import { DONATE_URL } from '../support/donation.js';
 
 const APP_LICENSE = 'AGPL-3.0-only';
-const DONATE_URL = 'https://www.paypal.me/lorenzodemarco92';
 const FALLBACK_APP_VERSION = __DOKU_APP_VERSION__;
 const BUG_REPORT_EMAIL = 'commercial.lorenzodm@gmail.com';
 
@@ -95,7 +95,7 @@ export function InfoDialog({ open, onClose }: InfoDialogProps) {
           <Button variant="secondary" onClick={() => void handleReportBug()}>
             {dict.info.reportBug}
           </Button>
-          <Button variant="primary" onClick={onClose}>
+          <Button variant="secondary" onClick={onClose}>
             {dict.info.close}
           </Button>
         </div>
@@ -118,13 +118,9 @@ export function InfoDialog({ open, onClose }: InfoDialogProps) {
       </dl>
       <p className="info-dialog__local">{dict.info.local}</p>
       <section className="info-dialog__support" aria-labelledby="info-dialog-support-title">
-        <span className="info-dialog__support-glow" aria-hidden="true" />
         <div className="info-dialog__support-copy">
-          <span className="info-dialog__support-eyebrow">
-            <Icon name="heart-fill" size={12} />
-            {dict.info.donations}
-          </span>
           <h3 id="info-dialog-support-title" className="info-dialog__support-title">
+            <Icon name="heart-fill" size={16} />
             {dict.info.support.title}
           </h3>
           <p className="info-dialog__support-body">{dict.info.support.body}</p>

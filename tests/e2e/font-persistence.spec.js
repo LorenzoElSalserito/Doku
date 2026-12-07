@@ -8,6 +8,7 @@ const {
   openMarkdownFileInRunningApp,
   prepareDokuProfile,
   readSettings,
+  chooseMoreMenuItem,
 } = require('./helpers/dokuApp.cjs');
 
 test.describe('font persistence', () => {
@@ -28,7 +29,7 @@ test.describe('font persistence', () => {
     const firstRun = await launchDokuApp(context);
 
     // Open settings and pick "Lora".
-    await firstRun.page.getByRole('button', { name: 'Preferences' }).click();
+    await chooseMoreMenuItem(firstRun.page, 'Preferences');
     const fontSelect = firstRun.page.locator('#settings-font-family');
     await fontSelect.waitFor({ state: 'visible' });
     await fontSelect.selectOption('Lora');

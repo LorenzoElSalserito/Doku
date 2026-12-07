@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 
-import { render, screen } from '@testing-library/react';
+import { cleanup, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import { ThemeProvider } from '@doku/ui';
@@ -66,5 +66,58 @@ describe('WorkspaceExplorer', () => {
     await user.click(screen.getByRole('button', { name: 'New folder' }));
     expect(onCreateFile).toHaveBeenCalled();
     expect(onCreateFolder).toHaveBeenCalled();
+  });
+
+  it('moves through the tree with the WAI-ARIA keys and keeps one Tab stop', async () => {
+    cleanup();
+    const user = userEvent.setup();
+    const onOpenFile = vi.fn();
+    const nodes: WorkspaceNode[] = [
+      {
+        name: 'assets',
+        path: '/w/assets',
+        kind: 'directory',
+        children: [{ name: 'cover.png', path: '/w/assets/cover.png', kind: 'asset' }],
+      },
+      { name: 'a.md', path: '/w/a.md', kind: 'markdown' },
+    ];
+    render(
+      <I18nProvider language="en">
+        <ThemeProvider preference="light">
+          <WorkspaceExplorer
+            nodes={nodes}
+            activePath="/w/a.md"
+            onOpenFile={onOpenFile}
+            onCreateFile={vi.fn()}
+            onCreateFolder={vi.fn()}
+          />
+        </ThemeProvider>
+      </I18nProvider>,
+    );
+    const folder = screen.getByRole('treeitem', { name: /assets/ });
+    const cover = screen.getByRole('treeitem', { name: /cover\.png/ });
+    const note = screen.getByRole('treeitem', { name: /a\.md/ });
+
+    // Only the active file is in the Tab order.
+    expect(note).toHaveAttribute('tabindex', '0');
+    expect(folder).toHaveAttribute('tabindex', '-1');
+
+    note.focus();
+    await user.keyboard('{Home}');
+    expect(folder).toHaveFocus();
+    await user.keyboard('{ArrowRight}');
+    expect(cover).toHaveFocus();
+    await user.keyboard('{ArrowLeft}');
+    expect(folder).toHaveFocus();
+    await user.keyboard('{ArrowLeft}');
+    expect(folder).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.queryByRole('treeitem', { name: /cover\.png/ })).not.toBeInTheDocument();
+    await user.keyboard('{ArrowRight}');
+    expect(folder).toHaveAttribute('aria-expanded', 'true');
+    await user.keyboard('{End}');
+    expect(note).toHaveFocus();
+    expect(note).toHaveAttribute('tabindex', '0');
+    await user.keyboard('{Enter}');
+    expect(onOpenFile).toHaveBeenCalledWith('/w/a.md');
   });
 });

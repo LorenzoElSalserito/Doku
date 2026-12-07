@@ -66,9 +66,9 @@ const DOCUMENT = [
 
 async function exportPdf(page, outputPath, profileName) {
   await page.getByRole('button', { name: 'Export' }).click();
-  const profiles = page.getByRole('tablist', { name: 'PDF profile' });
+  const profiles = page.getByRole('radiogroup', { name: 'PDF profile' });
   await profiles.waitFor({ state: 'visible' });
-  await profiles.getByRole('tab', { name: profileName }).click();
+  await profiles.getByRole('radio', { name: profileName }).click();
   // The dialog announces that diagrams will be embedded as pictures.
   await expect(page.locator('.export-dialog__guarantees svg[data-icon="diagram-3"]')).toBeVisible();
   await page.getByRole('button', { name: 'Export PDF', exact: true }).click();

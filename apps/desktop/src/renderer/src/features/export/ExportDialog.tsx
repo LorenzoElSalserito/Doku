@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Button, Dialog, Icon, SegmentedControl, type SegmentedOption } from '@doku/ui';
 import type { DokuTypography, PdfExportResult, PdfExportRequest } from '@doku/application';
-import { useDict } from '../../i18n/I18nProvider.js';
+import { useI18n } from '../../i18n/I18nProvider.js';
 import { MarkdownPreview } from '../workspace/MarkdownPreview.js';
 import { captureVisualAssets, hasVisualBlocks, waitForVisualBlocks } from './captureVisualAssets.js';
 
@@ -10,6 +10,8 @@ interface ExportDialogProps {
   documentTitle?: string;
   documentContent: string;
   documentPath?: string;
+  /** The preview draws note links (a vault note): the PDF prints them the same way. */
+  noteLinks: boolean;
   typography: DokuTypography;
   onClose: () => void;
 }
@@ -32,10 +34,11 @@ export function ExportDialog({
   documentTitle,
   documentContent,
   documentPath,
+  noteLinks,
   typography,
   onClose,
 }: ExportDialogProps) {
-  const dict = useDict();
+  const { dict, language } = useI18n();
   const [state, setState] = useState<ExportState>(INITIAL_STATE);
   const [engine, setEngine] = useState<PdfExportRequest['engine']>('lualatex');
   const offscreenPreviewRef = useRef<HTMLDivElement | null>(null);
@@ -73,6 +76,8 @@ export function ExportDialog({
         sourcePath: documentPath,
         typography,
         visualAssets,
+        language,
+        noteLinks,
       });
       setState({ status: 'success', error: null, result });
     } catch (error: unknown) {
@@ -172,11 +177,7 @@ export function ExportDialog({
                 content={documentContent}
                 sourcePath={documentPath}
                 emptyLabel=""
-                visualLabels={{
-                  loading: dict.workspace.visualBlocks.loading,
-                  fallback: dict.workspace.visualBlocks.fallback,
-                  errorTitle: dict.workspace.visualBlocks.errorTitle,
-                }}
+                visualLabels={dict.workspace.visualBlocks}
               />
             </div>
           </div>
@@ -191,7 +192,7 @@ export function ExportDialog({
               {dict.exportDialog.resultEngineLabel}: {dict.exportDialog.profiles[state.result.engine].label}
             </p>
             <p className="export-dialog__meta-note">
-              {formatFileSize(state.result.fileSizeBytes)} · {formatTimestamp(state.result.exportedAt)}
+              {formatFileSize(state.result.fileSizeBytes)} · {formatTimestamp(state.result.exportedAt, language)}
             </p>
           </div>
         )}
@@ -235,6 +236,6 @@ function formatFileSize(bytes: number): string {
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 }
 
-function formatTimestamp(value: string): string {
-  return new Date(value).toLocaleString();
+function formatTimestamp(value: string, language: string): string {
+  return new Date(value).toLocaleString(language);
 }

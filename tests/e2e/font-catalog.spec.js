@@ -7,6 +7,7 @@ const {
   launchDokuApp,
   prepareDokuProfile,
   readSettings,
+  chooseMoreMenuItem,
 } = require('./helpers/dokuApp.cjs');
 
 /**
@@ -80,7 +81,7 @@ test.describe('bundled font catalog', () => {
 
     try {
       const { page } = run;
-      await page.getByRole('button', { name: 'Preferences' }).click();
+      await chooseMoreMenuItem(page, 'Preferences');
       const select = page.locator('#settings-font-family');
       await select.waitFor({ state: 'visible' });
       const options = await select.locator('option').allTextContents();
@@ -105,7 +106,7 @@ test.describe('bundled font catalog', () => {
 
     try {
       const { page } = run;
-      await page.getByRole('button', { name: 'Preferences' }).click();
+      await chooseMoreMenuItem(page, 'Preferences');
       const select = page.locator('#settings-font-family');
       await select.waitFor({ state: 'visible' });
       await select.selectOption('Lexend');

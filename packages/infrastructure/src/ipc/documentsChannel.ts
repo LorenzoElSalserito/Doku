@@ -690,7 +690,7 @@ function resolveWorkspaceTarget(
   return targetPath;
 }
 
-async function readWorkspaceDirectory(directoryPath: string, depth: number): Promise<WorkspaceNode[]> {
+export async function readWorkspaceDirectory(directoryPath: string, depth: number): Promise<WorkspaceNode[]> {
   if (depth > WORKSPACE_TREE_MAX_DEPTH) {
     return [];
   }

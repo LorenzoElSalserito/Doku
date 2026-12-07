@@ -40,6 +40,9 @@ const RUNTIME_PACKAGES = [
   'rerunfilecheck', 'selnolig', 'setspace', 'stringenc', 'tex-ini-files', 'titlesec',
   'tools', 'unicode-data', 'unicode-math', 'uniquecounter', 'upquote', 'url', 'xcolor',
   'xurl', 'zref',
+  // Hyphenation patterns of the app's languages besides English (babel reads
+  // its own locale files; the patterns ship apart).
+  'hyphen-italian', 'hyphen-spanish', 'hyphen-french', 'hyphen-german', 'hyphen-portuguese',
 ];
 
 // TeX Live package that provides a style file, when the names differ.

@@ -3,13 +3,16 @@ import {
   Button,
   Card,
   Dialog,
+  Icon,
   Input,
   SegmentedControl,
+  customThemeAdjustments,
+  customThemeVariables,
   type CustomTheme as UiCustomTheme,
   type SegmentedOption,
 } from '@doku/ui';
 import { DEFAULT_CUSTOM_THEME, type CustomTheme, type ThemeBase } from '@doku/application';
-import { useDict } from '../../i18n/I18nProvider.js';
+import { useI18n } from '../../i18n/I18nProvider.js';
 
 interface CustomThemeDialogProps {
   open: boolean;
@@ -36,8 +39,10 @@ export function CustomThemeDialog({
   onClose,
   onApply,
 }: CustomThemeDialogProps) {
-  const dict = useDict();
+  const { dict, language } = useI18n();
   const [draft, setDraft] = useState<CustomTheme>(initialTheme);
+  const adjustments = useMemo(() => customThemeAdjustments(draft), [draft]);
+  const ratioFormat = new Intl.NumberFormat(language, { maximumFractionDigits: 1 });
 
   useEffect(() => {
     if (open) {
@@ -50,15 +55,7 @@ export function CustomThemeDialog({
     { value: 'dark', label: dict.themes.dark },
   ];
 
-  const previewTheme = useMemo<UiCustomTheme>(
-    () => ({
-      ...draft,
-      textSecondary: draft.textSecondary,
-    }),
-    [draft],
-  );
-
-  const previewStyle = useMemo(() => buildPreviewStyle(previewTheme), [previewTheme]);
+  const previewStyle = useMemo(() => buildPreviewStyle(draft), [draft]);
 
   return (
     <Dialog
@@ -106,34 +103,50 @@ export function CustomThemeDialog({
           </div>
 
           <div className="custom-theme-dialog__grid">
-            {COLOR_FIELDS.map((field) => (
-              <label key={field} className="custom-theme-field">
-                <span className="custom-theme-field__label">
-                  {dict.settings.customTheme.fields[field]}
-                </span>
-                <div className="custom-theme-field__controls">
-                  <input
-                    className="custom-theme-field__swatch"
-                    type="color"
-                    value={draft[field]}
-                    onChange={(event) =>
-                      setDraft((current) => ({ ...current, [field]: event.target.value.toUpperCase() }))
-                    }
-                    aria-label={dict.settings.customTheme.fields[field]}
-                  />
-                  <Input
-                    value={draft[field]}
-                    readOnly
-                    spellCheck={false}
-                  />
-                </div>
-              </label>
-            ))}
+            {COLOR_FIELDS.map((field) => {
+              const adjustment = adjustments[field as keyof typeof adjustments];
+              return (
+                <label key={field} className="custom-theme-field">
+                  <span className="custom-theme-field__label">
+                    {dict.settings.customTheme.fields[field]}
+                  </span>
+                  <div className="custom-theme-field__controls">
+                    <input
+                      className="custom-theme-field__swatch"
+                      type="color"
+                      value={draft[field]}
+                      onChange={(event) =>
+                        setDraft((current) => ({
+                          ...current,
+                          [field]: event.target.value.toUpperCase(),
+                        }))
+                      }
+                      aria-label={dict.settings.customTheme.fields[field]}
+                    />
+                    <Input value={draft[field]} readOnly spellCheck={false} />
+                  </div>
+                  {/* Reserved line: appears without moving the grid. */}
+                  <span className="custom-theme-field__note" aria-live="polite">
+                    {adjustment ? (
+                      <>
+                        <Icon name="info-circle" size={12} />
+                        {dict.settings.customTheme.adjusted.replace(
+                          '{{ratio}}',
+                          ratioFormat.format(adjustment.ratio),
+                        )}
+                      </>
+                    ) : null}
+                  </span>
+                </label>
+              );
+            })}
           </div>
         </section>
 
         <section className="custom-theme-dialog__preview" style={previewStyle}>
-          <span className="custom-theme-dialog__eyebrow">{dict.settings.customTheme.previewLabel}</span>
+          <span className="custom-theme-dialog__eyebrow">
+            {dict.settings.customTheme.previewLabel}
+          </span>
           <Card elevated className="custom-theme-dialog__preview-card">
             <div className="custom-theme-dialog__preview-header">
               <div>
@@ -145,9 +158,7 @@ export function CustomThemeDialog({
               <span className="custom-theme-dialog__preview-badge">{dict.themes.custom}</span>
             </div>
             <div className="custom-theme-dialog__preview-body">
-              <p>
-                {dict.workspace.previewEmpty}
-              </p>
+              <p>{dict.workspace.previewEmpty}</p>
               <blockquote className="custom-theme-dialog__preview-quote">
                 {dict.info.local}
               </blockquote>
@@ -164,23 +175,14 @@ export function CustomThemeDialog({
   );
 }
 
+/** The preview uses exactly the colours the app will apply (derived, readable). */
 function buildPreviewStyle(theme: UiCustomTheme): CSSProperties {
+  const variables = customThemeVariables(theme);
   return {
-    ...({
-      '--color-base': theme.base,
-      '--color-surface': theme.surface,
-      '--color-elevated': theme.elevated,
-      '--color-accent': theme.accent,
-      '--color-accent-strong': theme.accent,
-      '--color-accent-soft': theme.accentSoft,
-      '--color-text-primary': theme.textPrimary,
-      '--color-text-secondary': theme.textSecondary,
-      '--color-border': theme.border,
-      '--color-border-subtle': theme.border,
-      '--color-focus-ring': theme.focusRing,
-    } as Record<string, string>),
+    ...variables,
+    '--color-border-subtle': variables['--color-border'],
     colorScheme: theme.mode,
     background: theme.base,
-    color: theme.textPrimary,
-  };
+    color: variables['--color-text-primary'],
+  } as CSSProperties;
 }

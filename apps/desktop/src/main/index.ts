@@ -11,10 +11,12 @@ import {
   SettingsRepository,
   registerSettingsChannel,
   registerSystemChannel,
+  registerVaultChannel,
   SessionLogger,
   serializeErrorForLog,
 } from '@doku/infrastructure';
-import { PRODUCT_NAME } from '@doku/application';
+import { PRODUCT_NAME, RELEASED_FEATURE_FLAGS } from '@doku/application';
+import { createVaultHost } from './utilityVaultHost.js';
 import { findMissingExportRuntimeEntries, resolveExportRuntimePaths } from './exportRuntime.js';
 import { createMainWindow, showMainWindow } from './window.js';
 import { CrashStateManager } from './crashState.js';
@@ -107,6 +109,7 @@ async function bootstrap(): Promise<void> {
     userDataDir: DOCUMENTS_DATA_DIR,
     legacyFilePaths: PORTABLE_DATA_PATHS ? [] : [join(ORIGINAL_USER_DATA_DIR, 'settings.json')],
     logger,
+    featureReleases: RELEASED_FEATURE_FLAGS,
   });
   // Ensure defaults exist on disk (idempotent).
   logStartup('settings-read-started');
@@ -119,6 +122,7 @@ async function bootstrap(): Promise<void> {
     appDataDir: DOCUMENTS_DATA_DIR,
     electronUserDataDir,
     cleanupDirs: [DOCUMENTS_DATA_DIR, electronUserDataDir],
+    protectedDirs: async () => (await repo.read()).vault.recent.map((vault) => vault.rootPath),
     logger,
     onRendererEvent: (event, context) => {
       latestRendererEvent = { event, context, at: new Date().toISOString() };
@@ -137,6 +141,8 @@ async function bootstrap(): Promise<void> {
     userDataDir: DOCUMENTS_DATA_DIR,
     logger,
   });
+  const vaultHost = createVaultHost(join(__dirname, 'indexWorker.js'), logger);
+  const disposeVault = registerVaultChannel(repo, vaultHost, logger);
   logStartup('ipc-registration-finished');
   logStartup('export-runtime-resolve-started');
   const exportRuntime = resolveExportRuntimePaths(__dirname);
@@ -216,6 +222,8 @@ async function bootstrap(): Promise<void> {
     disposeSystem();
     disposeDocuments();
     disposeExport();
+    disposeVault();
+    void vaultHost.dispose();
     if (process.platform !== 'darwin') app.quit();
   });
 

@@ -8,6 +8,7 @@ import {
 import * as monaco from 'monaco-editor/esm/vs/editor/editor.api';
 import 'monaco-editor/esm/vs/basic-languages/markdown/markdown.contribution';
 import { useTheme } from '@doku/ui';
+import { attachNoteLinks, type EditorLinkSource } from '../links/monacoLinks.js';
 
 interface MonacoEditorProps {
   value: string;
@@ -15,6 +16,8 @@ interface MonacoEditorProps {
   onScrollChange?: (state: { scrollTop: number; scrollHeight: number; viewportHeight: number }) => void;
   onReady?: () => void;
   onError?: (error: Error) => void;
+  /** Note links (PLAN K2.2); absent when the `links` flag is off. */
+  links?: EditorLinkSource | null;
 }
 
 export interface MonacoEditorHandle {
@@ -33,7 +36,7 @@ export interface MonacoEditorHandle {
 }
 
 export const MonacoEditor = forwardRef<MonacoEditorHandle, MonacoEditorProps>(function MonacoEditor(
-  { value, onChange, onScrollChange, onReady, onError },
+  { value, onChange, onScrollChange, onReady, onError, links = null },
   ref,
 ) {
   const { resolved, themeKey } = useTheme();
@@ -43,9 +46,14 @@ export const MonacoEditor = forwardRef<MonacoEditorHandle, MonacoEditorProps>(fu
   const scrollSubscriptionRef = useRef<monaco.IDisposable | null>(null);
   const horizontalScrollSubscriptionRef = useRef<monaco.IDisposable | null>(null);
   const onChangeRef = useRef(onChange);
+  // True while `value` is pushed into the editor (document switch, external
+  // reload): that is not a user edit and must not mark the tab as modified.
+  const applyingValueRef = useRef(false);
   const onScrollChangeRef = useRef(onScrollChange);
   const onReadyRef = useRef(onReady);
   const onErrorRef = useRef(onError);
+  const linksRef = useRef(links);
+  const linksHandleRef = useRef<ReturnType<typeof attachNoteLinks> | null>(null);
   const initialValueRef = useRef(value);
   const resolvedThemeRef = useRef(resolved);
   const applyReplacement = useCallback(
@@ -151,6 +159,16 @@ export const MonacoEditor = forwardRef<MonacoEditorHandle, MonacoEditorProps>(fu
     onErrorRef.current = onError;
   }, [onError]);
 
+  // Note links attach on first use only: with the `links` flag off the editor
+  // is exactly the v1 one.
+  useEffect(() => {
+    linksRef.current = links;
+    if (linksHandleRef.current) linksHandleRef.current.refresh();
+    else if (links && editorRef.current) {
+      linksHandleRef.current = attachNoteLinks(editorRef.current, () => linksRef.current);
+    }
+  }, [links]);
+
   useEffect(() => {
     initialValueRef.current = value;
   }, [value]);
@@ -161,46 +179,8 @@ export const MonacoEditor = forwardRef<MonacoEditorHandle, MonacoEditorProps>(fu
 
   useEffect(() => {
     const styles = getComputedStyle(document.documentElement);
-    monaco.editor.defineTheme('doku-light', {
-      base: 'vs',
-      inherit: true,
-      rules: [
-        { token: 'comment', foreground: toMonacoTokenColor(styles.getPropertyValue('--color-text-muted')) },
-        { token: 'string', foreground: toMonacoTokenColor(styles.getPropertyValue('--color-accent-strong')) },
-      ],
-      colors: {
-        'editor.background': toMonacoColor(styles.getPropertyValue('--color-surface'), '#ffffff'),
-        'editor.foreground': toMonacoColor(styles.getPropertyValue('--color-text-primary'), '#1a1816'),
-        'editorLineNumber.foreground': toMonacoColor(styles.getPropertyValue('--color-text-muted'), '#8d8580'),
-        'editorLineNumber.activeForeground': toMonacoColor(styles.getPropertyValue('--color-text-secondary'), '#5f5a55'),
-        'editorCursor.foreground': toMonacoColor(styles.getPropertyValue('--color-accent'), '#00a3ee'),
-        'editor.selectionBackground': toMonacoColor(styles.getPropertyValue('--color-accent-soft')),
-        'editor.inactiveSelectionBackground': toMonacoColor(
-          styles.getPropertyValue('--color-border-subtle'),
-          '#e8e0d8',
-        ),
-      },
-    });
-    monaco.editor.defineTheme('doku-dark', {
-      base: 'vs-dark',
-      inherit: true,
-      rules: [
-        { token: 'comment', foreground: toMonacoTokenColor(styles.getPropertyValue('--color-text-muted')) },
-        { token: 'string', foreground: toMonacoTokenColor(styles.getPropertyValue('--color-accent-strong')) },
-      ],
-      colors: {
-        'editor.background': toMonacoColor(styles.getPropertyValue('--color-surface'), '#1a1a1e'),
-        'editor.foreground': toMonacoColor(styles.getPropertyValue('--color-text-primary'), '#e8e6e2'),
-        'editorLineNumber.foreground': toMonacoColor(styles.getPropertyValue('--color-text-muted'), '#6f6a66'),
-        'editorLineNumber.activeForeground': toMonacoColor(styles.getPropertyValue('--color-text-secondary'), '#9a9590'),
-        'editorCursor.foreground': toMonacoColor(styles.getPropertyValue('--color-accent'), '#00a3ee'),
-        'editor.selectionBackground': toMonacoColor(styles.getPropertyValue('--color-accent-soft')),
-        'editor.inactiveSelectionBackground': toMonacoColor(
-          styles.getPropertyValue('--color-border-subtle'),
-          '#232328',
-        ),
-      },
-    });
+    monaco.editor.defineTheme('doku-light', editorTheme(styles, 'vs', LIGHT_FALLBACKS));
+    monaco.editor.defineTheme('doku-dark', editorTheme(styles, 'vs-dark', DARK_FALLBACKS));
 
     monaco.editor.setTheme(resolved === 'dark' ? 'doku-dark' : 'doku-light');
   }, [resolved, themeKey]);
@@ -235,6 +215,8 @@ export const MonacoEditor = forwardRef<MonacoEditorHandle, MonacoEditorProps>(fu
           indentation: false,
         },
         overviewRulerBorder: false,
+        overviewRulerLanes: 0,
+        hideCursorInOverviewRuler: true,
         glyphMargin: false,
         folding: false,
         renderLineHighlight: 'gutter',
@@ -252,8 +234,12 @@ export const MonacoEditor = forwardRef<MonacoEditorHandle, MonacoEditorProps>(fu
     }
 
     lockHorizontalScroll(editorRef.current);
+    if (linksRef.current) {
+      linksHandleRef.current = attachNoteLinks(editorRef.current, () => linksRef.current);
+    }
 
     changeSubscriptionRef.current = editorRef.current.onDidChangeModelContent(() => {
+      if (applyingValueRef.current) return;
       onChangeRef.current(editorRef.current?.getValue() ?? '');
     });
 
@@ -303,6 +289,8 @@ export const MonacoEditor = forwardRef<MonacoEditorHandle, MonacoEditorProps>(fu
       changeSubscriptionRef.current?.dispose();
       scrollSubscriptionRef.current?.dispose();
       horizontalScrollSubscriptionRef.current?.dispose();
+      linksHandleRef.current?.dispose();
+      linksHandleRef.current = null;
       editorRef.current?.dispose();
       changeSubscriptionRef.current = null;
       scrollSubscriptionRef.current = null;
@@ -366,7 +354,12 @@ export const MonacoEditor = forwardRef<MonacoEditorHandle, MonacoEditorProps>(fu
     }
 
     if (editor.getValue() !== value) {
-      editor.setValue(value);
+      applyingValueRef.current = true;
+      try {
+        editor.setValue(value);
+      } finally {
+        applyingValueRef.current = false;
+      }
       lockHorizontalScroll(editor);
     }
   }, [value]);
@@ -396,8 +389,64 @@ function updateEditorTypography(editor: monaco.editor.IStandaloneCodeEditor): vo
   editor.layout();
 }
 
-function toMonacoTokenColor(value: string, fallback = '#00a3ee33'): string {
-  return toMonacoColor(value, fallback).replace(/^#/, '');
+/** Token fallbacks for environments without the CSS (tests). */
+const LIGHT_FALLBACKS = {
+  surface: '#ffffff',
+  primary: '#1a1816',
+  secondary: '#5c5753',
+  muted: '#726d68',
+  accentStrong: '#0070a4',
+  subtle: '#e8e0d8',
+};
+const DARK_FALLBACKS = {
+  surface: '#1a1a1e',
+  primary: '#e8e6e2',
+  secondary: '#b7b4b0',
+  muted: '#9d9792',
+  accentStrong: '#66cfff',
+  subtle: '#232328',
+};
+
+/**
+ * Monaco theme from the design tokens: Markdown marks in the accent text
+ * colour (never the `vs` pure blue), code in secondary text, no box around the
+ * current line. Every foreground keeps >= 4.5:1 on the editor surface.
+ */
+function editorTheme(
+  styles: CSSStyleDeclaration,
+  base: 'vs' | 'vs-dark',
+  fallback: typeof LIGHT_FALLBACKS,
+): monaco.editor.IStandaloneThemeData {
+  const color = (name: string, fb: string) => toMonacoColor(styles.getPropertyValue(name), fb);
+  const ink = (name: string, fb: string) => color(name, fb).replace(/^#/, '');
+  const accent = ink('--color-accent-strong', fallback.accentStrong);
+  const muted = ink('--color-text-muted', fallback.muted);
+  const secondary = ink('--color-text-secondary', fallback.secondary);
+  return {
+    base,
+    inherit: true,
+    rules: [
+      { token: 'comment', foreground: muted },
+      { token: 'string', foreground: accent },
+      { token: 'string.link', foreground: accent },
+      { token: 'keyword', foreground: accent, fontStyle: 'bold' },
+      { token: 'keyword.table', foreground: muted, fontStyle: '' },
+      { token: 'variable', foreground: secondary },
+      { token: 'variable.source', foreground: secondary },
+      { token: 'strong', fontStyle: 'bold' },
+      { token: 'emphasis', fontStyle: 'italic' },
+    ],
+    colors: {
+      'editor.background': color('--color-surface', fallback.surface),
+      'editor.foreground': color('--color-text-primary', fallback.primary),
+      'editorLineNumber.foreground': color('--color-text-muted', fallback.muted),
+      'editorLineNumber.activeForeground': color('--color-text-primary', fallback.primary),
+      'editorCursor.foreground': color('--color-accent-strong', fallback.accentStrong),
+      'editor.lineHighlightBorder': '#00000000',
+      'editor.selectionBackground': toMonacoColor(styles.getPropertyValue('--color-accent-soft')),
+      'editor.inactiveSelectionBackground': color('--color-border-subtle', fallback.subtle),
+    },
+  };
 }
 
 function toMonacoColor(value: string, fallback = '#00a3ee33'): string {

@@ -1,154 +1,189 @@
 % Doku — LuaLaTeX preamble injected after pandoc's own preamble.
-% The typographic profile is the printed twin of the preview page:
-%   - type scale 2.2 / 1.55 / 1.25 / 1.1 of an 11pt body, rule under H2,
-%     line height 1.65 (linestretch set by the exporter), paper/ink palette,
-%     body text in the preview's secondary ink, headings in the primary ink;
-%   - block quotes on a tinted card with an accent bar (mdframed), code on
-%     the warm code shade (fancyvrb frame), inline code highlighted;
-%   - tables with a shaded bold header row and hairline rules, sized by the
-%     shared column algorithm (tableWidths.lua);
-%   - task-list boxes drawn like the preview's, hairline horizontal rules;
+% The typographic profile is a printed book, not a copy of the preview page
+% (that is the web/print profile's job):
+%   - justified text with hyphenation in the document's language, microtype
+%     protrusion and font expansion, indented paragraphs without blank lines,
+%     no widows or orphans;
+%   - classic headings in black: no colour, no rules, never numbered;
+%   - running heads (document title on the verso, section on the recto) and
+%     the folio in the outer corner; the opening page has a centred folio;
+%   - quotations set narrower and smaller, without boxes or bars;
+%   - booktabs tables (three rules, no shading), sized by the shared column
+%     algorithm (tableWidths.lua);
+%   - code between two hairlines, no fill; inline code is just monospace;
+%   - links in the ink colour, a centred dinkus for horizontal rules;
 %   - nothing is ever clipped: code lines and long tokens wrap.
-% The exporter declares A4 twoside with the preview's binding margins.
+% The exporter declares A4 twoside with the binding margins and the leading.
 
 \usepackage{microtype}
-% No character protrusion: every glyph stays inside the binding-safe text
-% band, exactly like the preview page.
-\microtypesetup{protrusion=false}
+% Protrusion hangs punctuation a hair into the margin (optical margin
+% alignment), expansion evens out the grey of justified lines.
+\microtypesetup{protrusion=true,expansion=true,tracking=false,kerning=false,spacing=false}
 \usepackage{etoolbox}
 \usepackage{calc}
 \usepackage{longtable,booktabs,array}
-\usepackage{colortbl}
 \usepackage{fvextra}
 \usepackage{luacolor}
-\usepackage{lua-ul}
-\usepackage[framemethod=tikz]{mdframed}
 \usepackage{titlesec}
 \usepackage{fancyhdr}
 \usepackage{setspace}
+\usepackage{tikz}
 
 % ------------------------------------------------------------- palette
-\definecolor{dokuaccent}{HTML}{00A3EE}
-\definecolor{dokulink}{HTML}{007EB8}
+% Ink only. dokulink keeps its name for the exporter's link variables.
 \definecolor{dokuink}{HTML}{1A1816}
-\definecolor{dokutext}{HTML}{5F5953}
-\definecolor{dokurule}{HTML}{D9D3CA}
-\definecolor{dokushade}{HTML}{F4EFE8}
-\definecolor{dokuinline}{HTML}{EEF8FF}
-\definecolor{dokuquote}{HTML}{F9FCFE}
-\definecolor{dokumuted}{HTML}{8A837B}
-% Pandoc's own code background (framed's snugshade) uses shadecolor.
-\definecolor{shadecolor}{HTML}{F4EFE8}
+\definecolor{dokulink}{HTML}{1A1816}
+\definecolor{dokumuted}{HTML}{5F5953}
+\AtBeginDocument{\color{dokuink}}
 
-% Body text in the preview's secondary ink; headings restore the primary ink.
-\AtBeginDocument{\color{dokutext}}
-
-% ------------------------------------------------------------ headings
-% Headings are set ragged right like the preview, so a long word breaks at
-% its discretionary points instead of running into the margin. The exporter
-% sets linestretch 1.375 (the preview's 1.65 line height for the body); the
-% leading below is pre-divided by that stretch so headings keep the
-% preview's 1.15 leading without touching \baselinestretch (changing it inside
-% a title format misplaces the block that follows under fontspec).
-\titleformat{\section}{\fontsize{24.2pt}{20.4pt}\selectfont\bfseries\color{dokuink}\raggedright}{}{0pt}{}
-\titleformat{\subsection}{\fontsize{17pt}{15.3pt}\selectfont\bfseries\color{dokuink}\raggedright}{}{0pt}{}[{\color{dokurule}\titlerule}]
-\titleformat{\subsubsection}{\fontsize{13.75pt}{12.4pt}\selectfont\bfseries\color{dokuink}\raggedright}{}{0pt}{}
-\titleformat{\paragraph}[hang]{\fontsize{12.1pt}{10.9pt}\selectfont\bfseries\color{dokuink}\raggedright}{}{0pt}{}
-\titleformat{\subparagraph}[hang]{\fontsize{11pt}{10pt}\selectfont\bfseries\color{dokuink}\raggedright}{}{0pt}{}
-\titlespacing*{\section}{0pt}{1.6em}{0.5em}
-\titlespacing*{\subsection}{0pt}{1.6em}{0.5em}
-\titlespacing*{\subsubsection}{0pt}{1.6em}{0.5em}
-\titlespacing*{\paragraph}{0pt}{1.4em}{0.4em}
-\titlespacing*{\subparagraph}{0pt}{1.2em}{0.3em}
-
-% Paragraphs: no indent, one line of air between blocks, like the preview.
-\setlength{\parindent}{0pt}
-\setlength{\parskip}{0.85em plus 0.15em minus 0.1em}
+% --------------------------------------------------------- paragraphs
+% Book paragraphs: first-line indent, no space between them, the first
+% paragraph after a heading flush left (titlesec does that).
+\setlength{\parindent}{1.5em}
+% One word space after a full stop, in every language.
+\AtBeginDocument{\frenchspacing}
+\setlength{\parskip}{0pt plus 0.5pt}
+% Hyphenate, but not every other line, and never leave a lone line at the
+% top or bottom of a page.
+\hyphenpenalty=50
+\exhyphenpenalty=50
+\doublehyphendemerits=10000
+\finalhyphendemerits=5000
+\adjdemerits=10000
+\clubpenalty=10000
+\widowpenalty=10000
+\displaywidowpenalty=10000
+\brokenpenalty=5000
 % Pathological tokens (hashes, URLs, joined words) get discretionary break
 % points from tableWidths.lua; let the third pass loosen a line rather than
 % push text into the margin.
-\setlength{\emergencystretch}{6em}
+\setlength{\emergencystretch}{3em}
+\tolerance=1000
+\pretolerance=200
+
+% ------------------------------------------------------------ headings
+% Classic book hierarchy in the body font: bold, black, generous space above,
+% ragged right so a long title never stretches. pandoc sets no numbers.
+\titleformat{\section}{\LARGE\bfseries\raggedright\linespread{1}\selectfont}{}{0pt}{}
+\titleformat{\subsection}{\Large\bfseries\raggedright\linespread{1}\selectfont}{}{0pt}{}
+\titleformat{\subsubsection}{\large\bfseries\raggedright\linespread{1}\selectfont}{}{0pt}{}
+\titleformat{\paragraph}[runin]{\normalsize\bfseries}{}{0pt}{}[.]
+\titleformat{\subparagraph}[runin]{\normalsize\itshape}{}{0pt}{}[.]
+% A heading never ends a page: it needs room for itself and a few lines (or
+% the head of a table) below it, otherwise it moves to the next page.
+\usepackage{needspace}
+\pretocmd{\section}{\needspace{6\baselineskip}}{}{}
+\pretocmd{\subsection}{\needspace{5\baselineskip}}{}{}
+\pretocmd{\subsubsection}{\needspace{4\baselineskip}}{}{}
+\titlespacing*{\section}{0pt}{2.4\baselineskip plus 0.5\baselineskip minus 0.2\baselineskip}{1\baselineskip}
+\titlespacing*{\subsection}{0pt}{1.8\baselineskip plus 0.4\baselineskip minus 0.2\baselineskip}{0.7\baselineskip}
+\titlespacing*{\subsubsection}{0pt}{1.4\baselineskip plus 0.3\baselineskip minus 0.1\baselineskip}{0.5\baselineskip}
+\titlespacing*{\paragraph}{0pt}{1\baselineskip plus 0.3\baselineskip}{0.6em}
+\titlespacing*{\subparagraph}{\parindent}{0.6\baselineskip plus 0.2\baselineskip}{0.6em}
+
+% Document title block (pandoc's \maketitle): centred, black, no date clutter.
+\makeatletter
+\renewcommand{\@maketitle}{%
+  \newpage\null\vskip 1.5em%
+  \begin{center}%
+    {\LARGE\bfseries\linespread{1}\selectfont\@title\par}%
+    \ifx\@author\@empty\else\vskip 0.8em{\large\@author\par}\fi
+    \ifx\@date\@empty\else\vskip 0.4em{\normalsize\@date\par}\fi
+  \end{center}%
+  \par\vskip 2em}
+\makeatother
 
 % ---------------------------------------------------------------- page
+% Running heads in small letter-spaced text: the document title on the verso,
+% the current section (H1 or H2) on the recto; folio on the outer edge.
 \pagestyle{fancy}
 \fancyhf{}
 \renewcommand{\headrulewidth}{0pt}
-\fancyfoot[C]{\small\color{dokumuted}\thepage}
-\fancypagestyle{plain}{\fancyhf{}\renewcommand{\headrulewidth}{0pt}\fancyfoot[C]{\small\color{dokumuted}\thepage}}
+\renewcommand{\footrulewidth}{0pt}
+% The title comes from pandoc's \title (declared after this preamble) or,
+% when the document opens with its own H1, from that heading.
+\makeatletter
+\def\dokuheadtitle{}% \def, not \long: \ifx compares it with \@empty
+\let\dokulatextitle\title
+\renewcommand{\title}[1]{\gdef\dokuheadtitle{#1}\dokulatextitle{#1}}
+\renewcommand{\sectionmark}[1]{%
+  \ifx\dokuheadtitle\@empty\gdef\dokuheadtitle{#1}\fi
+  \markright{#1}}
+\renewcommand{\subsectionmark}[1]{\markright{#1}}
+\makeatother
+\fancyhead[LE]{\footnotesize\color{dokumuted}\textls[40]{\dokuheadtitle}}
+\fancyhead[RO]{\footnotesize\color{dokumuted}\textls[40]{\rightmark}}
+\fancyfoot[LE,RO]{\small\thepage}
+% Opening pages (title, chapter) carry only a centred folio.
+\fancypagestyle{plain}{\fancyhf{}\fancyfoot[C]{\small\thepage}}
+\AtBeginDocument{\thispagestyle{plain}}
 
 % --------------------------------------------------------------- lists
-\renewcommand{\labelitemii}{$\circ$}
-\renewcommand{\labelitemiii}{\textbullet}
+\renewcommand{\labelitemi}{\textbullet}
+\renewcommand{\labelitemii}{\textendash}
+\renewcommand{\labelitemiii}{\textasteriskcentered}
+% Half a line of air around a list, none between its items. No shrink: a
+% full page (flushbottom) must not glue a list to the paragraph above it.
+\makeatletter
+\def\@listi{\leftmargin\leftmargini\parsep\z@\itemsep\z@
+  \topsep 0.5\baselineskip\@plus 2\p@}
+\let\@listI\@listi
+\def\@listii{\leftmargin\leftmarginii\labelwidth\leftmarginii
+  \advance\labelwidth-\labelsep\parsep\z@\itemsep\z@\topsep 1\p@}
+\AtBeginDocument{\let\@listi\@listI}
+\makeatother
 
-% Task-list boxes: pandoc writes $\square$ / $\boxtimes$; draw them like the
-% preview's check boxes (hairline box, filled box with a white tick).
-\newcommand{\dokubox}{\tikz[baseline=-0.05em]{\draw[dokurule,line width=0.6pt] (0,0) rectangle (0.85em,0.85em);}}
-\newcommand{\dokuboxchecked}{\tikz[baseline=-0.05em]{\fill[dokulink] (0,0) rectangle (0.85em,0.85em);\draw[white,line width=1pt] (0.2em,0.42em) -- (0.36em,0.24em) -- (0.68em,0.64em);}}
+% Task-list boxes: pandoc writes $\square$ / $\boxtimes$; draw a plain ink
+% box and a ticked one.
+\newcommand{\dokubox}{\tikz[baseline=-0.05em]{\draw[line width=0.4pt] (0,0) rectangle (0.7em,0.7em);}}
+\newcommand{\dokuboxchecked}{\tikz[baseline=-0.05em]{\draw[line width=0.4pt] (0,0) rectangle (0.7em,0.7em);
+  \draw[line width=0.8pt,line cap=round,line join=round] (0.14em,0.37em) -- (0.3em,0.17em) -- (0.6em,0.6em);}}
 \AtBeginDocument{%
   \renewcommand{\square}{\text{\dokubox}}%
   \renewcommand{\boxtimes}{\text{\dokuboxchecked}}%
 }
 
-% Horizontal rule: full-width hairline in the rule colour (via tableWidths.lua).
-\newcommand{\dokurule}{\par\vspace{0.4em}{\color{dokurule}\noindent\rule{\linewidth}{0.5pt}}\par\vspace{0.4em}}
+% Horizontal rule: a centred dinkus, the book's section break.
+% The paragraph after it starts flush left, as after a heading.
+\makeatletter
+\newcommand{\dokurule}{\par\medskip{\centering\textasteriskcentered\hspace{1.2em}\textasteriskcentered\hspace{1.2em}\textasteriskcentered\par}\medskip\@afterindentfalse\@afterheading}
+\makeatother
 
 % ---------------------------------------------------------- block quote
-% Tinted card with the accent bar on the left, splittable across pages.
-% Every mdframed style lists all of its line options: an option set by one
-% frame otherwise leaks into the next one (a quote's `topline=false` would
-% shift the following code box up over its heading).
-\mdfdefinestyle{dokuquote}{backgroundcolor=dokuquote,linecolor=dokuaccent,linewidth=2.5pt,
-  leftline=true,rightline=false,topline=false,bottomline=false,roundcorner=0pt,
-  innerleftmargin=0.9em,innerrightmargin=1em,innertopmargin=0.7em,innerbottommargin=0.7em,
-  skipabove=0.6em,skipbelow=1em,leftmargin=0pt,rightmargin=0pt,nobreak=false}
+% Indented on both sides, one size smaller, no ornament; splits freely.
 \renewenvironment{quote}{%
-  \par\vspace{0.35em}\begin{mdframed}[style=dokuquote]\color{dokutext}\ignorespaces}%
-  {\end{mdframed}}
+  \list{}{\leftmargin=1.5em\rightmargin=1.5em\topsep=0.6\baselineskip plus 2pt\partopsep=0pt\parsep=0pt\listparindent=1.5em}%
+  \item\relax\small}%
+  {\endlist}
 
 % ---------------------------------------------------------------- code
-% Plain verbatim (no syntax colours, like the preview) in the code font at
-% 0.95em, every line wrapped, on the warm shade with rounded corners.
-% Code at 0.95em with the preview's 1.5 line height (15.7pt after the body
-% stretch), on
-% the warm shade drawn by fancyvrb itself (frame and fill in the same colour):
-% a frame package around verbatim (mdframed, tcolorbox) misplaces the box
-% over the heading above it, fancyvrb's own frame never does and splits
-% across pages line by line.
-\newcommand{\dokucodesize}{\fontsize{10.45pt}{11.42pt}\selectfont}
-\newcommand{\dokucodeframe}{frame=single,framerule=0.4pt,framesep=0.8em,rulecolor=\color{dokushade},fillcolor=\color{dokushade}}
-\fvset{breaklines=true,breakanywhere=true,breakindent=0pt,breaksymbolleft={},breaksymbolright={},fontsize=\dokucodesize,formatcom=\color{dokutext}}
-\RecustomVerbatimEnvironment{verbatim}{Verbatim}{breaklines=true,breakanywhere=true,breakindent=0pt,breaksymbolleft={},breaksymbolright={},fontsize=\dokucodesize,formatcom=\color{dokutext},frame=single,framerule=0.4pt,framesep=0.8em,rulecolor=\color{dokushade},fillcolor=\color{dokushade}}
+% Monospaced at small size between two hairlines, no fill, no colours; every
+% line wraps. fancyvrb draws the rules itself, so a block splits across pages
+% line by line and never drifts from the text above it.
+\newcommand{\dokucodesize}{\fontsize{9.5pt}{12pt}\selectfont}
+\fvset{breaklines=true,breakanywhere=true,breakindent=0pt,breaksymbolleft={},breaksymbolright={},fontsize=\dokucodesize}
+\RecustomVerbatimEnvironment{verbatim}{Verbatim}{breaklines=true,breakanywhere=true,breakindent=0pt,breaksymbolleft={},breaksymbolright={},fontsize=\dokucodesize,frame=lines,framerule=0.4pt,framesep=0.6em,rulecolor=\color{dokuink},xleftmargin=0pt}
 \makeatletter
 \@ifundefined{Highlighting}{}{%
-  \DefineVerbatimEnvironment{Highlighting}{Verbatim}{commandchars=\\\{\},breaklines,breakanywhere,breakindent=0pt,breaksymbolleft={},breaksymbolright={},fontsize=\dokucodesize,frame=single,framerule=0.4pt,framesep=0.8em,rulecolor=\color{dokushade},fillcolor=\color{dokushade}}}
+  \DefineVerbatimEnvironment{Highlighting}{Verbatim}{commandchars=\\\{\},breaklines,breakanywhere,breakindent=0pt,breaksymbolleft={},breaksymbolright={},fontsize=\dokucodesize,frame=lines,framerule=0.4pt,framesep=0.6em,rulecolor=\color{dokuink}}}
 \makeatother
-% Air around the box, like the preview's margins.
-\BeforeBeginEnvironment{verbatim}{\par\vspace{0.2em}}
-\AfterEndEnvironment{verbatim}{\vspace{0.4em}}
-
-% Inline code: highlighted pill that can still break across lines.
-\let\dokuplaintt\texttt
-\renewcommand{\texttt}[1]{\highLight[dokuinline]{\dokuplaintt{#1}}}
+\BeforeBeginEnvironment{verbatim}{\par\smallskip}
+\AfterEndEnvironment{verbatim}{\smallskip}
 
 % -------------------------------------------------------------- tables
-% Table text at 0.95em, hairline rules in the paper palette, shaded header
-% row (the first rule of every head is followed by a row colour; pandoc emits
-% \toprule at the start of the first and of every repeated head).
-% Table text at 0.95em with the preview's 1.5 line height (15.7pt once the
-% body stretch of 1.375 is applied).
-\newcommand{\dokutablesize}{\fontsize{10.45pt}{11.42pt}\selectfont}
-\arrayrulecolor{dokurule}
-\setlength{\heavyrulewidth}{0.5pt}
-\setlength{\lightrulewidth}{0.5pt}
-\setlength{\abovetopsep}{0pt}
-\setlength{\belowbottomsep}{0pt}
-\renewcommand{\arraystretch}{1.3}
-\setlength{\LTpre}{0.6em}
-\setlength{\LTpost}{1em}
+% booktabs: a heavier top and bottom rule, a thin one under the head, no
+% vertical rules and no shading; the table text a size smaller.
+\newcommand{\dokutablesize}{\fontsize{10pt}{12.5pt}\selectfont}
+\setlength{\heavyrulewidth}{0.08em}
+\setlength{\lightrulewidth}{0.05em}
+\renewcommand{\arraystretch}{1.15}
+\setlength{\LTpre}{0.5\baselineskip}
+\setlength{\LTpost}{0.5\baselineskip}
 \AtBeginEnvironment{longtable}{\dokutablesize}
-\let\dokutoprule\toprule
-\renewcommand{\toprule}{\dokutoprule\rowcolor{dokushade}}
 
-% Pages are not vertically justified: like the preview, blocks keep their
-% own spacing and the last page line simply ends where the content ends.
-\raggedbottom
+% Footnotes: a short rule, text a size smaller.
+\renewcommand{\footnoterule}{\vspace*{-3pt}\noindent\rule{0.25\textwidth}{0.4pt}\vspace*{2.6pt}}
+
+% Pages of a book share one text height: flush bottoms where the material
+% allows, a little stretch in the glue above headings does the rest.
+\flushbottom

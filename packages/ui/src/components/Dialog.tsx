@@ -75,8 +75,14 @@ export function Dialog({
     >
       <div className="doku-dialog__body" tabIndex={-1} onClick={(e) => e.stopPropagation()}>
         <header className="doku-dialog__header">
-          <h2 id={titleId} className="doku-dialog__title">{title}</h2>
-          {subtitle && <p id={subtitleId} className="doku-dialog__subtitle">{subtitle}</p>}
+          <h2 id={titleId} className="doku-dialog__title">
+            {title}
+          </h2>
+          {subtitle && (
+            <p id={subtitleId} className="doku-dialog__subtitle">
+              {subtitle}
+            </p>
+          )}
         </header>
         <div className="doku-dialog__content">{children}</div>
         {footer && <div className="doku-dialog__footer">{footer}</div>}
@@ -86,9 +92,14 @@ export function Dialog({
 }
 
 function focusInitialElement(node: HTMLDialogElement) {
-  const preferredTarget = node.querySelector<HTMLElement>(
-    '[data-dialog-autofocus], [autofocus], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [href], [tabindex]:not([tabindex="-1"])',
-  );
+  // An explicit autofocus target wins wherever it sits (a selector list would
+  // return the first match in document order, e.g. a field above a footer
+  // button marked for autofocus).
+  const preferredTarget =
+    node.querySelector<HTMLElement>('[data-dialog-autofocus], [autofocus]') ??
+    node.querySelector<HTMLElement>(
+      'button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [href], [tabindex]:not([tabindex="-1"])',
+    );
 
   if (preferredTarget) {
     preferredTarget.focus();

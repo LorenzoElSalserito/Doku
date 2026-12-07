@@ -109,6 +109,7 @@ describe('MarkdownPreview', () => {
     loading: 'Loading visual block…',
     fallback: 'Visual block',
     errorTitle: 'Invalid visual block',
+    footnoteBack: 'Back to the footnote reference',
   };
 
   it('routes mermaid fences to the visual block view (lazy fallback visible synchronously)', () => {

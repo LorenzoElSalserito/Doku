@@ -7,8 +7,8 @@
   justify-content: center;
   gap: var(--space-2);
   min-width: 0;
-  min-height: 2.75rem;
-  padding: var(--space-3) var(--space-5);
+  min-height: var(--control-md);
+  padding: var(--space-2) var(--space-4);
   border-radius: var(--radius-md);
   font-weight: var(--font-weight-medium);
   font-size: var(--font-size-sm);
@@ -35,12 +35,12 @@
 }
 
 .doku-button--primary {
-  background: var(--color-accent);
+  background: var(--color-accent-fill);
   color: var(--color-text-on-accent);
   box-shadow: var(--shadow-sm);
 }
 .doku-button--primary:not(:disabled):hover {
-  background: var(--color-accent-strong);
+  background: var(--color-accent-fill-hover);
   box-shadow: var(--shadow-md);
 }
 
@@ -50,8 +50,8 @@
   border-color: var(--color-border);
 }
 .doku-button--secondary:not(:disabled):hover {
-  background: var(--color-accent-surface);
-  border-color: var(--color-accent);
+  background: color-mix(in srgb, var(--color-elevated), var(--color-text-primary) 4%);
+  border-color: var(--color-border-strong);
 }
 
 .doku-button--ghost {
@@ -59,24 +59,27 @@
   color: var(--color-text-primary);
 }
 .doku-button--ghost:not(:disabled):hover {
-  background: var(--color-accent-soft);
+  background: var(--color-fill-hover);
+}
+.doku-button--ghost:not(:disabled):active {
+  background: var(--color-fill-pressed);
 }
 
 .doku-button--sm {
-  min-height: 2.25rem;
-  padding: var(--space-2) var(--space-3);
+  min-height: var(--control-sm);
+  padding: var(--space-1) var(--space-3);
   font-size: var(--font-size-xs);
 }
 .doku-button--lg {
-  min-height: 3.25rem;
-  padding: var(--space-4) var(--space-6);
+  min-height: var(--control-lg);
+  padding: var(--space-3) var(--space-5);
   font-size: var(--font-size-md);
 }
 
 /* IconButton */
 .doku-icon-button {
-  width: 2.25rem;
-  height: 2.25rem;
+  width: var(--control-md);
+  height: var(--control-md);
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -87,8 +90,27 @@
     color var(--duration-fast) var(--ease-standard);
 }
 .doku-icon-button:hover {
-  background: var(--color-accent-soft);
+  background: var(--color-fill-hover);
   color: var(--color-text-primary);
+}
+.doku-icon-button:active {
+  background: var(--color-fill-pressed);
+}
+.doku-icon-button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+  background: transparent;
+}
+.doku-icon-button--sm {
+  width: var(--control-sm);
+  height: var(--control-sm);
+  border-radius: var(--radius-sm);
+}
+/* Toggle buttons (aria-pressed): selected state, the only blue in the bar. */
+.doku-icon-button[aria-pressed='true'],
+.doku-icon-button[aria-pressed='true']:hover {
+  background: var(--color-fill-selected);
+  color: var(--color-accent-strong);
 }
 
 /* Card */
@@ -109,16 +131,14 @@
   padding: var(--space-3) var(--space-4);
   border-radius: var(--radius-md);
   background: var(--color-elevated);
-  border: 1px solid var(--color-border);
+  border: 1px solid var(--color-border-strong);
   color: var(--color-text-primary);
-  transition:
-    border-color var(--duration-fast) var(--ease-standard),
-    box-shadow var(--duration-fast) var(--ease-standard);
+  transition: border-color var(--duration-fast) var(--ease-standard);
 }
-.doku-input:focus {
-  outline: none;
-  border-color: var(--color-accent);
-  box-shadow: 0 0 0 3px var(--color-focus-ring);
+.doku-input:focus-visible {
+  border-color: var(--color-focus-ring);
+  outline: 2px solid var(--color-focus-ring);
+  outline-offset: 1px;
 }
 .doku-input::placeholder {
   color: var(--color-text-muted);
@@ -133,7 +153,6 @@
   border: 1px solid var(--color-border-subtle);
   border-radius: var(--radius-lg);
   gap: var(--space-1);
-  role: tablist;
 }
 .doku-segmented--full {
   display: flex;
@@ -142,8 +161,8 @@
 .doku-segmented__option {
   flex: 1;
   min-width: 0;
-  min-height: 2.375rem;
-  padding: var(--space-2) var(--space-4);
+  min-height: 2rem;
+  padding: var(--space-1) var(--space-3);
   border-radius: var(--radius-md);
   color: var(--color-text-secondary);
   font-weight: var(--font-weight-medium);
@@ -159,7 +178,7 @@
 .doku-segmented__option:hover {
   color: var(--color-text-primary);
 }
-.doku-segmented__option[aria-selected='true'] {
+.doku-segmented__option[aria-checked='true'] {
   background: var(--color-elevated);
   color: var(--color-text-primary);
   box-shadow: var(--shadow-sm);
@@ -206,6 +225,17 @@
 .doku-dialog[open] {
   display: flex;
   flex-direction: column;
+  /* Entrance (PRD §20.3): fade + 4px rise. Durations are 0 under
+     prefers-reduced-motion, so the dialog is simply there. */
+  transition:
+    opacity var(--duration-enter) var(--ease-emphasized),
+    transform var(--duration-enter) var(--ease-emphasized);
+}
+@starting-style {
+  .doku-dialog[open] {
+    opacity: 0;
+    transform: translateY(4px);
+  }
 }
 .doku-dialog--wide {
   width: min(1100px, 94vw);
@@ -216,16 +246,20 @@
   max-width: 96vw;
 }
 .doku-dialog::backdrop {
-  background: rgba(12, 10, 8, 0.55);
-  backdrop-filter: blur(4px);
-  -webkit-backdrop-filter: blur(4px);
+  background: var(--color-backdrop);
+  transition: opacity var(--duration-enter) var(--ease-standard);
+}
+@starting-style {
+  .doku-dialog[open]::backdrop {
+    opacity: 0;
+  }
 }
 .doku-dialog__body {
   background: var(--color-elevated);
   border: 1px solid var(--color-border-subtle);
   border-radius: var(--radius-xl);
-  box-shadow: var(--shadow-lg);
-  padding: var(--space-8);
+  box-shadow: var(--shadow-popover);
+  padding: var(--space-7);
   display: flex;
   flex-direction: column;
   gap: var(--space-5);
@@ -253,7 +287,7 @@
 }
 .doku-dialog__title {
   font-family: var(--font-serif);
-  font-size: var(--font-size-2xl);
+  font-size: var(--font-size-xl);
   font-weight: var(--font-weight-semibold);
   line-height: var(--line-height-tight);
 }
@@ -265,8 +299,9 @@
   display: flex;
   justify-content: flex-end;
   gap: var(--space-3);
-  margin-top: var(--space-3);
   flex-wrap: wrap;
+  padding-top: var(--space-4);
+  border-top: 1px solid var(--color-border-subtle);
 }
 
 /* EmptyState */
@@ -283,4 +318,444 @@
   font-family: var(--font-serif);
   font-size: var(--font-size-xl);
   color: var(--color-text-primary);
+}
+
+/* Button: danger and busy */
+.doku-button--danger {
+  background: var(--color-danger);
+  color: var(--color-text-on-danger);
+}
+.doku-button--danger:not(:disabled):hover {
+  background: color-mix(in srgb, var(--color-danger), var(--color-text-primary) 12%);
+}
+.doku-button--loading {
+  cursor: progress;
+  opacity: 0.7;
+}
+
+/* Input: invalid state comes from aria-invalid, never from colour alone
+   (the field also shows an error message). */
+.doku-input[aria-invalid='true'] {
+  border-color: var(--color-danger);
+}
+
+/* Kbd */
+.doku-kbd {
+  display: inline-flex;
+  align-items: center;
+  min-height: 1.25rem;
+  padding: 0 var(--space-1);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  background: var(--color-base);
+  color: var(--color-text-secondary);
+  font-family: inherit;
+  font-size: var(--font-size-2xs);
+  font-weight: var(--font-weight-medium);
+  line-height: 1;
+  white-space: nowrap;
+}
+
+/* Tooltip: label plus optional shortcut; decorative, never interactive. */
+.doku-tooltip {
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: var(--z-toast);
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  max-width: 18rem;
+  padding: var(--space-1) var(--space-2);
+  border-radius: var(--radius-sm);
+  background: var(--color-text-primary);
+  color: var(--color-base);
+  font-size: var(--font-size-xs);
+  line-height: var(--line-height-tight);
+  pointer-events: none;
+  box-shadow: var(--shadow-float);
+  transition: opacity var(--duration-enter) var(--ease-standard);
+}
+@starting-style {
+  .doku-tooltip {
+    opacity: 0;
+  }
+}
+.doku-tooltip .doku-kbd {
+  border-color: color-mix(in srgb, var(--color-base) 35%, transparent);
+  background: transparent;
+  color: var(--color-base);
+}
+
+/* Popover: floating panel anchored under its trigger. The container that
+   holds trigger and panel is the positioning context. */
+.doku-menu {
+  position: relative;
+  display: inline-flex;
+}
+.doku-popover {
+  position: absolute;
+  top: calc(100% + var(--space-2));
+  z-index: var(--z-popover);
+  padding: var(--space-2);
+  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--radius-lg);
+  background: var(--color-elevated);
+  box-shadow: var(--shadow-popover);
+  transition:
+    opacity var(--duration-enter) var(--ease-emphasized),
+    transform var(--duration-enter) var(--ease-emphasized);
+}
+.doku-popover--start {
+  left: 0;
+}
+.doku-popover--end {
+  right: 0;
+}
+@starting-style {
+  .doku-popover {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+}
+
+/* Menu */
+.doku-menu__trigger {
+  min-height: var(--control-md);
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: 0 var(--space-3);
+  border-radius: var(--radius-md);
+  color: var(--color-text-primary);
+  font-weight: var(--font-weight-semibold);
+  transition: background-color var(--duration-fast) var(--ease-standard);
+}
+.doku-menu__trigger:hover {
+  background: var(--color-fill-hover);
+}
+.doku-menu__trigger[aria-expanded='true'],
+.doku-menu .doku-icon-button[aria-expanded='true'] {
+  background: var(--color-fill-pressed);
+}
+.doku-menu__chevron {
+  display: inline-flex;
+  color: var(--color-text-secondary);
+  transition: transform var(--duration-fast) var(--ease-standard);
+}
+[aria-expanded='true'] > .doku-menu__chevron {
+  transform: rotate(180deg);
+}
+.doku-menu__panel {
+  z-index: var(--z-menu);
+  display: grid;
+  gap: var(--space-1);
+  width: max-content;
+  min-width: 14rem;
+  max-width: min(380px, calc(100vw - 2rem));
+}
+.doku-menu__item {
+  width: 100%;
+  min-height: 2.5rem;
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-md);
+  color: var(--color-text-primary);
+  text-align: left;
+  transition: background-color var(--duration-fast) var(--ease-standard);
+}
+.doku-menu__item:hover,
+.doku-menu__item:focus-visible {
+  background: var(--color-fill-hover);
+}
+.doku-menu__item-icon {
+  flex: 0 0 auto;
+  display: inline-flex;
+  color: var(--color-text-secondary);
+}
+.doku-menu__item-copy {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: grid;
+}
+.doku-menu__item-label {
+  font-weight: var(--font-weight-medium);
+  line-height: var(--line-height-tight);
+}
+.doku-menu__item-meta {
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-xs);
+  line-height: var(--line-height-normal);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.doku-menu__item-kbd {
+  flex: 0 0 auto;
+}
+.doku-menu__separator {
+  height: 1px;
+  margin: var(--space-1) 0;
+  background: var(--color-border-subtle);
+}
+.doku-menu__heading {
+  padding: var(--space-1) var(--space-3);
+  color: var(--color-text-muted);
+  font-size: var(--font-size-2xs);
+  font-weight: var(--font-weight-semibold);
+  letter-spacing: var(--tracking-eyebrow);
+  text-transform: uppercase;
+}
+.doku-menu__note {
+  padding: var(--space-2) var(--space-3);
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-sm);
+}
+
+/* Toolbar */
+.doku-toolbar {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+.doku-toolbar[aria-orientation='vertical'] {
+  flex-direction: column;
+}
+
+/* Switch */
+.doku-switch {
+  appearance: none;
+  position: relative;
+  flex: 0 0 auto;
+  width: 2.25rem;
+  height: 1.25rem;
+  margin: 0;
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-pill);
+  background: var(--color-elevated);
+  cursor: pointer;
+  transition:
+    background-color var(--duration-fast) var(--ease-standard),
+    border-color var(--duration-fast) var(--ease-standard);
+}
+.doku-switch::after {
+  content: '';
+  position: absolute;
+  top: 50%;
+  left: 0.15rem;
+  width: 0.85rem;
+  height: 0.85rem;
+  border-radius: 50%;
+  background: var(--color-text-secondary);
+  transform: translateY(-50%);
+  transition:
+    transform var(--duration-fast) var(--ease-standard),
+    background-color var(--duration-fast) var(--ease-standard);
+}
+.doku-switch:checked {
+  border-color: var(--color-accent-fill);
+  background: var(--color-accent-fill);
+}
+.doku-switch:checked::after {
+  background: var(--color-text-on-accent);
+  transform: translate(1rem, -50%);
+}
+.doku-switch:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+/* ProgressBar: the fill scales instead of animating its width (no layout). */
+.doku-progress {
+  height: 4px;
+  border-radius: var(--radius-pill);
+  background: color-mix(in srgb, var(--color-border) 70%, transparent);
+  overflow: hidden;
+}
+.doku-progress__fill {
+  height: 100%;
+  background: var(--color-accent-strong);
+  transform-origin: left center;
+  transition: transform var(--duration-base) var(--ease-standard);
+}
+:dir(rtl) .doku-progress__fill {
+  transform-origin: right center;
+}
+
+/* ConfirmDialog */
+.doku-dialog--confirm {
+  width: min(480px, calc(100vw - 2rem));
+}
+.doku-confirm__message {
+  color: var(--color-text-secondary);
+  line-height: var(--line-height-loose);
+}
+
+/* Rail: one flat surface per side panel; sections split by hairlines. */
+.doku-rail {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--radius-lg);
+  background: var(--color-surface);
+}
+.doku-rail > * + * {
+  border-top: 1px solid var(--color-border-subtle);
+}
+.doku-rail-header {
+  display: grid;
+  gap: var(--space-2);
+  padding: var(--space-4);
+}
+.doku-rail-header__title {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+  font-family: var(--font-serif);
+  font-size: var(--font-size-lg);
+  line-height: var(--line-height-tight);
+}
+.doku-rail-header__icon {
+  flex: 0 0 auto;
+  color: var(--color-text-secondary);
+}
+.doku-rail-header__text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.doku-rail-section {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  padding: var(--space-2) var(--space-2) var(--space-3);
+}
+.doku-rail-section--grow {
+  flex: 1 1 auto;
+}
+.doku-rail-section__header {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-width: 0;
+}
+.doku-rail-section__heading {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.doku-rail-section__toggle {
+  width: 100%;
+  min-height: var(--control-sm);
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  padding: 0 var(--space-2);
+  border-radius: var(--radius-sm);
+  color: var(--color-text-muted);
+  font-size: var(--font-size-2xs);
+  font-weight: var(--font-weight-semibold);
+  letter-spacing: var(--tracking-eyebrow);
+  text-transform: uppercase;
+  text-align: left;
+  transition:
+    background-color var(--duration-fast) var(--ease-standard),
+    color var(--duration-fast) var(--ease-standard);
+}
+/* Muted text never sits on a hover fill: it turns secondary first. */
+.doku-rail-section__toggle:hover {
+  background: var(--color-fill-hover);
+  color: var(--color-text-secondary);
+}
+.doku-rail-section__title {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.doku-rail-section__count {
+  flex: 0 0 auto;
+  margin-left: auto;
+  min-width: 1.5em;
+  padding: 0 var(--space-1);
+  border-radius: var(--radius-pill);
+  background: var(--color-fill-pressed);
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-xs);
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+.doku-rail-section__chevron {
+  flex: 0 0 auto;
+  transition: transform var(--duration-fast) var(--ease-standard);
+}
+.doku-rail-section__chevron--open {
+  transform: rotate(90deg);
+}
+.doku-rail-section__body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-height: 0;
+  padding: var(--space-1) var(--space-2) 0;
+}
+.doku-rail-section--grow > .doku-rail-section__body {
+  flex: 1 1 auto;
+}
+.doku-rail-section__body[hidden] {
+  display: none;
+}
+
+/* ListRow */
+.doku-list-row {
+  width: 100%;
+  min-height: 2rem;
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-1) var(--space-2);
+  border-radius: var(--radius-md);
+  color: var(--color-text-primary);
+  text-align: left;
+  transition: background-color var(--duration-fast) var(--ease-standard);
+}
+.doku-list-row:hover {
+  background: var(--color-fill-hover);
+}
+.doku-list-row[aria-current='page'] {
+  background: var(--color-fill-selected);
+}
+.doku-list-row:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+.doku-list-row__icon {
+  flex: 0 0 auto;
+  color: var(--color-text-secondary);
+}
+.doku-list-row__copy {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: grid;
+}
+.doku-list-row__label,
+.doku-list-row__meta {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.doku-list-row__label {
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-medium);
+  line-height: var(--line-height-tight);
+}
+.doku-list-row__meta {
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-xs);
+  line-height: var(--line-height-normal);
 }

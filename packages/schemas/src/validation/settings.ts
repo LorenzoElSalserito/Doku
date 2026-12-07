@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { DEFAULT_VAULT_SETTINGS, VaultSettingsSchema } from './vault.js';
 import { DEFAULT_DOKU_TYPOGRAPHY, DokuTypographySchema } from './fonts.js';
 
 export const LanguageSchema = z.enum(['it', 'en', 'es', 'de', 'fr', 'pt']);
@@ -197,6 +198,13 @@ export const PdfExportRequestSchema = z.object({
   sourcePath: z.string().min(1).optional(),
   typography: DokuTypographySchema.optional(),
   visualAssets: z.array(PdfExportVisualAssetSchema).optional(),
+  /** Language of the document: hyphenation and quotes in the typographic PDF. */
+  language: LanguageSchema.optional(),
+  /**
+   * The preview draws note links (a note of the open vault, `links` flag on):
+   * `[[...]]`, links to `.md` files and trailing `^id` are printed the same way.
+   */
+  noteLinks: z.boolean().optional(),
 });
 export type PdfExportRequest = z.infer<typeof PdfExportRequestSchema>;
 
@@ -269,6 +277,20 @@ export const DEFAULT_FEATURE_FLAGS: FeatureFlags = Object.fromEntries(
   FEATURE_FLAG_IDS.map((id) => [id, false]),
 ) as FeatureFlags;
 
+/**
+ * Monthly support appeal: the last calendar month (`YYYY-MM`, local time) in
+ * which it was shown. It has no on/off switch by design; an unreadable value
+ * reads as "never shown" instead of invalidating the settings.
+ */
+export const SupportPromptStateSchema = z.object({
+  lastShownMonth: z
+    .string()
+    .regex(/^\d{4}-(0[1-9]|1[0-2])$/)
+    .nullable()
+    .catch(null),
+});
+export type SupportPromptState = z.infer<typeof SupportPromptStateSchema>;
+
 export const SettingsSchema = z.object({
   language: LanguageSchema,
   theme: ThemePreferenceSchema,
@@ -286,6 +308,14 @@ export const SettingsSchema = z.object({
   sessionTabs: z.array(DocumentSummarySchema).max(40).default([]),
   activeSessionTabId: z.string().nullable().default(null),
   features: FeatureFlagsSchema.default(DEFAULT_FEATURE_FLAGS),
+  /**
+   * Released flags whose "on by default" switch has already been applied to
+   * these settings (PLAN P2.1). A flag is turned on once, when its sprint
+   * ships; after that the user's choice in Preferences is never overridden.
+   */
+  featureReleasesApplied: z.array(FeatureFlagIdSchema).default([]),
+  vault: VaultSettingsSchema.default(DEFAULT_VAULT_SETTINGS),
+  supportPrompt: SupportPromptStateSchema.default({ lastShownMonth: null }),
 });
 export type Settings = z.infer<typeof SettingsSchema>;
 
@@ -312,6 +342,9 @@ export const DEFAULT_SETTINGS: Settings = {
   sessionTabs: [],
   activeSessionTabId: null,
   features: DEFAULT_FEATURE_FLAGS,
+  featureReleasesApplied: [],
+  vault: DEFAULT_VAULT_SETTINGS,
+  supportPrompt: { lastShownMonth: null },
 };
 
 export const SettingsPatchSchema = SettingsSchema.partial();

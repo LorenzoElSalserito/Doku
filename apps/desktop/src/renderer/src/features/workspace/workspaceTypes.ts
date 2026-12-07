@@ -10,7 +10,8 @@ export interface WorkspaceProps {
   onOpenSettings: () => void;
   onOpenInfo: () => void;
   onOpenGuide: () => void;
-  onOpenExport: (document: { title: string; content: string; path?: string }) => void;
+  /** `noteLinks`: the preview draws `[[links]]` (a vault note), so the PDF does too. */
+  onOpenExport: (document: { title: string; content: string; path?: string; noteLinks?: boolean }) => void;
   onReady?: (context?: Record<string, unknown>) => void;
 }
 

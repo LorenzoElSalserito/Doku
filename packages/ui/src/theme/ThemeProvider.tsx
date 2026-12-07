@@ -1,4 +1,6 @@
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { CUSTOM_THEME_VARIABLE_NAMES, customThemeVariables } from './accessibleTheme.js';
+import { FONT_METRIC_SCALE } from './fontMetrics.generated.js';
 
 export type ThemePreference = 'light' | 'dark' | 'system' | 'custom';
 export type ResolvedTheme = 'light' | 'dark';
@@ -38,19 +40,6 @@ interface ThemeProviderProps {
   children: ReactNode;
 }
 
-const CUSTOM_THEME_VARIABLES = [
-  ['--color-base', 'base'],
-  ['--color-surface', 'surface'],
-  ['--color-elevated', 'elevated'],
-  ['--color-accent', 'accent'],
-  ['--color-accent-strong', 'accent'],
-  ['--color-accent-soft', 'accentSoft'],
-  ['--color-text-primary', 'textPrimary'],
-  ['--color-text-secondary', 'textSecondary'],
-  ['--color-border', 'border'],
-  ['--color-focus-ring', 'focusRing'],
-] as const satisfies ReadonlyArray<readonly [string, keyof CustomTheme]>;
-
 export function ThemeProvider({
   preference,
   customTheme,
@@ -88,11 +77,13 @@ export function ThemeProvider({
     root.dataset.appZoom = String(appZoom);
     root.style.fontSize = `${appZoom}%`;
     if (preference === 'custom' && customTheme) {
-      for (const [variable, key] of CUSTOM_THEME_VARIABLES) {
-        root.style.setProperty(variable, customTheme[key]);
+      // Derived, not copied: text, focus ring and fills stay readable whatever
+      // colours the user picked (accessibleTheme.ts).
+      for (const [variable, value] of Object.entries(customThemeVariables(customTheme))) {
+        root.style.setProperty(variable, value);
       }
     } else {
-      for (const [variable] of CUSTOM_THEME_VARIABLES) {
+      for (const variable of CUSTOM_THEME_VARIABLE_NAMES) {
         root.style.removeProperty(variable);
       }
     }
@@ -158,28 +149,12 @@ export function ThemeProvider({
   return <ThemeContext.Provider value={value}>{children}</ThemeContext.Provider>;
 }
 
-const FONT_METRIC_SCALE: Record<string, number> = {
-  Inter: 1,
-  Roboto: 0.98,
-  'Open Sans': 0.96,
-  'IBM Plex Sans': 0.98,
-  Ubuntu: 0.96,
-  'Source Serif 4': 0.98,
-  Merriweather: 0.88,
-  Lora: 0.97,
-  'Libre Baskerville': 0.94,
-  'JetBrains Mono': 0.92,
-  'Fira Code': 0.92,
-  'Roboto Mono': 0.92,
-  OpenDyslexic: 0.88,
-  'Atkinson Hyperlegible': 0.96,
-};
-
 function getFontMetricScale(family: string | null | undefined): number {
   return family ? (FONT_METRIC_SCALE[family] ?? 1) : 1;
 }
 
-function quoteFontFamily(value: string): string {
+/** A family name as a quoted CSS `font-family` value. */
+export function quoteFontFamily(value: string): string {
   return `"${value.replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"`;
 }
 

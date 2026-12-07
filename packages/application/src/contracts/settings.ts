@@ -35,6 +35,7 @@ export {
   DOKU_FONT_PROFILES,
   DEFAULT_DOKU_TYPOGRAPHY,
   buildUnifiedDokuTypography,
+  monospaceFontFor,
   VISUAL_BLOCK_CAPABILITIES,
   VISUAL_BLOCK_KINDS,
   ChartBlockSchema,

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo } from 'react';
+import type { ConfirmOptions } from '@doku/ui';
 import type { DocumentSession } from '@doku/application';
 import type { Dictionary } from '../../../i18n/keys.js';
 import { useWorkspaceStore } from '../state/workspaceStore.js';
@@ -17,7 +18,10 @@ import {
  * Exposes: the active tab and its document plus setters scoped to it.
  * Does not: load or save documents from disk.
  */
-export function useDocumentTabs(tabLabels: Dictionary['workspace']['tabs']) {
+export function useDocumentTabs(
+  tabLabels: Dictionary['workspace']['tabs'],
+  confirm: (options: ConfirmOptions) => Promise<boolean>,
+) {
   const {
     tabs,
     activeTabId,
@@ -127,32 +131,58 @@ export function useDocumentTabs(tabLabels: Dictionary['workspace']['tabs']) {
     [activeTabId, setActiveTabId, setTabs],
   );
 
+  /**
+   * The user picked a tab: any pending open request has been served, so it
+   * is dropped. Otherwise a later re-run of the document loader would bring
+   * the last opened document back to the front (or reopen a closed one).
+   */
+  const clearOpenRequests = useCallback(() => {
+    // A request still loading must finish: dropping it would cancel the load.
+    if (tabsRef.current.some((tab) => tab.loadState === 'loading')) return;
+    setActiveSummary(null);
+    setDraftRequestId(null);
+  }, [setActiveSummary, setDraftRequestId, tabsRef]);
+
   const handleActivateTab = useCallback(
     (tabId: string) => {
+      clearOpenRequests();
       setActiveTabId(tabId);
       setNoticeMessage(null);
       logWorkspaceEvent('document-tab-activated', { tabId });
     },
-    [setActiveTabId, setNoticeMessage],
+    [clearOpenRequests, setActiveTabId, setNoticeMessage],
   );
 
   const handleCloseTab = useCallback(
-    (tabId: string) => {
+    async (tabId: string) => {
       const closingTab = tabsRef.current.find((tab) => tab.id === tabId);
       if (!closingTab) {
         return;
       }
 
-      if (closingTab.saveState === 'dirty' && !window.confirm(tabLabels.closeDirtyConfirm)) {
+      if (
+        closingTab.saveState === 'dirty' &&
+        !(await confirm({
+          title: tabLabels.closeDirtyTitle,
+          message: tabLabels.closeDirtyConfirm,
+          confirmLabel: tabLabels.closeDirtyAction,
+          cancelLabel: tabLabels.closeDirtyCancel,
+          tone: 'danger',
+        }))
+      ) {
         return;
       }
 
-      const remainingTabs = tabsRef.current.filter((tab) => tab.id !== tabId);
+      const currentTabs = tabsRef.current;
+      const remainingTabs = currentTabs.filter((tab) => tab.id !== tabId);
       if (remainingTabs.length === 0) {
         setActiveSummary(null);
         setDraftRequestId(createDraftDocumentId());
-      } else if (tabId === activeTabId) {
-        setActiveTabId(remainingTabs.at(-1)?.id ?? null);
+      } else {
+        clearOpenRequests();
+        if (tabId === activeTabId) {
+          setActiveTabId(nextTabAfterClose(currentTabs, tabId));
+        }
       }
 
       setTabs(remainingTabs);
@@ -161,12 +191,14 @@ export function useDocumentTabs(tabLabels: Dictionary['workspace']['tabs']) {
     },
     [
       activeTabId,
+      clearOpenRequests,
       setActiveSummary,
       setActiveTabId,
       setDraftRequestId,
       setNoticeMessage,
       setTabs,
-      tabLabels.closeDirtyConfirm,
+      confirm,
+      tabLabels,
       tabsRef,
     ],
   );
@@ -212,7 +244,7 @@ export function useDocumentTabs(tabLabels: Dictionary['workspace']['tabs']) {
         }
 
         event.preventDefault();
-        handleCloseTab(activeTabId);
+        void handleCloseTab(activeTabId);
         return;
       }
 
@@ -252,3 +284,16 @@ export function useDocumentTabs(tabLabels: Dictionary['workspace']['tabs']) {
 }
 
 export type DocumentTabsControls = ReturnType<typeof useDocumentTabs>;
+
+/**
+ * Tab that becomes active when `closedId` (the active one) closes: the
+ * neighbour on the right, else the one on the left, as in a browser.
+ */
+export function nextTabAfterClose(
+  tabs: readonly { id: string }[],
+  closedId: string,
+): string | null {
+  const index = tabs.findIndex((tab) => tab.id === closedId);
+  if (index === -1) return tabs.at(-1)?.id ?? null;
+  return tabs[index + 1]?.id ?? tabs[index - 1]?.id ?? null;
+}

@@ -203,6 +203,8 @@ describe('Workspace chrome', () => {
       placeholder: 'bold text',
     });
 
+    // The table inserter is a popover behind the "Table" tool.
+    await user.click(screen.getByRole('button', { name: 'Table' }));
     const rowsInput = screen.getAllByRole('spinbutton', { name: /rows/i })[0];
     const columnsInput = screen.getAllByRole('spinbutton', { name: /columns/i })[0];
 

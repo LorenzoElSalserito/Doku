@@ -1,28 +1,25 @@
-import { IconButton, SegmentedControl, type SegmentedOption } from '@doku/ui';
+import { Icon, IconButton, Menu, SegmentedControl, type SegmentedOption } from '@doku/ui';
 import type { DocumentSummary, Settings } from '@doku/application';
 import { useDict } from '../../i18n/I18nProvider.js';
 import { DocumentTabs } from './DocumentTabs.js';
-import { FileMenu } from './FileMenu.js';
+import { FileMenu, type FileMenuVaultSection } from './FileMenu.js';
 import type { SaveState, ViewMode, WorkspaceDocumentTab } from './workspaceTypes.js';
 import { statusLabel } from './workspaceDocuments.js';
 import {
   ExportIcon,
-  GuideIcon,
-  InfoIcon,
   PanelLeftIcon,
   PanelRightIcon,
   PreviewModeIcon,
   QuickActionsIcon,
-  SaveAsIcon,
-  SaveIcon,
   SaveStateIcon,
-  SettingsIcon,
   SplitModeIcon,
   WriteModeIcon,
 } from './WorkspaceIcons.js';
 
 interface WorkspaceHeaderProps {
   recents: DocumentSummary[];
+  /** Vault entries of the File menu; undefined while the `vault` flag is off. */
+  vaultMenu?: FileMenuVaultSection;
   tabs: WorkspaceDocumentTab[];
   activeTabId: string | null;
   layout: Settings['workspace'];
@@ -48,9 +45,13 @@ interface WorkspaceHeaderProps {
   onOpenInfo: () => void;
 }
 
-/** Top bar: file menu, document tabs, panel and view toggles, file actions. */
+/**
+ * Top bar in three zones: [File][tabs] · [panels][view][export] ·
+ * [save state][More: save, save as, guide, preferences, about].
+ */
 export function WorkspaceHeader({
   recents,
+  vaultMenu,
   tabs,
   activeTabId,
   layout,
@@ -106,6 +107,7 @@ export function WorkspaceHeader({
         onNew={onNewDocument}
         onOpen={onOpenFile}
         onSelectRecent={onSelectRecent}
+        vault={vaultMenu}
       />
 
       <div className="workspace__header-tabs">
@@ -129,6 +131,7 @@ export function WorkspaceHeader({
                   ? dict.workspace.leftPanelToggleExpand
                   : dict.workspace.leftPanelToggleCollapse
               }
+              aria-expanded={!layout.leftPanelCollapsed}
               onClick={onToggleLeft}
             >
               <PanelLeftIcon />
@@ -140,11 +143,6 @@ export function WorkspaceHeader({
                   : dict.workspace.quickActions.toggleShow
               }
               aria-pressed={quickActionsVisible}
-              className={
-                quickActionsVisible
-                  ? 'workspace__quick-toggle workspace__quick-toggle--active'
-                  : 'workspace__quick-toggle'
-              }
               onClick={onToggleQuickActions}
             >
               <QuickActionsIcon />
@@ -155,6 +153,7 @@ export function WorkspaceHeader({
                   ? dict.workspace.rightPanelToggleExpand
                   : dict.workspace.rightPanelToggleCollapse
               }
+              aria-expanded={!layout.rightPanelCollapsed}
               onClick={onToggleRight}
             >
               <PanelRightIcon />
@@ -172,26 +171,8 @@ export function WorkspaceHeader({
           </div>
 
           <div className="workspace__action-group workspace__action-group--primary">
-            <IconButton label={dict.workspace.save} onClick={onSave}>
-              <SaveIcon />
-            </IconButton>
-            <IconButton label={dict.workspace.saveAs} onClick={onSaveAs}>
-              <SaveAsIcon />
-            </IconButton>
             <IconButton label={dict.workspace.export} onClick={onExport}>
               <ExportIcon />
-            </IconButton>
-          </div>
-
-          <div className="workspace__action-group workspace__action-group--secondary">
-            <IconButton label={dict.workspace.guide} onClick={onOpenGuide}>
-              <GuideIcon />
-            </IconButton>
-            <IconButton label={dict.workspace.settings} onClick={onOpenSettings}>
-              <SettingsIcon />
-            </IconButton>
-            <IconButton label={dict.workspace.info} onClick={onOpenInfo}>
-              <InfoIcon />
             </IconButton>
           </div>
         </div>
@@ -205,6 +186,35 @@ export function WorkspaceHeader({
         >
           <SaveStateIcon state={saveState} />
         </span>
+        <Menu
+          label={dict.workspace.moreActions}
+          trigger={<Icon name="three-dots" size={17} />}
+          iconOnly
+          align="end"
+          className="workspace__more"
+          entries={[
+            { kind: 'item', key: 'save', label: dict.workspace.save, icon: 'floppy', shortcut: 'Mod+S', onSelect: onSave },
+            {
+              kind: 'item',
+              key: 'save-as',
+              label: dict.workspace.saveAs,
+              icon: 'copy',
+              shortcut: 'Mod+Shift+S',
+              onSelect: onSaveAs,
+            },
+            { kind: 'separator', key: 'sep' },
+            { kind: 'item', key: 'guide', label: dict.workspace.guide, icon: 'book', shortcut: 'F1', onSelect: onOpenGuide },
+            {
+              kind: 'item',
+              key: 'settings',
+              label: dict.workspace.settings,
+              icon: 'gear',
+              shortcut: 'Mod+,',
+              onSelect: onOpenSettings,
+            },
+            { kind: 'item', key: 'info', label: dict.workspace.info, icon: 'info-circle', onSelect: onOpenInfo },
+          ]}
+        />
       </div>
     </header>
   );

@@ -40,9 +40,7 @@ export function SegmentedControl<T extends string>({
       const nextOption = options[next];
       if (!nextOption) return;
       onChange(nextOption.value);
-      const buttons = listRef.current?.querySelectorAll<HTMLButtonElement>(
-        'button[role="tab"]',
-      );
+      const buttons = listRef.current?.querySelectorAll<HTMLButtonElement>('button[role="radio"]');
       buttons?.[next]?.focus();
     },
     [onChange, options],
@@ -51,7 +49,8 @@ export function SegmentedControl<T extends string>({
   return (
     <div
       ref={listRef}
-      role="tablist"
+      // One value out of a few: a radio group (WAI-ARIA), not tabs (no tab panels).
+      role="radiogroup"
       aria-label={ariaLabel}
       className={['doku-segmented', fullWidth && 'doku-segmented--full'].filter(Boolean).join(' ')}
     >
@@ -61,10 +60,12 @@ export function SegmentedControl<T extends string>({
           <button
             key={opt.value}
             type="button"
-            role="tab"
+            role="radio"
             id={`${idPrefix}-${opt.value}`}
-            aria-selected={selected}
-            aria-label={opt.ariaLabel ?? (typeof opt.label === 'string' ? opt.label : opt.description)}
+            aria-checked={selected}
+            aria-label={
+              opt.ariaLabel ?? (typeof opt.label === 'string' ? opt.label : opt.description)
+            }
             title={opt.title ?? opt.description}
             tabIndex={selected ? 0 : -1}
             className="doku-segmented__option"

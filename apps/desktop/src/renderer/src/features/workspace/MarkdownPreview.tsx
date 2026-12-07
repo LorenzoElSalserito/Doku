@@ -4,11 +4,15 @@ import { Fragment, useLayoutEffect, useMemo, useRef, useState, type ReactNode } 
 import { classifyCodeFence } from './visualBlocks/visualBlockParser.js';
 import { VisualBlockView } from './visualBlocks/VisualBlockView.js';
 import { A4_TABLE_WIDTH_EM, layoutTableColumns } from './tableColumnLayout.js';
+import { markdownItWikilinks } from '../links/markdownItWikilinks.js';
+import { noteHrefTarget, type WrittenLink } from '../links/linkSyntax.js';
+import type { PreviewLinks } from '../links/previewLinks.js';
 
 export interface MarkdownPreviewVisualLabels {
   loading: string;
   fallback: string;
   errorTitle: string;
+  footnoteBack: string;
 }
 
 interface MarkdownPreviewProps {
@@ -16,6 +20,8 @@ interface MarkdownPreviewProps {
   emptyLabel: string;
   sourcePath?: string;
   visualLabels?: MarkdownPreviewVisualLabels;
+  /** Note links (PLAN K2.3): present when the `links` flag is on and the note is in a vault. */
+  links?: PreviewLinks;
 }
 
 type Token = ReturnType<MarkdownIt['parse']>[number];
@@ -25,6 +31,7 @@ const DEFAULT_VISUAL_LABELS: MarkdownPreviewVisualLabels = {
   loading: 'Loading visual block…',
   fallback: 'Visual block',
   errorTitle: 'Visual block error',
+  footnoteBack: 'Back to the footnote reference',
 };
 
 /**
@@ -39,6 +46,12 @@ const markdown = new MarkdownIt({ html: false, linkify: true, typographer: false
   markdownItFootnote as unknown as Parameters<MarkdownIt['use']>[0],
 );
 markdown.core.ruler.after('inline', 'doku_task_list', markTaskListItems);
+
+/** Same parser plus `[[...]]` and `((id))`, used only when note links are on. */
+const markdownWithLinks = new MarkdownIt({ html: false, linkify: true, typographer: false, breaks: false })
+  .use(markdownItFootnote as unknown as Parameters<MarkdownIt['use']>[0])
+  .use(markdownItWikilinks);
+markdownWithLinks.core.ruler.after('inline', 'doku_task_list', markTaskListItems);
 
 /** Marks `- [ ]` / `- [x]` items the way pandoc does, keeping the box out of the text. */
 function markTaskListItems(state: StateCore): void {
@@ -71,15 +84,20 @@ export function MarkdownPreview({
   emptyLabel,
   sourcePath,
   visualLabels,
+  links,
 }: MarkdownPreviewProps) {
   const labels = visualLabels ?? DEFAULT_VISUAL_LABELS;
-  const tree = useMemo(() => (content.trim() ? buildTree(markdown.parse(content, {})) : null), [content]);
+  const parser = links ? markdownWithLinks : markdown;
+  const tree = useMemo(
+    () => (content.trim() ? buildTree(parser.parse(content, {})) : null),
+    [content, parser],
+  );
 
   if (!tree) {
     return <p className="markdown-preview__empty">{emptyLabel}</p>;
   }
 
-  const context: RenderContext = { sourcePath, visualLabels: labels, key: 0 };
+  const context: RenderContext = { sourcePath, visualLabels: labels, links, key: 0 };
   return <div className="markdown-preview">{renderNodes(tree, context)}</div>;
 }
 
@@ -119,6 +137,7 @@ function buildTree(tokens: Token[]): TreeNode[] {
 interface RenderContext {
   sourcePath?: string;
   visualLabels: MarkdownPreviewVisualLabels;
+  links?: PreviewLinks;
   key: number;
 }
 
@@ -156,8 +175,36 @@ function renderNode(node: TreeNode, context: RenderContext): ReactNode {
           {token.content}
         </code>
       );
+    case 'doku_wikilink': {
+      const link = token.meta as WrittenLink;
+      if (!context.links) return <Fragment key={key}>{`[[${token.content}]]`}</Fragment>;
+      const label =
+        link.kind === 'blockRef'
+          ? `((${link.target}))`
+          : (link.alias ?? [link.target, link.heading].filter(Boolean).join(' › '));
+      return (
+        <NoteLink key={key} link={link} links={context.links}>
+          {label}
+        </NoteLink>
+      );
+    }
     case 'link_open': {
       const href = token.attrGet('href') ?? '';
+      const note = context.links ? noteHrefTarget(href) : null;
+      if (note && context.links) {
+        const link: WrittenLink = {
+          kind: 'markdown',
+          target: note.target,
+          heading: note.heading,
+          blockId: null,
+          alias: inlineText(children) || null,
+        };
+        return (
+          <NoteLink key={key} link={link} links={context.links}>
+            {renderNodes(children, context)}
+          </NoteLink>
+        );
+      }
       const isHashLink = href.startsWith('#');
       return (
         <a
@@ -331,9 +378,9 @@ function renderNode(node: TreeNode, context: RenderContext): ReactNode {
           key={key}
           className="markdown-preview__footnote-back"
           href={`#fnref-${id}${token.meta?.subId ? `-${token.meta.subId}` : ''}`}
-          aria-label="↩"
+          aria-label={context.visualLabels.footnoteBack}
         >
-          ↩
+          <span aria-hidden="true">↩</span>
         </a>
       );
     }
@@ -501,4 +548,29 @@ function slugifyHeading(text: string): string {
     .replace(/[^a-z0-9\s-]/g, '')
     .trim()
     .replace(/\s+/g, '-');
+}
+
+/** A link to a note: resolved, missing (dashed, muted) or ambiguous. */
+function NoteLink({ link, links, children }: { link: WrittenLink; links: PreviewLinks; children: ReactNode }) {
+  const status = links.statusOf(link);
+  return (
+    <a
+      href="#"
+      className={`markdown-preview__link markdown-preview__note-link markdown-preview__note-link--${status}`}
+      data-doku-link={link.kind}
+      data-link-status={status}
+      title={status === 'missing' ? links.labels.missing : undefined}
+      onClick={(event) => {
+        event.preventDefault();
+        links.hover(null, null);
+        links.activate(link, { newPane: event.shiftKey });
+      }}
+      onMouseEnter={(event) => links.hover(link, event.currentTarget)}
+      onMouseLeave={() => links.hover(null, null)}
+      onFocus={(event) => links.hover(link, event.currentTarget)}
+      onBlur={() => links.hover(null, null)}
+    >
+      {children}
+    </a>
+  );
 }

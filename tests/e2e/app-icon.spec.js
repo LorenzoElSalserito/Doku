@@ -8,6 +8,7 @@ const {
   createDokuE2EContext,
   launchDokuApp,
   prepareDokuProfile,
+  chooseMoreMenuItem,
 } = require('./helpers/dokuApp.cjs');
 
 const repoRoot = process.cwd();
@@ -85,7 +86,7 @@ test.describe('application icon', () => {
     const run = await launchDokuApp(context);
 
     try {
-      await run.page.getByRole('button', { name: 'About' }).click();
+      await chooseMoreMenuItem(run.page, 'About');
       const icon = run.page.locator('img.info-dialog__icon');
       await icon.waitFor({ state: 'visible' });
 

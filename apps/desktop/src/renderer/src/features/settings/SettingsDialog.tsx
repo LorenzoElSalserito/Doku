@@ -1,5 +1,13 @@
-import { useState } from 'react';
-import { Button, Dialog, SegmentedControl, type SegmentedOption } from '@doku/ui';
+import { useState, type ReactNode } from 'react';
+import {
+  Button,
+  Dialog,
+  SegmentedControl,
+  Switch,
+  quoteFontFamily,
+  useConfirm,
+  type SegmentedOption,
+} from '@doku/ui';
 import {
   DOKU_FONT_CATALOG,
   DEFAULT_FEATURE_FLAGS,
@@ -15,7 +23,7 @@ import {
   type SettingsPatch,
   type ThemePreference,
 } from '@doku/application';
-import { LANGUAGE_FLAGS, LANGUAGES } from '../../i18n/keys.js';
+import { LANGUAGES } from '../../i18n/keys.js';
 import { useDict } from '../../i18n/I18nProvider.js';
 import { CustomThemeDialog } from './CustomThemeDialog.js';
 
@@ -32,11 +40,16 @@ interface SettingsDialogProps {
 }
 
 function logSettingsDialogEvent(event: string, context?: Record<string, unknown>): void {
-  void (window.doku.system as { logEvent?: (event: string, context?: Record<string, unknown>) => Promise<void> })
-    .logEvent?.(event, context);
+  void (
+    window.doku.system as {
+      logEvent?: (event: string, context?: Record<string, unknown>) => Promise<void>;
+    }
+  ).logEvent?.(event, context);
 }
 
 type AppZoomOption = '75' | '100' | '125' | '150';
+
+const FONT_CATEGORIES = ['sans', 'serif', 'monospace', 'accessibility'] as const;
 
 export function SettingsDialog({
   open,
@@ -48,13 +61,35 @@ export function SettingsDialog({
   const dict = useDict();
   const [customThemeOpen, setCustomThemeOpen] = useState(false);
   const [uninstallPreparing, setUninstallPreparing] = useState(false);
+  const [confirm, confirmElement] = useConfirm();
   const [restartNoticeVisible, setRestartNoticeVisible] = useState(false);
+  const [currentSection, setCurrentSection] = useState<SettingsSectionId>('general');
+  const sectionLabels = dict.settings.sections;
+  const vaultEnabled = isFeatureEnabled(settings.features, 'vault');
+  const sections: Array<{ id: SettingsSectionId; label: string }> = [
+    { id: 'general', label: sectionLabels.general },
+    { id: 'appearance', label: sectionLabels.appearance },
+    { id: 'files', label: sectionLabels.files },
+    ...(vaultEnabled ? [{ id: 'vault' as const, label: dict.settings.vault.title }] : []),
+    ...(previewFeatures.length > 0
+      ? [{ id: 'features' as const, label: dict.settings.previewFeatures.title }]
+      : []),
+    { id: 'advanced', label: sectionLabels.advanced },
+  ];
+
+  const jumpTo = (id: SettingsSectionId) => {
+    setCurrentSection(id);
+    const target = window.document.getElementById(`settings-section-${id}`);
+    const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    // Optional call: jsdom has no scrollIntoView.
+    target?.scrollIntoView?.({ block: 'start', behavior: reduceMotion ? 'auto' : 'smooth' });
+    target?.focus({ preventScroll: true });
+  };
 
   const languageOptions: SegmentedOption<Language>[] = LANGUAGES.map((code) => ({
     value: code,
-    label: <LanguageOption flag={LANGUAGE_FLAGS[code]} />,
-    ariaLabel: dict.languages[code],
-    title: dict.languages[code],
+    // Each language by its own name (endonym): readable without knowing flags.
+    label: dict.languages[code],
   }));
 
   const themeOptions: SegmentedOption<ThemePreference>[] = [
@@ -94,119 +129,166 @@ export function SettingsDialog({
           </Button>
         </div>
       }
+      className="settings-dialog"
     >
-      <div className="settings-field">
-        <label className="settings-field__label">{dict.settings.languageLabel}</label>
-        <SegmentedControl
-          value={settings.language}
-          options={languageOptions}
-          onChange={(lang) => {
-            void onUpdate({ language: lang });
-          }}
-          ariaLabel={dict.settings.languageLabel}
-          fullWidth
-          idPrefix="settings-lang"
-        />
-        <span className="settings-field__hint">{dict.settings.languageHint}</span>
-      </div>
+      <div className="settings-layout">
+        <nav className="settings-nav" aria-label={sectionLabels.navLabel}>
+          <ul>
+            {sections.map((section) => (
+              <li key={section.id}>
+                <button
+                  type="button"
+                  className="settings-nav__item"
+                  aria-current={currentSection === section.id ? 'true' : undefined}
+                  onClick={() => jumpTo(section.id)}
+                >
+                  {section.label}
+                </button>
+              </li>
+            ))}
+          </ul>
+        </nav>
+        <div className="settings-sections">
+          <SettingsSection id="general" title={sectionLabels.general}>
+            <div className="settings-field">
+              <label className="settings-field__label">{dict.settings.languageLabel}</label>
+              <SegmentedControl
+                value={settings.language}
+                options={languageOptions}
+                onChange={(lang) => {
+                  void onUpdate({ language: lang });
+                }}
+                ariaLabel={dict.settings.languageLabel}
+                fullWidth
+                idPrefix="settings-lang"
+              />
+              <span className="settings-field__hint">{dict.settings.languageHint}</span>
+            </div>
 
-      <div className="settings-field">
-        <label className="settings-field__label">{dict.settings.zoomLabel}</label>
-        <SegmentedControl
-          value={String(settings.appZoom) as AppZoomOption}
-          options={zoomOptions}
-          onChange={(appZoom) => {
-            updateWithRestartNotice({ appZoom: Number(appZoom) as AppZoom });
-          }}
-          ariaLabel={dict.settings.zoomLabel}
-          fullWidth
-          idPrefix="settings-zoom"
-        />
-        <span className="settings-field__hint">{dict.settings.zoomHint}</span>
-      </div>
+            <div className="settings-field">
+              <label className="settings-field__label">{dict.settings.zoomLabel}</label>
+              <SegmentedControl
+                value={String(settings.appZoom) as AppZoomOption}
+                options={zoomOptions}
+                onChange={(appZoom) => {
+                  updateWithRestartNotice({ appZoom: Number(appZoom) as AppZoom });
+                }}
+                ariaLabel={dict.settings.zoomLabel}
+                fullWidth
+                idPrefix="settings-zoom"
+              />
+              <span className="settings-field__hint">{dict.settings.zoomHint}</span>
+            </div>
+          </SettingsSection>
 
-      <div className="settings-field">
-        <label className="settings-field__label">{dict.settings.themeLabel}</label>
-        <SegmentedControl
-          value={settings.theme}
-          options={themeOptions}
-          onChange={(t) => {
-            updateWithRestartNotice({ theme: t });
-          }}
-          ariaLabel={dict.settings.themeLabel}
-          fullWidth
-          idPrefix="settings-theme"
-        />
-        <span className="settings-field__hint">{dict.settings.themeHint}</span>
-        <div className="settings-field__actions">
-          <Button variant="secondary" size="sm" onClick={() => setCustomThemeOpen(true)}>
-            {dict.settings.customThemeOpen}
-          </Button>
-          <span className="settings-field__hint">{dict.settings.customThemeHint}</span>
+          <SettingsSection id="appearance" title={sectionLabels.appearance}>
+            <div className="settings-field">
+              <label className="settings-field__label">{dict.settings.themeLabel}</label>
+              <SegmentedControl
+                value={settings.theme}
+                options={themeOptions}
+                onChange={(t) => {
+                  updateWithRestartNotice({ theme: t });
+                }}
+                ariaLabel={dict.settings.themeLabel}
+                fullWidth
+                idPrefix="settings-theme"
+              />
+              <span className="settings-field__hint">{dict.settings.themeHint}</span>
+              <div className="settings-field__actions">
+                <Button variant="secondary" size="sm" onClick={() => setCustomThemeOpen(true)}>
+                  {dict.settings.customThemeOpen}
+                </Button>
+                <span className="settings-field__hint">{dict.settings.customThemeHint}</span>
+              </div>
+            </div>
+
+            <div className="settings-field">
+              <FontSelect
+                id="settings-font-family"
+                label={dict.settings.fontLabel}
+                value={settings.typography.uiFontFamily}
+                onChange={(fontFamily) => {
+                  void onUpdate({
+                    typography: buildUnifiedDokuTypography(fontFamily),
+                    writingFontFamily: null,
+                  });
+                }}
+              />
+              <span className="settings-field__hint">{dict.settings.fontHint}</span>
+              <span className="settings-field__hint">{dict.settings.fontLatexNotice}</span>
+            </div>
+          </SettingsSection>
+
+          <SettingsSection id="files" title={sectionLabels.files}>
+            <div className="settings-field">
+              <label className="settings-field__label">{dict.settings.defaultAppLabel}</label>
+              <Button
+                variant="secondary"
+                size="sm"
+                onClick={() => {
+                  void window.doku.system.openDefaultAppsPreferences();
+                }}
+              >
+                {dict.settings.openDefaultApps}
+              </Button>
+              <span className="settings-field__hint">{dict.settings.defaultAppsHint}</span>
+            </div>
+          </SettingsSection>
+
+          {vaultEnabled ? (
+            <SettingsSection id="vault">
+              <VaultField settings={settings} onUpdate={onUpdate} />
+            </SettingsSection>
+          ) : null}
+
+          {previewFeatures.length > 0 ? (
+            <SettingsSection id="features">
+              <PreviewFeaturesField
+                features={previewFeatures}
+                settings={settings}
+                onUpdate={onUpdate}
+              />
+            </SettingsSection>
+          ) : null}
+
+          <SettingsSection id="advanced" title={sectionLabels.advanced}>
+            <div className="settings-field">
+              <label className="settings-field__label">
+                {dict.settings.uninstallPreparationLabel}
+              </label>
+              <Button
+                variant="danger"
+                size="sm"
+                className="settings-danger-button"
+                disabled={uninstallPreparing}
+                onClick={async () => {
+                  const confirmed = await confirm({
+                    title: dict.settings.uninstallPreparationTitle,
+                    message: dict.settings.uninstallPreparationConfirm,
+                    confirmLabel: dict.settings.uninstallPreparationAction,
+                    cancelLabel: dict.settings.uninstallPreparationCancel,
+                    tone: 'danger',
+                  });
+                  if (!confirmed) {
+                    return;
+                  }
+                  setUninstallPreparing(true);
+                  logSettingsDialogEvent('uninstall-preparation-confirmed');
+                  void window.doku.system.prepareForUninstall();
+                }}
+              >
+                {uninstallPreparing
+                  ? dict.settings.uninstallPreparationWorking
+                  : dict.settings.uninstallPreparationButton}
+              </Button>
+              <span className="settings-field__hint">{dict.settings.uninstallPreparationHint}</span>
+            </div>
+          </SettingsSection>
         </div>
       </div>
 
-      <div className="settings-field">
-        <FontSelect
-          id="settings-font-family"
-          label={dict.settings.fontLabel}
-          value={settings.typography.uiFontFamily}
-          onChange={(fontFamily) => {
-            void onUpdate({
-              typography: buildUnifiedDokuTypography(fontFamily),
-              writingFontFamily: null,
-            });
-          }}
-        />
-        <span className="settings-field__hint">{dict.settings.fontHint}</span>
-        <span className="settings-field__hint">{dict.settings.fontLatexNotice}</span>
-      </div>
-
-      <div className="settings-field">
-        <label className="settings-field__label">{dict.settings.openDefaultApps}</label>
-        <Button
-          variant="secondary"
-          size="sm"
-          onClick={() => {
-            void window.doku.system.openDefaultAppsPreferences();
-          }}
-        >
-          {dict.settings.openDefaultApps}
-        </Button>
-        <span className="settings-field__hint">{dict.settings.defaultAppsHint}</span>
-      </div>
-
-      {previewFeatures.length > 0 ? (
-        <PreviewFeaturesField
-          features={previewFeatures}
-          settings={settings}
-          onUpdate={onUpdate}
-        />
-      ) : null}
-
-      <div className="settings-field settings-field--danger">
-        <label className="settings-field__label">{dict.settings.uninstallPreparationLabel}</label>
-        <Button
-          variant="secondary"
-          size="sm"
-          className="settings-danger-button"
-          disabled={uninstallPreparing}
-          onClick={() => {
-            const confirmed = window.confirm(dict.settings.uninstallPreparationConfirm);
-            if (!confirmed) {
-              return;
-            }
-            setUninstallPreparing(true);
-            logSettingsDialogEvent('uninstall-preparation-confirmed');
-            void window.doku.system.prepareForUninstall();
-          }}
-        >
-          {uninstallPreparing
-            ? dict.settings.uninstallPreparationWorking
-            : dict.settings.uninstallPreparationButton}
-        </Button>
-        <span className="settings-field__hint">{dict.settings.uninstallPreparationHint}</span>
-      </div>
+      {confirmElement}
 
       <CustomThemeDialog
         open={customThemeOpen}
@@ -250,13 +332,9 @@ function PreviewFeaturesField({
                   <span className="settings-features__name">{labels.flags[id].label}</span>
                   <span className="settings-field__hint">{labels.flags[id].description}</span>
                 </span>
-                <input
+                <Switch
                   id={inputId}
-                  type="checkbox"
-                  role="switch"
-                  className="settings-features__switch"
                   checked={enabled}
-                  aria-checked={enabled}
                   onChange={(event) => {
                     logSettingsDialogEvent('preview-feature-toggled', {
                       feature: id,
@@ -274,11 +352,38 @@ function PreviewFeaturesField({
   );
 }
 
-function LanguageOption({ flag }: { flag: string }) {
+/** "Vault" section (PLAN K1.4): reopen the last vault at startup. */
+function VaultField({
+  settings,
+  onUpdate,
+}: {
+  settings: Settings;
+  onUpdate: (patch: SettingsPatch) => Promise<void>;
+}) {
+  const dict = useDict();
+  const labels = dict.settings.vault;
+  const inputId = 'settings-vault-reopen';
+  const enabled = settings.vault.reopenLastOnStartup;
+
   return (
-    <span className="language-option language-option--flag-only">
-      <span className="language-option__flag" aria-hidden>{flag}</span>
-    </span>
+    <fieldset className="settings-field settings-features">
+      <legend className="settings-field__label">{labels.title}</legend>
+      <label className="settings-features__row" htmlFor={inputId}>
+        <span className="settings-features__copy">
+          <span className="settings-features__name">{labels.reopenLast}</span>
+          <span className="settings-field__hint">{labels.reopenLastHint}</span>
+        </span>
+        <Switch
+          id={inputId}
+          checked={enabled}
+          onChange={(event) =>
+            void onUpdate({
+              vault: { ...settings.vault, reopenLastOnStartup: event.target.checked },
+            })
+          }
+        />
+      </label>
+    </fieldset>
   );
 }
 
@@ -294,31 +399,60 @@ function FontSelect({
   onChange: (next: DokuFontFamily) => void;
 }) {
   const dict = useDict();
+  const selected = DOKU_FONT_CATALOG.find((font) => font.family === value);
   return (
     <label className="settings-font-select" htmlFor={id}>
-      <span className="settings-field__hint">{label}</span>
+      <span className="settings-field__label">{label}</span>
       <select
         id={id}
         className="settings-select"
         value={value}
         onChange={(event) => onChange(event.target.value as DokuFontFamily)}
       >
-        {DOKU_FONT_CATALOG.map((font) => (
-          <option key={font.family} value={font.family}>
-            {font.family}
-          </option>
+        {FONT_CATEGORIES.map((category) => (
+          <optgroup key={category} label={dict.fontCatalog.categories[category]}>
+            {DOKU_FONT_CATALOG.filter((font) => font.category === category).map((font) => (
+              <option key={font.family} value={font.family}>
+                {font.family}
+              </option>
+            ))}
+          </optgroup>
         ))}
       </select>
       <span className="font-select-preview" style={{ fontFamily: quoteFontFamily(value) }}>
-        {(() => {
-          const font = DOKU_FONT_CATALOG.find((entry) => entry.family === value);
-          return font ? dict.fontCatalog.preview[font.category] : value;
-        })()}
+        {selected ? dict.fontCatalog.preview[selected.category] : value}
       </span>
     </label>
   );
 }
 
-function quoteFontFamily(value: string): string {
-  return `"${value.replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"`;
+type SettingsSectionId = 'general' | 'appearance' | 'files' | 'vault' | 'features' | 'advanced';
+
+/** One group of preferences; the side navigation scrolls to it. */
+function SettingsSection({
+  id,
+  title,
+  children,
+}: {
+  id: SettingsSectionId;
+  /** Omitted when the content brings its own heading (a fieldset legend). */
+  title?: string;
+  children: ReactNode;
+}) {
+  const titleId = `settings-section-${id}-title`;
+  return (
+    <section
+      id={`settings-section-${id}`}
+      className="settings-section"
+      tabIndex={-1}
+      aria-labelledby={title ? titleId : undefined}
+    >
+      {title && (
+        <h3 id={titleId} className="settings-section__title">
+          {title}
+        </h3>
+      )}
+      {children}
+    </section>
+  );
 }

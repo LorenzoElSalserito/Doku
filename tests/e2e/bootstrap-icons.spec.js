@@ -96,19 +96,25 @@ test.describe('embedded Bootstrap icons', () => {
     try {
       const { page } = run;
 
-      const save = await expectBootstrapIcon(page.getByRole('button', { name: 'Save', exact: true }), 'floppy');
-      const saveAs = await expectBootstrapIcon(page.getByRole('button', { name: 'Save as' }), 'copy');
-      expect(save.name).not.toBe(saveAs.name);
       await expectBootstrapIcon(page.getByRole('button', { name: 'Export' }), 'file-earmark-pdf');
-      await expectBootstrapIcon(page.getByRole('button', { name: 'Guide' }), 'book');
-      await expectBootstrapIcon(page.getByRole('button', { name: 'Preferences' }), 'gear');
-      await expectBootstrapIcon(page.getByRole('button', { name: 'About' }), 'info-circle');
+      // Less frequent actions live in the header "More" menu, each with its glyph.
+      const more = page.getByRole('button', { name: 'More', exact: true });
+      await expectBootstrapIcon(more, 'three-dots');
+      await more.click();
+      const save = await expectBootstrapIcon(page.getByRole('menuitem', { name: 'Save', exact: true }), 'floppy');
+      const saveAs = await expectBootstrapIcon(page.getByRole('menuitem', { name: 'Save as' }), 'copy');
+      expect(save.name).not.toBe(saveAs.name);
+      await expectBootstrapIcon(page.getByRole('menuitem', { name: 'Guide' }), 'book');
+      await expectBootstrapIcon(page.getByRole('menuitem', { name: 'Preferences' }), 'gear');
+      await expectBootstrapIcon(page.getByRole('menuitem', { name: 'About' }), 'info-circle');
+      await page.keyboard.press('Escape');
+      await expect(page.getByRole('menu')).toHaveCount(0);
       await expectBootstrapIcon(page.getByRole('button', { name: /left panel/i }), 'layout-sidebar');
       await expectBootstrapIcon(page.getByRole('button', { name: /right panel/i }), 'layout-sidebar-reverse');
 
-      await expectBootstrapIcon(page.getByRole('tab', { name: 'Write' }), 'pencil');
-      await expectBootstrapIcon(page.getByRole('tab', { name: 'Preview' }), 'eye');
-      await expectBootstrapIcon(page.getByRole('tab', { name: 'Split' }), 'layout-split');
+      await expectBootstrapIcon(page.getByRole('radio', { name: 'Write' }), 'pencil');
+      await expectBootstrapIcon(page.getByRole('radio', { name: 'Preview' }), 'eye');
+      await expectBootstrapIcon(page.getByRole('radio', { name: 'Split' }), 'layout-split');
 
       // File menu: chevron on the trigger, glyphs on the actions.
       const fileMenuTrigger = page.locator('.file-menu__trigger');
@@ -171,7 +177,7 @@ test.describe('embedded Bootstrap icons', () => {
       expect(explorerIcons).toContain('file-earmark-text');
 
       // Quick actions: switch to Write, reveal the bar, every action has its own glyph.
-      await page.getByRole('tab', { name: 'Write' }).click();
+      await page.getByRole('radio', { name: 'Write' }).click();
       await page.getByRole('button', { name: 'Show quick actions' }).click();
       const bar = page.locator('.workspace__quick-actions');
       await expect(bar).toBeVisible();
@@ -218,7 +224,7 @@ test.describe('embedded Bootstrap icons', () => {
 
     try {
       const { page } = run;
-      await expect(page.getByRole('button', { name: 'Save', exact: true })).toBeVisible();
+      await expect(page.getByRole('button', { name: 'More', exact: true })).toBeVisible();
       // Give lazy chunks (Monaco, visual blocks) a moment to settle before auditing.
       await page.waitForTimeout(1500);
 

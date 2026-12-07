@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { PdfExportRequestSchema, type PdfExportRequest, type PdfExportResult } from '@doku/schemas';
 import { shouldInjectPandocTitle } from './markdownTitle.js';
+import { pandocFilterEnv, pandocInputFormat } from './pandocInput.js';
 import { buildWeasyTypographyCss, resolvePdfTypography } from './pdfTypography.js';
 import { materializeVisualAssets } from './visualAssets.js';
 
@@ -118,9 +119,9 @@ async function renderHtml(
     const args = [
       markdownPath,
       ...(isAbsolute(pandocPath) ? [`--data-dir=${join(dirname(pandocPath), '../share/pandoc')}`] : []),
-      // The preview's dialect: GFM without raw HTML, images stay inline
-      // (no implicit figure captions), code without syntax colours.
-      '--from=gfm-raw_html-implicit_figures',
+      // The preview's dialect (images inline, no implicit figure captions);
+      // code without syntax colours.
+      pandocInputFormat(input),
       '--to=html5',
       '--standalone',
       '--no-highlight',
@@ -135,7 +136,7 @@ async function renderHtml(
       args.splice(args.length - 2, 0, '--metadata', `title=${input.title.trim()}`);
     }
 
-    await execFileAsync(pandocPath, args, { env: runtimeEnv });
+    await execFileAsync(pandocPath, args, { env: { ...runtimeEnv, ...pandocFilterEnv(input) } });
   } catch (error: unknown) {
     throw humanizeWeasyError(error);
   }

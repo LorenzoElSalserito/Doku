@@ -6,6 +6,7 @@ import {
   type Settings,
   type SettingsPatch,
 } from '@doku/schemas';
+import { applyFeatureReleases, type FeatureFlagId } from '@doku/application';
 import type { SessionLogger } from '../logging/sessionLogger.js';
 import { serializeErrorForLog } from '../logging/sessionLogger.js';
 
@@ -45,6 +46,8 @@ export interface SettingsRepositoryOptions {
   fileName?: string;
   legacyFilePaths?: string[];
   logger?: SessionLogger;
+  /** Released v2 flags to switch on once (PLAN P2.1); the app passes `RELEASED_FEATURE_FLAGS`. */
+  featureReleases?: readonly FeatureFlagId[];
 }
 
 export class SettingsRepository {
@@ -53,6 +56,7 @@ export class SettingsRepository {
   private readonly legacyFilePaths: string[];
   private readonly logger?: SessionLogger;
   private cached: Settings | null = null;
+  private readonly featureReleases: readonly FeatureFlagId[];
   // Serializes read+write transitions so concurrent updates don't lose fields.
   private writeQueue: Promise<unknown> = Promise.resolve();
 
@@ -61,6 +65,7 @@ export class SettingsRepository {
     this.backupFilePath = `${this.filePath}.bak`;
     this.legacyFilePaths = options.legacyFilePaths ?? [];
     this.logger = options.logger;
+    this.featureReleases = options.featureReleases ?? [];
   }
 
   async read(): Promise<Settings> {
@@ -88,6 +93,20 @@ export class SettingsRepository {
   }
 
   private async readUncached(): Promise<Settings> {
+    const settings = await this.readUncachedRaw();
+    const released = applyFeatureReleases(settings, this.featureReleases);
+    if (!released) return settings;
+    this.cached = released;
+    await this.persist(released);
+    this.logger?.info('settings:feature-releases-applied', {
+      flags: released.featureReleasesApplied.filter(
+        (id) => !settings.featureReleasesApplied.includes(id),
+      ),
+    });
+    return released;
+  }
+
+  private async readUncachedRaw(): Promise<Settings> {
     try {
       return await this.readAndNormalize(this.filePath, true);
     } catch (err: unknown) {

@@ -4,11 +4,15 @@ import type { ResizeDirection, ResizeSide } from './workspaceTypes.js';
 
 interface ResizeHandleProps {
   side: ResizeSide;
+  /** Current panel width and its bounds, in px (announced as the splitter value). */
+  value: number;
+  min: number;
+  max: number;
   onPointerDown: () => void;
   onKeyboardResize: (side: ResizeSide, direction: ResizeDirection) => void;
 }
 
-export function ResizeHandle({ side, onPointerDown, onKeyboardResize }: ResizeHandleProps) {
+export function ResizeHandle({ side, value, min, max, onPointerDown, onKeyboardResize }: ResizeHandleProps) {
   const dict = useDict();
 
   const handleKeyDown = (event: ReactKeyboardEvent<HTMLButtonElement>) => {
@@ -52,6 +56,12 @@ export function ResizeHandle({ side, onPointerDown, onKeyboardResize }: ResizeHa
     <button
       type="button"
       className={`workspace__resize workspace__resize--${side}`}
+      // WAI-ARIA window splitter: a focusable separator with its value.
+      role="separator"
+      aria-orientation="vertical"
+      aria-valuenow={Math.round(value)}
+      aria-valuemin={min}
+      aria-valuemax={max}
       aria-label={
         side === 'left' ? dict.workspace.resizeLeftPanel : dict.workspace.resizeRightPanel
       }

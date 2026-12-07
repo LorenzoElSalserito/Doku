@@ -65,6 +65,8 @@ describe('BootstrapRoot', () => {
       },
       documents: {} as typeof window.doku.documents,
       exports: {} as typeof window.doku.exports,
+      vault: {} as typeof window.doku.vault,
+      index: {} as typeof window.doku.index,
     };
 
     const startedAt = performance.now();
@@ -115,6 +117,8 @@ describe('BootstrapRoot', () => {
       },
       documents: {} as typeof window.doku.documents,
       exports: {} as typeof window.doku.exports,
+      vault: {} as typeof window.doku.vault,
+      index: {} as typeof window.doku.index,
     };
 
     render(<BootstrapRoot />);
@@ -157,6 +161,8 @@ describe('BootstrapRoot', () => {
       },
       documents: {} as typeof window.doku.documents,
       exports: {} as typeof window.doku.exports,
+      vault: {} as typeof window.doku.vault,
+      index: {} as typeof window.doku.index,
     };
 
     render(<BootstrapRoot />);

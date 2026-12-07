@@ -121,8 +121,6 @@ describe('Workspace tab persistence', () => {
   });
 
   it('navigates and closes tabs with primary-modifier shortcuts', async () => {
-    const confirmSpy = vi.spyOn(window, 'confirm').mockReturnValue(true);
-
     renderWorkspace({
       settings: {
         ...DEFAULT_SETTINGS,
@@ -151,10 +149,10 @@ describe('Workspace tab persistence', () => {
 
     fireEvent.keyDown(window, { key: 'w', ctrlKey: true });
     expect(screen.queryByRole('tab', { name: 'Chapter 1' })).not.toBeInTheDocument();
-    expect(screen.getByRole('tab', { name: 'Chapter 3' })).toHaveAttribute('aria-selected', 'true');
-    expect(confirmSpy).not.toHaveBeenCalled();
-
-    confirmSpy.mockRestore();
+    // The right neighbour of the closed tab becomes active, not the last tab.
+    expect(screen.getByRole('tab', { name: 'Chapter 2' })).toHaveAttribute('aria-selected', 'true');
+    // A saved tab closes without asking.
+    expect(screen.queryByRole('dialog', { name: 'Close without saving?' })).not.toBeInTheDocument();
   });
 
   it('keeps overflowing tabs scrollable and supports drag reorder', async () => {

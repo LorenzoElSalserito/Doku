@@ -117,6 +117,37 @@ describe('MonacoEditor', () => {
     expect(monacoMock.scrollableElement.scrollLeft).toBe(0);
   });
 
+  it('does not report a document switch as a user edit', () => {
+    let emitChange = () => {};
+    monacoMock.editorInstance.onDidChangeModelContent.mockImplementation(((listener: () => void) => {
+      emitChange = listener;
+      return { dispose: vi.fn() };
+    }) as never);
+    // Monaco fires the content listener synchronously inside setValue.
+    monacoMock.editorInstance.setValue.mockImplementation(() => emitChange());
+    const onChange = vi.fn();
+    const view = render(
+      <ThemeProvider preference="light">
+        <MonacoEditor value="first file" onChange={onChange} />
+      </ThemeProvider>,
+    );
+    monacoMock.editorInstance.getValue.mockReturnValue('first file');
+
+    view.rerender(
+      <ThemeProvider preference="light">
+        <MonacoEditor value="second file" onChange={onChange} />
+      </ThemeProvider>,
+    );
+    expect(monacoMock.editorInstance.setValue).toHaveBeenCalledWith('second file');
+    expect(onChange).not.toHaveBeenCalled();
+
+    // A real edit still reaches the workspace.
+    emitChange();
+    expect(onChange).toHaveBeenCalledTimes(1);
+    monacoMock.editorInstance.setValue.mockReset();
+    monacoMock.editorInstance.onDidChangeModelContent.mockImplementation(() => ({ dispose: vi.fn() }));
+  });
+
   it('normalizes rgba theme colors to Monaco-compatible hex alpha colors', () => {
     document.documentElement.style.setProperty('--color-surface', '#1a1a1e');
     document.documentElement.style.setProperty('--color-text-primary', '#e8e6e2');

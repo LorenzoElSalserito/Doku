@@ -1,4 +1,4 @@
-import { createContext, useContext, useMemo, type ReactNode } from 'react';
+import { type ReactNode, createContext, useContext, useEffect, useMemo } from 'react';
 import type { Dictionary, LanguageCode } from './keys.js';
 import { dictionaries } from './dictionaries/index.js';
 
@@ -19,6 +19,10 @@ export function I18nProvider({ language, children }: I18nProviderProps) {
     () => ({ language, dict: dictionaries[language] }),
     [language],
   );
+  // Screen readers pick pronunciation from <html lang> (WCAG 3.1.1).
+  useEffect(() => {
+    document.documentElement.lang = language;
+  }, [language]);
   return <I18nContext.Provider value={value}>{children}</I18nContext.Provider>;
 }
 

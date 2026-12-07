@@ -35,9 +35,27 @@ function verifyExportRuntime(runtime, platform) {
     }
   }
   checkLinks(join(runtime, 'latex'));
+  verifyHyphenationPatterns(join(runtime, 'latex'));
+}
+
+// The typographic PDF hyphenates in the document's language: every app
+// language needs its patterns (English ships with the TeX base).
+const HYPHENATION_PATTERNS = ['hyph-it', 'hyph-es', 'hyph-fr', 'hyph-de-1996', 'hyph-pt'];
+
+function verifyHyphenationPatterns(latexRoot) {
+  const found = new Set();
+  (function walk(directory) {
+    for (const entry of readdirSync(directory, { withFileTypes: true })) {
+      if (entry.isDirectory()) walk(join(directory, entry.name));
+      else if (entry.name.endsWith('.pat.txt')) found.add(entry.name.slice(0, -'.pat.txt'.length));
+    }
+  })(latexRoot);
+  const missing = HYPHENATION_PATTERNS.filter((name) => !found.has(name));
+  if (missing.length) throw new Error(`Hyphenation patterns missing from the LaTeX runtime: ${missing.join(', ')}`);
 }
 
 exports.verifyExportRuntime = verifyExportRuntime;
+exports.verifyHyphenationPatterns = verifyHyphenationPatterns;
 exports.default = async (context) => {
   execFileSync(process.execPath, [join(__dirname, 'verify-packaging-assets.js'), '--require-build'], { stdio: 'inherit' });
   verifyExportRuntime(join(__dirname, '../build/export-runtime'), context.electronPlatformName);

@@ -43,6 +43,7 @@ describe('PDF export services', () => {
         engine: 'lualatex',
         title: 'Export Check',
         content: '# Export Check\n\nHello **Doku**.',
+        language: 'it',
       },
       outputPath,
     );
@@ -61,11 +62,13 @@ describe('PDF export services', () => {
         '--pdf-engine-opt=-halt-on-error',
         '--variable=papersize:a4',
         '--variable=classoption:twoside',
-        '--variable=geometry:inner=26mm,outer=16mm,top=20mm,bottom=20mm',
+        '--variable=geometry:inner=26mm,outer=16mm,top=25mm,bottom=25mm,headsep=8mm,footskip=12mm',
         '--from=gfm-raw_html-implicit_figures',
         '--variable=fontsize:11pt',
-        '--variable=linestretch:1.375',
+        '--variable=linestretch:1.08',
         '--variable=linkcolor:dokulink',
+        // Hyphenation in the document's language.
+        '--variable=lang:it',
         '--no-highlight',
         expect.stringMatching(/^--include-in-header=.*latexPreamble\.tex$/),
         expect.stringMatching(/^--lua-filter=.*tableWidths\.lua$/),
@@ -217,6 +220,18 @@ describe('PDF export services', () => {
 
     expect(latexPandocArgs).not.toContain('--metadata');
     expect(weasyPandocArgs).not.toContain('--metadata');
+  });
+
+  it('reads note links in both profiles only when the preview draws them (PRD V2.5.2)', async () => {
+    const latex = new LatexPdfExportService({ pandocPath: 'pandoc', lualatexPath: 'lualatex' });
+    const weasy = new WeasyPdfExportService({ pandocPath: 'pandoc', pythonExecutablePath: 'python' });
+    const content = 'Vedi [[Nota]].';
+    await latex.exportPdf({ engine: 'lualatex', content, noteLinks: true }, join('/tmp', `doku-nl-${Date.now()}.pdf`));
+    await weasy.exportPdf({ engine: 'weasy', content, noteLinks: true }, join('/tmp', `doku-nl-${Date.now()}-w.pdf`));
+    for (const call of [execFileMock.mock.calls[0], execFileMock.mock.calls[1]]) {
+      expect(call?.[1]).toContain('--from=gfm+wikilinks_title_after_pipe-raw_html-implicit_figures');
+      expect(call?.[2]).toMatchObject({ env: expect.objectContaining({ DOKU_NOTE_LINKS: '1' }) });
+    }
   });
 });
 

@@ -1,10 +1,10 @@
 import { execFile } from 'node:child_process';
-import { promises as fs } from 'node:fs';
 import { promisify } from 'node:util';
 import { app, BrowserWindow, ipcMain, nativeTheme, shell } from 'electron';
 import type { SessionLogger } from '../logging/sessionLogger.js';
 import { serializeErrorForLog } from '../logging/sessionLogger.js';
 import { IPC_CHANNELS } from './channels.js';
+import { removeExcept } from './uninstallCleanup.js';
 
 const ALLOWED_EXTERNAL_PROTOCOLS = new Set(['http:', 'https:', 'mailto:']);
 const execFileAsync = promisify(execFile);
@@ -13,6 +13,8 @@ export interface SystemChannelOptions {
   appDataDir: string;
   electronUserDataDir: string;
   cleanupDirs: string[];
+  /** Folders never deleted by "prepare for uninstall": the user's vaults. */
+  protectedDirs?: () => Promise<string[]>;
   logger?: SessionLogger;
   onRendererEvent?: (event: string, context: Record<string, unknown>) => void;
 }
@@ -79,11 +81,15 @@ export function registerSystemChannel(options?: Partial<SystemChannelOptions>): 
   };
   const prepareForUninstall = async () => {
     const cleanupDirs = Array.from(new Set(options?.cleanupDirs ?? [app.getPath('userData')]));
-    logger?.warn('system:prepare-for-uninstall-requested', { cleanupDirs });
+    const protectedDirs = (await options?.protectedDirs?.().catch(() => [])) ?? [];
+    logger?.warn('system:prepare-for-uninstall-requested', {
+      cleanupDirs,
+      protectedCount: protectedDirs.length,
+    });
     await logger?.flush();
 
     setTimeout(() => {
-      void cleanupAndQuit(cleanupDirs, logger);
+      void cleanupAndQuit(cleanupDirs, protectedDirs, logger);
     }, 100);
 
     return {
@@ -113,11 +119,16 @@ export function registerSystemChannel(options?: Partial<SystemChannelOptions>): 
   };
 }
 
-async function cleanupAndQuit(cleanupDirs: string[], logger?: SessionLogger): Promise<void> {
+async function cleanupAndQuit(
+  cleanupDirs: string[],
+  protectedDirs: string[],
+  logger?: SessionLogger,
+): Promise<void> {
   try {
     BrowserWindow.getAllWindows().forEach((window) => window.close());
     for (const dir of cleanupDirs) {
-      await fs.rm(dir, { recursive: true, force: true });
+      const kept = await removeExcept(dir, protectedDirs);
+      if (kept.length > 0) logger?.warn('system:prepare-for-uninstall-kept-vaults', { kept });
     }
   } catch (error: unknown) {
     logger?.error('system:prepare-for-uninstall-cleanup-failed', {

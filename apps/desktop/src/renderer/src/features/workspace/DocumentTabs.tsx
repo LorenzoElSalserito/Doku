@@ -44,6 +44,15 @@ export function DocumentTabs({
   const activeTabIdRef = useRef(activeTabId);
   activeTabIdRef.current = activeTabId;
 
+  // Closing a tab from its own close button removes the focused element: hand
+  // the focus to the tab that became active, so the keyboard never gets lost.
+  const focusActiveAfterClose = useRef(false);
+  useEffect(() => {
+    if (!focusActiveAfterClose.current || !activeTabId) return;
+    focusActiveAfterClose.current = false;
+    tabRefs.current.get(activeTabId)?.querySelector<HTMLButtonElement>('[role="tab"]')?.focus();
+  }, [activeTabId, tabs.length]);
+
   // Keeps the active tab inside the strip, like a browser tab bar. `onlyIfHidden`
   // avoids fighting the user when the tab is already fully in view.
   const scrollActiveTabIntoView = useCallback((behavior: ScrollBehavior, onlyIfHidden: boolean) => {
@@ -119,6 +128,10 @@ export function DocumentTabs({
     return null;
   }
 
+  // While the strip overflows both arrows keep their place (the inactive one
+  // is only invisible), so the strip never changes width while scrolling.
+  const overflowing = canScrollPrev || canScrollNext;
+
   return (
     <div className="workspace-tabs-bar">
       <button
@@ -126,7 +139,9 @@ export function DocumentTabs({
         className="workspace-tabs__nav workspace-tabs__nav--prev"
         aria-label={labels.scrollPrev}
         title={labels.scrollPrev}
-        hidden={!canScrollPrev}
+        hidden={!overflowing}
+        data-inactive={canScrollPrev ? undefined : 'true'}
+        aria-hidden={canScrollPrev ? undefined : true}
         tabIndex={canScrollPrev ? 0 : -1}
         onClick={() => scrollByStep(-1)}
       >
@@ -209,6 +224,12 @@ export function DocumentTabs({
                 aria-selected={isActive}
                 title={title}
                 onClick={() => onActivate(tab.id)}
+                onAuxClick={(event) => {
+                  // Middle click closes the tab, as in a browser.
+                  if (event.button !== 1) return;
+                  event.preventDefault();
+                  onClose(tab.id);
+                }}
               >
                 <span
                   className={`workspace-tabs__state workspace-tabs__state--${tab.saveState}`}
@@ -245,6 +266,7 @@ export function DocumentTabs({
                 aria-label={`${labels.close}: ${title}`}
                 onClick={(event) => {
                   event.stopPropagation();
+                  focusActiveAfterClose.current = true;
                   onClose(tab.id);
                 }}
               >
@@ -259,7 +281,9 @@ export function DocumentTabs({
         className="workspace-tabs__nav workspace-tabs__nav--next"
         aria-label={labels.scrollNext}
         title={labels.scrollNext}
-        hidden={!canScrollNext}
+        hidden={!overflowing}
+        data-inactive={canScrollNext ? undefined : 'true'}
+        aria-hidden={canScrollNext ? undefined : true}
         tabIndex={canScrollNext ? 0 : -1}
         onClick={() => scrollByStep(1)}
       >

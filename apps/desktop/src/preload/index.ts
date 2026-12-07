@@ -94,6 +94,41 @@ const bridge: DokuBridge = {
   exports: {
     exportPdf: (input) => ipcRenderer.invoke(IPC_CHANNELS.exportsPdf, input),
   },
+  vault: {
+    open: (rootPath) => ipcRenderer.invoke(IPC_CHANNELS.vaultOpen, rootPath),
+    openWithDialog: () => ipcRenderer.invoke(IPC_CHANNELS.vaultOpenDialog),
+    close: () => ipcRenderer.invoke(IPC_CHANNELS.vaultClose),
+    current: () => ipcRenderer.invoke(IPC_CHANNELS.vaultCurrent),
+    recent: () => ipcRenderer.invoke(IPC_CHANNELS.vaultRecent),
+    tree: () => ipcRenderer.invoke(IPC_CHANNELS.vaultTree),
+    createEntry: (request) => ipcRenderer.invoke(IPC_CHANNELS.vaultCreateEntry, request),
+    planRename: (request) => ipcRenderer.invoke(IPC_CHANNELS.vaultPlanRename, request),
+    rename: (request) => ipcRenderer.invoke(IPC_CHANNELS.vaultRename, request),
+    linkMention: (request) => ipcRenderer.invoke(IPC_CHANNELS.vaultLinkMention, request),
+    onChange: (listener) => subscribe(IPC_CHANNELS.vaultChanged, listener),
+  },
+  index: {
+    status: () => ipcRenderer.invoke(IPC_CHANNELS.indexStatus),
+    getNote: (path) => ipcRenderer.invoke(IPC_CHANNELS.indexGetNote, path),
+    listNotes: (filter) => ipcRenderer.invoke(IPC_CHANNELS.indexListNotes, filter ?? {}),
+    backlinks: (path) => ipcRenderer.invoke(IPC_CHANNELS.indexBacklinks, path),
+    unlinked: (path) => ipcRenderer.invoke(IPC_CHANNELS.indexUnlinked, path),
+    excerpt: (request) => ipcRenderer.invoke(IPC_CHANNELS.indexExcerpt, request),
+    vocabulary: () => ipcRenderer.invoke(IPC_CHANNELS.indexVocabulary),
+    blocks: (request) => ipcRenderer.invoke(IPC_CHANNELS.indexBlocks, request),
+    resolveLinks: (request) => ipcRenderer.invoke(IPC_CHANNELS.indexResolveLinks, request),
+    search: (request) => ipcRenderer.invoke(IPC_CHANNELS.indexSearch, request),
+    onStatus: (listener) => subscribe(IPC_CHANNELS.indexStatusChanged, listener),
+  },
 };
+
+/** Forwards one main -> renderer event channel to `listener`; returns the unsubscribe. */
+function subscribe<T>(channel: string, listener: (payload: T) => void): () => void {
+  const handler = (_event: Electron.IpcRendererEvent, payload: T) => listener(payload);
+  ipcRenderer.on(channel, handler);
+  return () => {
+    ipcRenderer.removeListener(channel, handler);
+  };
+}
 
 contextBridge.exposeInMainWorld('doku', bridge);

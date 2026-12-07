@@ -12,6 +12,7 @@ import type {
   Settings,
   SettingsPatch,
 } from '@doku/schemas';
+import type { IndexBridge, VaultBridge } from './vault.js';
 
 export type Platform =
   | 'aix'
@@ -76,6 +77,8 @@ export interface DokuBridge {
   system: SystemBridge;
   documents: DocumentsBridge;
   exports: ExportsBridge;
+  vault: VaultBridge;
+  index: IndexBridge;
 }
 
 declare global {

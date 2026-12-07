@@ -98,11 +98,16 @@ test('every LaTeX package of the export preamble is required from the TeX runtim
   const preamble = fs.readFileSync(path.resolve(import.meta.dirname, '../../packages/infrastructure/src/export/latexPreamble.tex'), 'utf8')
   // Windows and macOS CI install these on TinyTeX; ensure:latex-runtime refuses
   // to bundle a TeX tree that lacks any of them.
-  for (const style of ['microtype', 'mdframed', 'fvextra', 'lua-ul', 'luacolor', 'titlesec']) {
+  for (const style of ['microtype', 'fvextra', 'luacolor', 'titlesec', 'fancyhdr', 'booktabs', 'needspace', 'tikz']) {
     assert.ok(preambleStyles(preamble).includes(style), `${style} parsed from the preamble`)
   }
   assert.deepEqual(preambleStyles('% \\usepackage{ghost}\n\\usepackage[a]{one,two}'), ['one', 'two'])
   assert.ok(requiredStyles().includes('tikz'), 'TikZ boxes are drawn by the preamble')
+  // Book hyphenation in every app language: TinyTeX gets the pattern packages.
+  const { RUNTIME_PACKAGES } = require('../../scripts/lib/latex-packages.cjs')
+  for (const language of ['italian', 'spanish', 'french', 'german', 'portuguese']) {
+    assert.ok(RUNTIME_PACKAGES.includes(`hyphen-${language}`), `hyphen-${language} installed on TinyTeX`)
+  }
   assert.ok(tlmgrPackages(['calc', 'tikz', 'zref-abspage']).join() === 'pgf,tools,zref')
 })
 

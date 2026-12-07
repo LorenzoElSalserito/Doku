@@ -1,8 +1,8 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
-import { Button, Icon } from '@doku/ui';
+import { useMemo } from 'react';
+import { Button, Icon, IconButton, Popover, usePopover } from '@doku/ui';
 import type { ContentColors } from '@doku/application';
 
-export interface ContentColorsLabels {
+interface ContentColorsLabels {
   button: string;
   title: string;
   link: string;
@@ -16,7 +16,6 @@ interface ContentColorsControlProps {
   labels: ContentColorsLabels;
   colors: ContentColors;
   onChange: (next: ContentColors) => void;
-  disabled?: boolean;
 }
 
 type ColorFieldKey = keyof ContentColors;
@@ -28,51 +27,8 @@ const FIELD_FALLBACKS: Record<ColorFieldKey, string> = {
   quote: '#F9FCFE',
 };
 
-const POPOVER_ID = 'workspace-content-colors';
-
-export function ContentColorsControl({
-  labels,
-  colors,
-  onChange,
-  disabled = false,
-}: ContentColorsControlProps) {
-  const [open, setOpen] = useState(false);
-  const containerRef = useRef<HTMLDivElement | null>(null);
-  const triggerRef = useRef<HTMLButtonElement | null>(null);
-
-  useEffect(() => {
-    if (disabled && open) {
-      setOpen(false);
-    }
-  }, [disabled, open]);
-
-  useEffect(() => {
-    if (!open) {
-      return undefined;
-    }
-
-    const handlePointerDown = (event: MouseEvent) => {
-      const node = containerRef.current;
-      if (node && event.target instanceof Node && !node.contains(event.target)) {
-        setOpen(false);
-      }
-    };
-
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') {
-        event.preventDefault();
-        setOpen(false);
-        triggerRef.current?.focus();
-      }
-    };
-
-    window.addEventListener('pointerdown', handlePointerDown);
-    window.addEventListener('keydown', handleKeyDown);
-    return () => {
-      window.removeEventListener('pointerdown', handlePointerDown);
-      window.removeEventListener('keydown', handleKeyDown);
-    };
-  }, [open]);
+export function ContentColorsControl({ labels, colors, onChange }: ContentColorsControlProps) {
+  const popover = usePopover();
 
   const fields = useMemo<Array<{ key: ColorFieldKey; label: string }>>(
     () => [
@@ -91,78 +47,67 @@ export function ContentColorsControl({
   };
 
   return (
-    <div className="workspace__colors" ref={containerRef}>
-      <Button
-        ref={triggerRef}
-        type="button"
-        variant="ghost"
+    <div className="workspace__colors" ref={popover.containerRef}>
+      <IconButton
+        ref={popover.triggerRef}
         size="sm"
-        className="workspace__quick-action-button workspace__colors-trigger"
+        label={labels.button}
         aria-haspopup="dialog"
-        aria-expanded={open}
-        aria-controls={open ? POPOVER_ID : undefined}
-        aria-label={labels.button}
-        title={labels.button}
-        disabled={disabled}
-        onClick={() => setOpen((current) => !current)}
+        aria-expanded={popover.open}
+        aria-controls={popover.open ? popover.panelId : undefined}
+        onClick={popover.toggle}
       >
-        <PaletteIcon />
-      </Button>
-      {open ? (
-        <div
-          className="workspace__colors-popover"
-          id={POPOVER_ID}
-          role="dialog"
-          aria-label={labels.title}
-        >
-          <span className="workspace__colors-title">{labels.title}</span>
-          <div className="workspace__colors-grid">
-            {fields.map((field) => {
-              const current = colors[field.key];
-              return (
-                <div key={field.key} className="workspace__colors-field">
-                  <span className="workspace__colors-field-label">{field.label}</span>
-                  <span className="workspace__colors-field-controls">
-                    <input
-                      type="color"
-                      className="workspace__colors-swatch"
-                      value={current ?? FIELD_FALLBACKS[field.key]}
-                      data-active={current !== null}
-                      aria-label={field.label}
-                      onChange={(event) => setColor(field.key, event.target.value.toUpperCase())}
-                    />
-                    {current !== null ? (
-                      <button
-                        type="button"
-                        className="workspace__colors-clear"
-                        aria-label={`${field.label} — ${labels.reset}`}
-                        title={labels.reset}
-                        onClick={() => setColor(field.key, null)}
-                      >
-                        ×
-                      </button>
-                    ) : null}
-                  </span>
-                </div>
-              );
-            })}
-          </div>
-          <div className="workspace__colors-actions">
-            <Button
-              variant="ghost"
-              size="sm"
-              disabled={!hasOverrides}
-              onClick={() => onChange({ link: null, heading: null, code: null, quote: null })}
-            >
-              {labels.reset}
-            </Button>
-          </div>
+        <Icon name="palette" className="workspace__quick-action-icon" />
+      </IconButton>
+      <Popover
+        controller={popover}
+        label={labels.title}
+        align="end"
+        className="workspace__colors-popover"
+      >
+        <span className="workspace__colors-title">{labels.title}</span>
+        <div className="workspace__colors-grid">
+          {fields.map((field) => {
+            const current = colors[field.key];
+            return (
+              <div key={field.key} className="workspace__colors-field">
+                <span className="workspace__colors-field-label">{field.label}</span>
+                <span className="workspace__colors-field-controls">
+                  <input
+                    type="color"
+                    className="workspace__colors-swatch"
+                    value={current ?? FIELD_FALLBACKS[field.key]}
+                    data-active={current !== null}
+                    aria-label={field.label}
+                    onChange={(event) => setColor(field.key, event.target.value.toUpperCase())}
+                  />
+                  {current !== null ? (
+                    <button
+                      type="button"
+                      className="workspace__colors-clear"
+                      aria-label={`${field.label} — ${labels.reset}`}
+                      title={labels.reset}
+                      onClick={() => setColor(field.key, null)}
+                    >
+                      ×
+                    </button>
+                  ) : null}
+                </span>
+              </div>
+            );
+          })}
         </div>
-      ) : null}
+        <div className="workspace__colors-actions">
+          <Button
+            variant="ghost"
+            size="sm"
+            disabled={!hasOverrides}
+            onClick={() => onChange({ link: null, heading: null, code: null, quote: null })}
+          >
+            {labels.reset}
+          </Button>
+        </div>
+      </Popover>
     </div>
   );
-}
-
-function PaletteIcon() {
-  return <Icon name="palette" className="workspace__quick-action-icon" />;
 }

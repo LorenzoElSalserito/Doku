@@ -3,6 +3,8 @@ import { Button, Card, Stepper } from '@doku/ui';
 import {
   DEFAULT_WORKSPACE_LAYOUT,
   buildUnifiedDokuTypography,
+  monospaceFontFor,
+  monthKey,
   type DokuFontFamily,
   type Language,
   type Settings,
@@ -44,6 +46,8 @@ export function SetupWizard({ initialSettings, onComplete }: SetupWizardProps) {
         firstRunCompleted: true,
         workspace: DEFAULT_WORKSPACE_LAYOUT,
         workspaceViewMode: 'split',
+        // The monthly support appeal starts next month, not on top of setup.
+        supportPrompt: { lastShownMonth: monthKey(new Date()) },
       });
     } finally {
       setSubmitting(false);
@@ -59,7 +63,7 @@ export function SetupWizard({ initialSettings, onComplete }: SetupWizardProps) {
         appZoom={initialSettings.appZoom}
         uiFontFamily={fontFamily}
         contentFontFamily={fontFamily}
-        monospaceFontFamily={fontFamily}
+        monospaceFontFamily={monospaceFontFor(fontFamily)}
         accessibilityFontFamily={fontFamily}
         onPreferenceChange={setTheme}
       >

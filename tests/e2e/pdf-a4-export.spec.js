@@ -29,9 +29,9 @@ const STRESS_MARKDOWN_PATH = join(__dirname, 'fixtures/a4-stress.md');
 /** Exports the open document with the web/print (WeasyPrint) profile. */
 async function exportWeasyPdf(page, outputPath) {
   await page.getByRole('button', { name: 'Export' }).click();
-  const profiles = page.getByRole('tablist', { name: 'PDF profile' });
+  const profiles = page.getByRole('radiogroup', { name: 'PDF profile' });
   await profiles.waitFor({ state: 'visible' });
-  await profiles.getByRole('tab', { name: 'Web/print' }).click();
+  await profiles.getByRole('radio', { name: 'Web/print' }).click();
   await page.getByRole('button', { name: 'Export PDF', exact: true }).click();
 
   await expect(page.getByText('Export completed')).toBeVisible({ timeout: 120_000 });

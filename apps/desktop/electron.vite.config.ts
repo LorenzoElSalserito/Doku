@@ -11,6 +11,7 @@ const ROOT_PACKAGE = JSON.parse(readFileSync(resolve(HERE, '../../package.json')
 const aliases = {
   '@doku/schemas': resolve(HERE, '../../packages/schemas/src/index.ts'),
   '@doku/application': resolve(HERE, '../../packages/application/src/index.ts'),
+  '@doku/domain': resolve(HERE, '../../packages/domain/src/index.ts'),
   '@doku/infrastructure': resolve(HERE, '../../packages/infrastructure/src/index.ts'),
   '@doku/ui': resolve(HERE, '../../packages/ui/src/index.ts'),
 };
@@ -18,6 +19,7 @@ const aliases = {
 const WORKSPACE_PACKAGES = [
   '@doku/schemas',
   '@doku/application',
+  '@doku/domain',
   '@doku/infrastructure',
   '@doku/ui',
   'zod',
@@ -30,7 +32,10 @@ export default defineConfig({
     build: {
       outDir: resolve(HERE, 'out/main'),
       rollupOptions: {
-        input: { index: resolve(HERE, 'src/main/index.ts') },
+        input: {
+          index: resolve(HERE, 'src/main/index.ts'),
+          indexWorker: resolve(HERE, 'src/main/indexWorker.ts'),
+        },
       },
     },
     resolve: { alias: aliases },

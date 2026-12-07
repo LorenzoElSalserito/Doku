@@ -13,6 +13,11 @@
 --    discretionary break points (UTF-8 safe) so a cell never runs past its
 --    neighbour, and long prose tokens (URLs, hashes) get the same safety net.
 -- 4. Task-list check boxes and horizontal rules get Doku markup.
+-- 5. Links between notes (`[[Nota]]`, `![[Nota]]`, `[testo](nota.md)`) read
+--    as in the preview but carry no URL: a PDF of one note has no other
+--    note to open (PRD V2.5.2). Pandoc must read `+wikilinks_title_after_pipe`.
+--    A block id that ends a paragraph or item (`testo ^id`) is hidden. Only
+--    when the preview does the same (DOKU_NOTE_LINKS=1, a vault note).
 --
 -- Only Lua API calls available since Pandoc 2.9 are used; the Table rules
 -- bail out on the legacy Table AST without column specs.
@@ -342,19 +347,38 @@ function Header(header)
   return header
 end
 
+-- A block id at the end of a paragraph or list item (`testo ^id`) is an
+-- anchor for links, hidden like in the preview (domain BLOCK_ID_TAIL_RE).
+local NOTE_LINKS = os.getenv('DOKU_NOTE_LINKS') == '1'
+
+local function drop_block_id(inlines)
+  if not NOTE_LINKS then return false end
+  local count = #inlines
+  local last = inlines[count]
+  if not last or last.t ~= 'Str' or not last.text:match('^%^[%w-]+$') then return false end
+  local before = inlines[count - 1]
+  if before and before.t ~= 'Space' and before.t ~= 'SoftBreak' then return false end
+  inlines:remove(count)
+  if before then inlines:remove(count - 1) end
+  return true
+end
+
 function Para(para)
-  if not is_latex() then return nil end
+  local dropped = drop_block_id(para.content)
+  if not is_latex() then return dropped and para or nil end
   para.content = map_inlines(para.content, split_in_prose)
   return para
 end
 
 function Plain(plain)
-  if not is_latex() then return nil end
+  local dropped = drop_block_id(plain.content)
+  if not is_latex() then return dropped and plain or nil end
   plain.content = map_inlines(plain.content, split_in_prose)
   return plain
 end
 
--- Full-width hairline in the paper palette, like the preview's <hr>.
+-- A section break: the preamble's \dokurule (a centred dinkus in the book
+-- profile); HTML keeps the stylesheet's rule.
 function HorizontalRule()
   if not is_latex() then return nil end
   return pandoc.RawBlock('latex', '\\dokurule')
@@ -520,4 +544,68 @@ function BulletList(list)
   for _, item in ipairs(list.content) do table.insert(items, replace_task_box(item)) end
   list.content = items
   return pandoc.Div({ list }, pandoc.Attr('', { 'doku-task-list' }))
+end
+
+-- Emphasis in the web/print PDF. The bundled fonts have no italic face:
+-- the preview (Chromium) slants the roman face, WeasyPrint would print it
+-- upright. Each word of the emphasis becomes an inline box that the print
+-- stylesheet skews like Chromium's synthetic italic; spaces stay outside the
+-- boxes, so lines still break between words.
+function Emph(emph)
+  if is_latex() then return nil end
+  return pandoc.Emph(pandoc.walk_inline(pandoc.Span(emph.content), {
+    Str = function(str)
+      return pandoc.Span({ str }, pandoc.Attr('', { 'doku-slant' }))
+    end,
+  }).content)
+end
+
+-- Links between notes (PRD V2.5.2). Pandoc marks `[[...]]` as a link titled
+-- "wikilink"; a relative link to a Markdown file is a note link too. Each
+-- becomes its visible text in a `doku-note-link` span (styled like a link in
+-- the web PDF, plain text in the book PDF), with the preview's label: the
+-- alias, else "Nota › Titolo". The `!` of an embed is dropped.
+local NOTE_EXTENSIONS = { md = true, markdown = true, mdown = true }
+
+local function is_note_href(href)
+  if href:match('^%a[%w+.-]*:') or href:sub(1, 1) == '#' then return false end
+  local path = href:gsub('[#?].*$', '')
+  local extension = path:match('%.([%w]+)$')
+  return extension ~= nil and NOTE_EXTENSIONS[extension:lower()] == true
+end
+
+local function wikilink_label(link)
+  local written = pandoc.utils.stringify(link.content)
+  if written ~= link.target then return link.content end
+  local note, anchor = link.target:match('^([^#]*)#(.*)$')
+  if not note then return link.content end
+  if anchor:sub(1, 1) == '^' or anchor == '' then return { pandoc.Str(note) } end
+  return { pandoc.Str(note .. ' \226\128\186 ' .. anchor) }
+end
+
+local function note_span(content)
+  return pandoc.Span(content, pandoc.Attr('', { 'doku-note-link' }))
+end
+
+function Inlines(inlines)
+  if not NOTE_LINKS then return nil end
+  local out = pandoc.List()
+  local changed = false
+  for _, el in ipairs(inlines) do
+    if el.t == 'Link' and el.title == 'wikilink' then
+      local previous = out[#out]
+      if previous and previous.t == 'Str' and previous.text:sub(-1) == '!' then
+        if #previous.text == 1 then out:remove(#out) else previous.text = previous.text:sub(1, -2) end
+      end
+      out:insert(note_span(wikilink_label(el)))
+      changed = true
+    elseif el.t == 'Link' and is_note_href(el.target) then
+      out:insert(note_span(el.content))
+      changed = true
+    else
+      out:insert(el)
+    end
+  end
+  if changed then return out end
+  return nil
 end

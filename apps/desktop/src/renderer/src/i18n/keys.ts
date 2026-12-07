@@ -1,4 +1,4 @@
-import type { FeatureFlagId } from '@doku/application';
+import type { FeatureFlagId, VaultErrorCode } from '@doku/application';
 
 /** Master shape of all translatable strings. Ogni lingua soddisfa questo tipo. */
 export interface Dictionary {
@@ -85,11 +85,17 @@ export interface Dictionary {
       openFile: string;
       recentHeading: string;
       recentEmpty: string;
+      openVault: string;
+      closeVault: string;
+      recentVaultsHeading: string;
     };
     tabs: {
       label: string;
       close: string;
       closeDirtyConfirm: string;
+      closeDirtyTitle: string;
+      closeDirtyAction: string;
+      closeDirtyCancel: string;
       missingDocumentFile: string;
       reopenFromDisk: string;
       scrollPrev: string;
@@ -149,6 +155,7 @@ export interface Dictionary {
       loading: string;
       fallback: string;
       errorTitle: string;
+      footnoteBack: string;
       mermaidLabel: string;
       markmapLabel: string;
       chartLabel: string;
@@ -170,7 +177,8 @@ export interface Dictionary {
       asset: string;
       other: string;
     };
-    projectPanelEyebrow: string;
+    inspector: { label: string; document: string };
+    moreActions: string;
     projectPanelTitle: string;
     projectPanelBody: string;
     projectPanelMeta: string;
@@ -214,7 +222,6 @@ export interface Dictionary {
     charCountLabel: string;
     recentDocumentsTitle: string;
     recentDocumentsBody: string;
-    sessionTitle: string;
     sessionBody: string;
     sessionUpdatedLabel: string;
     sessionViewModeLabel: string;
@@ -230,6 +237,13 @@ export interface Dictionary {
     resizeRightPanel: string;
   };
   settings: {
+    sections: {
+      navLabel: string;
+      general: string;
+      appearance: string;
+      files: string;
+      advanced: string;
+    };
     title: string;
     subtitle: string;
     languageLabel: string;
@@ -255,12 +269,21 @@ export interface Dictionary {
       allPurpose: string;
     };
     openDefaultApps: string;
+    defaultAppLabel: string;
     defaultAppsHint: string;
     uninstallPreparationLabel: string;
     uninstallPreparationButton: string;
     uninstallPreparationWorking: string;
     uninstallPreparationHint: string;
     uninstallPreparationConfirm: string;
+    uninstallPreparationTitle: string;
+    uninstallPreparationAction: string;
+    uninstallPreparationCancel: string;
+    vault: {
+      title: string;
+      reopenLast: string;
+      reopenLastHint: string;
+    };
     previewFeatures: {
       title: string;
       hint: string;
@@ -271,6 +294,7 @@ export interface Dictionary {
     close: string;
     customTheme: {
       title: string;
+      adjusted: string;
       subtitle: string;
       reset: string;
       apply: string;
@@ -329,13 +353,27 @@ export interface Dictionary {
     visualNote: string;
     a4Note: string;
   };
+  vault: {
+    empty: { title: string; body: string; action: string; moreRecent: string };
+    counts: { label: string; notes: string; tags: string; openTasks: string; warnings: string; warningsHint: string };
+    sections: { files: string };
+    index: {
+      opening: string;
+      indexing: string;
+      indexingUnknown: string;
+      reconciling: string;
+      ready: string;
+      readyAnnouncement: string;
+    };
+    errors: Record<VaultErrorCode, string> & { title: string; retry: string; removeRecent: string };
+    announce: { opened: string };
+  };
   info: {
     title: string;
     subtitle: string;
     versionLabel: string;
     licenseLabel: string;
     local: string;
-    donations: string;
     support: {
       title: string;
       body: string;
@@ -345,9 +383,74 @@ export interface Dictionary {
     reportBug: string;
     close: string;
   };
+  /** Links, references and rename (PLAN K2, features/links/). `{{x}}` are placeholders. */
+  links: {
+    pane: string;
+    linkedTitle: string;
+    unlinkedTitle: string;
+    filterLabel: string;
+    filterPlaceholder: string;
+    loading: string;
+    emptyLinked: string;
+    emptyUnlinked: string;
+    emptyFilter: string;
+    notInVault: string;
+    countLabel: string;
+    openNote: string;
+    link: string;
+    linkConfirmTitle: string;
+    linkConfirmBody: string;
+    linkDone: string;
+    unsavedBlocked: string;
+    rename: string;
+    renameTitle: string;
+    renameSubtitle: string;
+    nameLabel: string;
+    folderLabel: string;
+    rootFolder: string;
+    filesHeading: string;
+    noFiles: string;
+    fileLinks: string;
+    renameConfirm: string;
+    cancel: string;
+    snapshotNote: string;
+    renameDone: string;
+    planning: string;
+    missingNote: string;
+    createConfirmTitle: string;
+    createConfirmBody: string;
+    create: string;
+    ambiguous: string;
+    aliasOf: string;
+    blockRef: string;
+    followHint: string;
+  };
+  /** Monthly support appeal (features/support/SupportPromptDialog.tsx). */
+  supportPrompt: {
+    title: string;
+    lead: string;
+    body: string;
+    signature: string;
+    tiersLabel: string;
+    suggested: string;
+    /** What each amount pays for, keyed by the amount in euro. */
+    effects: Record<5 | 10 | 25 | 50, string>;
+    other: string;
+    otherEffect: string;
+    /** `{{amount}}` is the formatted sum, e.g. "10 €". */
+    donate: string;
+    donateOther: string;
+    later: string;
+    note: string;
+    thanksTitle: string;
+    thanksBody: string;
+    close: string;
+  };
   fontCatalog: {
     /** Recommended use, keyed by font family name from the schema catalog. */
     use: Record<string, string>;
+    /** Name of each catalog category, as a group heading. */
+    categories: Record<'sans' | 'serif' | 'monospace' | 'accessibility', string>;
     /** Specimen sentence per catalog category. */
     preview: Record<'sans' | 'serif' | 'monospace' | 'accessibility', string>;
   };
@@ -422,6 +525,14 @@ export interface Dictionary {
         summary: string;
         intro: string;
         bullets: string[];
+      };
+      notes: {
+        title: string;
+        summary: string;
+        intro: string;
+        bullets: string[];
+        snippetLabel: string;
+        snippet: string;
       };
       manual: {
         title: string;

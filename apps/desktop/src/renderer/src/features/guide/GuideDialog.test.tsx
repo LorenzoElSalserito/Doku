@@ -5,6 +5,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ThemeProvider } from '@doku/ui';
 import { I18nProvider } from '../../i18n/I18nProvider.js';
 import { GuideDialog } from './GuideDialog.js';
+import { FeatureFlagsProvider } from '../featureFlags/FeatureFlags.js';
+import { DEFAULT_FEATURE_FLAGS } from '@doku/application';
 
 vi.mock('../workspace/MarkdownPreview.js', () => ({
   MarkdownPreview: ({ content }: { content: string }) => (
@@ -65,7 +67,7 @@ describe('GuideDialog', () => {
     const nav = screen.getByRole('navigation', { name: 'Guide sections' });
     fireEvent.click(within(nav).getByRole('button', { name: /Shortcuts and rhythm/ }));
     const table = screen.getByRole('table');
-    expect(within(table).getAllByRole('row')).toHaveLength(10);
+    expect(within(table).getAllByRole('row')).toHaveLength(11);
     expect(within(table).getAllByText('Ctrl/Cmd').length).toBeGreaterThan(3);
     expect(within(table).getByText('Save the document')).toBeInTheDocument();
     expect(table.querySelectorAll('kbd').length).toBeGreaterThan(12);
@@ -82,6 +84,24 @@ describe('GuideDialog', () => {
 
     fireEvent.change(search, { target: { value: 'nothing-matches-this' } });
     expect(screen.getAllByText('No section matches the current search.').length).toBeGreaterThan(0);
+  });
+
+  it('explains vault, links and references while the vault is on', () => {
+    render(
+      <I18nProvider language="it">
+        <ThemeProvider preference="light">
+          <FeatureFlagsProvider flags={{ ...DEFAULT_FEATURE_FLAGS, vault: true, links: true }}>
+            <GuideDialog open onClose={vi.fn()} />
+          </FeatureFlagsProvider>
+        </ThemeProvider>
+      </I18nProvider>,
+    );
+    const nav = screen.getByRole('navigation', { name: 'Sezioni guida' });
+    expect(screen.getByText('10 sezioni')).toBeInTheDocument();
+    fireEvent.click(within(nav).getByRole('button', { name: /Vault, link e riferimenti/ }));
+    expect(screen.getAllByRole('heading', { name: 'Vault, link e riferimenti' }).length).toBeGreaterThan(0);
+    expect(screen.getByText(/File → Apri vault…/)).toBeInTheDocument();
+    expect(screen.getByText(/File → Rinomina o sposta…/)).toBeInTheDocument();
   });
 
   it('is fully localised (Italian)', () => {

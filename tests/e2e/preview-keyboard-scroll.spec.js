@@ -148,7 +148,7 @@ test.describe('preview keyboard scrolling', () => {
     const run = await launchDokuApp(context, documentPath);
 
     try {
-      const previewTab = run.page.getByRole('tab', { name: 'Preview' });
+      const previewTab = run.page.getByRole('radio', { name: 'Preview' });
       await previewTab.click();
       await waitForPreview(run.page);
 
@@ -161,11 +161,11 @@ test.describe('preview keyboard scrolling', () => {
       await run.page.keyboard.press('ArrowDown');
       const state = await readScrollState(run.page);
       expect(state.scrollTop).toBeGreaterThan(0);
-      await expect(previewTab).toHaveAttribute('aria-selected', 'true');
+      await expect(previewTab).toHaveAttribute('aria-checked', 'true');
       await expect(run.page.getByRole('group', { name: 'Preview zoom' })).toBeVisible();
 
       await run.page.keyboard.press('ArrowLeft');
-      await expect(previewTab).toHaveAttribute('aria-selected', 'true');
+      await expect(previewTab).toHaveAttribute('aria-checked', 'true');
     } finally {
       await closeDokuApp(run.app);
     }
@@ -274,13 +274,13 @@ test.describe('preview keyboard scrolling', () => {
       await run.page.keyboard.press('Escape');
 
       // View-mode tab list: arrows move between tabs, never scroll.
-      const previewTab = run.page.getByRole('tab', { name: 'Preview' });
+      const previewTab = run.page.getByRole('radio', { name: 'Preview' });
       await previewTab.focus();
       await run.page.keyboard.press('ArrowDown');
       expect((await readScrollState(run.page)).scrollTop).toBe(0);
 
       // Back on the page, scrolling works again.
-      await run.page.getByRole('tab', { name: 'Preview' }).click();
+      await run.page.getByRole('radio', { name: 'Preview' }).click();
       await waitForPreview(run.page);
       await run.page.keyboard.press('ArrowDown');
       await expect.poll(async () => (await readScrollState(run.page)).scrollTop).toBeGreaterThan(0);

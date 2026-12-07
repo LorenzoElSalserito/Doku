@@ -8,6 +8,7 @@ import {
 import { Button, Dialog, Icon, Input, type BootstrapIconName } from '@doku/ui';
 import { MarkdownPreview } from '../workspace/MarkdownPreview.js';
 import { useDict } from '../../i18n/I18nProvider.js';
+import { useFeatureFlag } from '../featureFlags/FeatureFlags.js';
 
 type GuideSectionId =
   | 'quickStart'
@@ -17,6 +18,7 @@ type GuideSectionId =
   | 'exportPdf'
   | 'typography'
   | 'workspace'
+  | 'notes'
   | 'shortcuts'
   | 'manual';
 
@@ -37,7 +39,8 @@ interface GuideSection {
   shortcuts?: { keys: string; action: string }[];
 }
 
-const SECTION_ORDER: ReadonlyArray<{ id: GuideSectionId; icon: BootstrapIconName }> = [
+/** `vault`: the section explains a v2 feature and shows only while it is on. */
+const SECTION_ORDER: ReadonlyArray<{ id: GuideSectionId; icon: BootstrapIconName; vault?: true }> = [
   { id: 'quickStart', icon: 'lightning-charge' },
   { id: 'uiTour', icon: 'layout-sidebar' },
   { id: 'markdown', icon: 'markdown' },
@@ -45,6 +48,7 @@ const SECTION_ORDER: ReadonlyArray<{ id: GuideSectionId; icon: BootstrapIconName
   { id: 'exportPdf', icon: 'file-earmark-pdf' },
   { id: 'typography', icon: 'fonts' },
   { id: 'workspace', icon: 'folder2-open' },
+  { id: 'notes', icon: 'journals', vault: true },
   { id: 'shortcuts', icon: 'keyboard' },
   { id: 'manual', icon: 'book' },
 ];
@@ -53,6 +57,7 @@ const SESSION_STORAGE_KEY = 'doku.guide.active-section';
 
 export function GuideDialog({ open, onClose }: GuideDialogProps) {
   const dict = useDict();
+  const vaultOn = useFeatureFlag('vault');
   const [query, setQuery] = useState('');
   const [copiedSection, setCopiedSection] = useState<GuideSectionId | null>(null);
   const articlePreviewRef = useRef<HTMLDivElement | null>(null);
@@ -70,7 +75,7 @@ export function GuideDialog({ open, onClose }: GuideDialogProps) {
 
   const sections = useMemo<GuideSection[]>(
     () =>
-      SECTION_ORDER.map(({ id, icon }) => {
+      SECTION_ORDER.filter((entry) => vaultOn || !entry.vault).map(({ id, icon }) => {
         const copy = dict.guideCenter.sections[id];
         return {
           id,
@@ -84,7 +89,7 @@ export function GuideDialog({ open, onClose }: GuideDialogProps) {
           shortcuts: id === 'shortcuts' ? dict.guideCenter.sections.shortcuts.items : undefined,
         };
       }),
-    [dict.guideCenter.sections],
+    [dict.guideCenter.sections, vaultOn],
   );
 
   const filteredSections = useMemo(() => {
@@ -398,11 +403,7 @@ export function GuideDialog({ open, onClose }: GuideDialogProps) {
                         <MarkdownPreview
                           content={activeSection.snippet}
                           emptyLabel={dict.workspace.previewEmpty}
-                          visualLabels={{
-                            loading: dict.workspace.visualBlocks.loading,
-                            fallback: dict.workspace.visualBlocks.fallback,
-                            errorTitle: dict.workspace.visualBlocks.errorTitle,
-                          }}
+                          visualLabels={dict.workspace.visualBlocks}
                         />
                       </div>
                     </section>
@@ -428,11 +429,7 @@ export function GuideDialog({ open, onClose }: GuideDialogProps) {
                         <MarkdownPreview
                           content={activeSection.snippet}
                           emptyLabel={dict.workspace.previewEmpty}
-                          visualLabels={{
-                            loading: dict.workspace.visualBlocks.loading,
-                            fallback: dict.workspace.visualBlocks.fallback,
-                            errorTitle: dict.workspace.visualBlocks.errorTitle,
-                          }}
+                          visualLabels={dict.workspace.visualBlocks}
                         />
                       </div>
                     </section>

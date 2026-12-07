@@ -6,6 +6,7 @@ const {
   createMarkdownFile,
   launchDokuApp,
   prepareDokuProfile,
+  chooseMoreMenuItem,
 } = require('./helpers/dokuApp.cjs');
 
 const SAMPLE = ['# Titolo', '', 'Paragrafo di prova.', ''].join('\n');
@@ -51,10 +52,10 @@ async function expectLightPreview(page) {
 }
 
 async function selectTheme(page, name) {
-  await page.getByRole('button', { name: 'Preferences' }).click();
-  const themes = page.getByRole('tablist', { name: 'Theme' });
+  await chooseMoreMenuItem(page, 'Preferences');
+  const themes = page.getByRole('radiogroup', { name: 'Theme' });
   await themes.waitFor({ state: 'visible' });
-  await themes.getByRole('tab', { name }).click();
+  await themes.getByRole('radio', { name }).click();
   await page.getByRole('button', { name: 'Done', exact: true }).click();
   await expect.poll(async () => (await readPreviewColors(page)).theme).toBe(name.toLowerCase());
 }

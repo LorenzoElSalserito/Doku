@@ -1,6 +1,14 @@
 import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ThemeProvider } from '@doku/ui';
-import type { DokuTypography, Settings, SettingsPatch, ThemePreference } from '@doku/application';
+import {
+  isSupportPromptDue,
+  monospaceFontFor,
+  monthKey,
+  type DokuTypography,
+  type Settings,
+  type SettingsPatch,
+  type ThemePreference,
+} from '@doku/application';
 import { useSettings } from '../hooks/useSettings.js';
 import { I18nProvider, useDict } from '../i18n/I18nProvider.js';
 import { SetupWizard } from '../features/wizard/SetupWizard.js';
@@ -26,6 +34,10 @@ const GuideDialog = lazy(async () => {
   const module = await import('../features/guide/GuideDialog.js');
   return { default: module.GuideDialog };
 });
+const SupportPromptDialog = lazy(async () => {
+  const module = await import('../features/support/SupportPromptDialog.js');
+  return { default: module.SupportPromptDialog };
+});
 
 function logAppEvent(event: string, context?: Record<string, unknown>): void {
   void (window.doku.system as { logEvent?: (event: string, context?: Record<string, unknown>) => Promise<void> })
@@ -46,6 +58,7 @@ export function App({ initialSettings }: AppProps) {
     title?: string;
     content: string;
     path?: string;
+    noteLinks?: boolean;
   } | null>(null);
   const appShellLoggedRef = useRef(false);
   const appReadyLoggedRef = useRef(false);
@@ -153,7 +166,7 @@ interface AppShellProps {
   infoOpen: boolean;
   guideOpen: boolean;
   exportOpen: boolean;
-  exportDraft: { title?: string; content: string; path?: string } | null;
+  exportDraft: { title?: string; content: string; path?: string; noteLinks?: boolean } | null;
   onUpdate: (patch: SettingsPatch) => Promise<void>;
   onOpenSettings: () => void;
   onCloseSettings: () => void;
@@ -161,7 +174,7 @@ interface AppShellProps {
   onCloseInfo: () => void;
   onOpenGuide: () => void;
   onCloseGuide: () => void;
-  onOpenExport: (document: { title?: string; content: string; path?: string }) => void;
+  onOpenExport: (document: { title?: string; content: string; path?: string; noteLinks?: boolean }) => void;
   onCloseExport: () => void;
   onOperationalReady: (context?: Record<string, unknown>) => void;
 }
@@ -204,6 +217,26 @@ function AppShell({
     [quickResumeDocument, settings.sessionTabs],
   );
   const initialActiveTabId = settings.sessionTabs.length > 0 ? settings.activeSessionTabId : null;
+  const [supportPromptOpen, setSupportPromptOpen] = useState(false);
+  const supportPromptCheckedRef = useRef(false);
+  const lastShownMonth = settings.supportPrompt.lastShownMonth;
+
+  // Monthly support appeal: once the workspace has restored its documents,
+  // at the first launch of a new month. The month is saved as soon as it
+  // shows, so closing the app or the dialog never brings it back this month.
+  const handleWorkspaceReady = useCallback(
+    (context?: Record<string, unknown>) => {
+      onOperationalReady(context);
+      if (supportPromptCheckedRef.current) return;
+      supportPromptCheckedRef.current = true;
+      const now = new Date();
+      if (window.doku.system.safeMode || !isSupportPromptDue(lastShownMonth, now)) return;
+      logAppEvent('dialog-opened', { dialog: 'support-prompt' });
+      setSupportPromptOpen(true);
+      void onUpdate({ supportPrompt: { lastShownMonth: monthKey(now) } });
+    },
+    [lastShownMonth, onOperationalReady, onUpdate],
+  );
 
   useEffect(() => {
     logAppEvent('app-route-selected', {
@@ -239,7 +272,7 @@ function AppShell({
           onOpenInfo={onOpenInfo}
           onOpenGuide={onOpenGuide}
           onOpenExport={onOpenExport}
-          onReady={onOperationalReady}
+          onReady={handleWorkspaceReady}
         />
 
         <Suspense fallback={null}>
@@ -260,6 +293,11 @@ function AppShell({
           {guideOpen ? <GuideDialog open={guideOpen} onClose={onCloseGuide} /> : null}
         </Suspense>
         <Suspense fallback={null}>
+          {supportPromptOpen ? (
+            <SupportPromptDialog open={supportPromptOpen} onClose={() => setSupportPromptOpen(false)} />
+          ) : null}
+        </Suspense>
+        <Suspense fallback={null}>
           {exportOpen ? (
             <ExportDialog
               open={exportOpen}
@@ -267,6 +305,7 @@ function AppShell({
               documentTitle={exportDraft?.title ?? quickResumeDocument?.title}
               documentContent={exportDraft?.content ?? ''}
               documentPath={exportDraft?.path}
+              noteLinks={exportDraft?.noteLinks ?? false}
               typography={normalizeUnifiedTypography(settings.typography)}
             />
           ) : null}
@@ -299,7 +338,7 @@ function normalizeUnifiedTypography(typography: DokuTypography): DokuTypography 
   return {
     ...typography,
     pdfFontFamily: fontFamily,
-    monospaceFontFamily: fontFamily,
+    monospaceFontFamily: monospaceFontFor(fontFamily),
     accessibilityFontFamily: fontFamily,
     accessibilityMode: false,
   };

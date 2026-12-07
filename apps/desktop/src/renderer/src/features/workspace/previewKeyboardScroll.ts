@@ -29,6 +29,8 @@ const KEYBOARD_OWNER_SELECTOR = [
   '.monaco-editor',
   '[role="tab"]',
   '[role="tablist"]',
+  '[role="radio"]',
+  '[role="radiogroup"]',
   '[role="slider"]',
   '[role="menu"]',
   '[role="menuitem"]',

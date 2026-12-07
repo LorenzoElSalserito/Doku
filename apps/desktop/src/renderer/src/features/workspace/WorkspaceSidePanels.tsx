@@ -1,7 +1,7 @@
-import { useMemo, type CSSProperties } from 'react';
-import { Card, Icon } from '@doku/ui';
+import { useMemo, type CSSProperties, type ReactNode } from 'react';
+import { ListRow, RailHeader, RailSection, Rail } from '@doku/ui';
 import type { DocumentSession, DocumentSummary, WorkspaceNode } from '@doku/application';
-import { useDict } from '../../i18n/I18nProvider.js';
+import { useDict, useI18n } from '../../i18n/I18nProvider.js';
 import { WorkspaceExplorer } from './WorkspaceExplorer.js';
 import type { SaveState, ViewMode } from './workspaceTypes.js';
 import {
@@ -10,9 +10,11 @@ import {
   dirnameOf,
   formatTimestamp,
   statusLabel,
+  stripMarkdown,
   viewModeLabel,
 } from './workspaceDocuments.js';
 import { SaveStateIcon } from './WorkspaceIcons.js';
+import { Inspector } from './Inspector.js';
 
 interface ExplorerPanelProps {
   style: CSSProperties | undefined;
@@ -24,36 +26,42 @@ interface ExplorerPanelProps {
 }
 
 /** Left panel: the folder of the active file, or a hint for unsaved drafts. */
-export function ExplorerPanel({
-  style,
-  document,
-  workspaceTree,
-  onOpenFile,
-  onCreateFile,
-  onCreateFolder,
-}: ExplorerPanelProps) {
+export function ExplorerPanel({ style, ...sections }: ExplorerPanelProps) {
   const dict = useDict();
 
   return (
     <aside
       className="workspace__panel workspace__panel--left"
+      tabIndex={-1}
       style={style}
       aria-label={dict.workspace.leftPanelLabel}
     >
-      <Card className="workspace__panel-card workspace__panel-card--feature workspace__panel-card--explorer">
-        <header className="workspace__panel-head">
-          <span className="workspace__panel-eyebrow">
-            {dict.workspace.workspaceExplorer.openFolder}
-          </span>
-          <h2
-            className="workspace__panel-title workspace__panel-title--compact"
-            title={document?.path ? dirnameOf(document.path) : undefined}
-          >
-            {document?.path
-              ? basenameOf(dirnameOf(document.path)) || dict.workspace.workspaceExplorer.title
-              : dict.workspace.workspaceExplorer.title}
-          </h2>
-        </header>
+      <Rail className="workspace__panel-card--explorer">
+        <ExplorerSections {...sections} />
+      </Rail>
+    </aside>
+  );
+}
+
+/** The v1 explorer: folder header and "Files" section, also under the vault empty state (K1). */
+export function ExplorerSections({
+  document,
+  workspaceTree,
+  onOpenFile,
+  onCreateFile,
+  onCreateFolder,
+}: Omit<ExplorerPanelProps, 'style'>) {
+  const dict = useDict();
+  const folder = document?.path ? dirnameOf(document.path) : null;
+
+  return (
+    <>
+      <RailHeader
+        icon="folder2-open"
+        title={(folder && basenameOf(folder)) || dict.workspace.workspaceExplorer.title}
+        titleHint={folder ?? undefined}
+      />
+      <RailSection id="explorer-files" title={dict.vault.sections.files} grow>
         {document?.path ? (
           <WorkspaceExplorer
             nodes={workspaceTree}
@@ -65,8 +73,8 @@ export function ExplorerPanel({
         ) : (
           <p className="workspace__panel-meta">{dict.workspace.workspaceExplorer.draftHint}</p>
         )}
-      </Card>
-    </aside>
+      </RailSection>
+    </>
   );
 }
 
@@ -78,9 +86,15 @@ interface DocumentInfoPanelProps {
   errorMessage: string | null;
   viewMode: ViewMode;
   onSelectRecent: (summary: DocumentSummary) => void;
+  /** References pane (PLAN K2.4), present when the `links` flag is on and a vault is open. */
+  referencesPane?: ReactNode;
 }
 
-/** Right panel: word and character counts, recent documents, session state. */
+/**
+ * Right panel, the Inspector: facts about the open document and recent
+ * documents. Later sprints add panes (References K2, Properties K4,
+ * Outline K5); `Inspector` shows the pane switcher once there are two.
+ */
 export function DocumentInfoPanel({
   style,
   document,
@@ -89,110 +103,115 @@ export function DocumentInfoPanel({
   errorMessage,
   viewMode,
   onSelectRecent,
+  referencesPane,
 }: DocumentInfoPanelProps) {
-  const dict = useDict();
+  const { dict, language } = useI18n();
+  const labels = dict.workspace;
   const previewContent = document?.content ?? '';
   const words = useMemo(() => countWords(previewContent), [previewContent]);
   const characters = previewContent.length;
+  const timestamp = (value: string | null | undefined) =>
+    value ? formatTimestamp(value, language) : labels.autosaveLabel;
 
-  return (
-    <aside
-      className="workspace__panel workspace__panel--right"
-      style={style}
-      aria-label={dict.workspace.rightPanelLabel}
-    >
-      <Card className="workspace__panel-card workspace__panel-card--feature">
-        <span className="workspace__panel-eyebrow">{dict.workspace.projectPanelEyebrow}</span>
-        <dl className="workspace__metrics">
-          <div className="workspace__metric">
-            <dt>{dict.workspace.wordCountLabel}</dt>
-            <dd>{words.toLocaleString()}</dd>
+  const documentPane = (
+    <>
+      <RailSection id="inspector-document" title={labels.inspector.document}>
+        <dl className="inspector-facts">
+          <div className="inspector-facts__row workspace__metric">
+            <dt>{labels.wordCountLabel}</dt>
+            <dd>{words.toLocaleString(language)}</dd>
           </div>
-          <div className="workspace__metric">
-            <dt>{dict.workspace.charCountLabel}</dt>
-            <dd>{characters.toLocaleString()}</dd>
+          <div className="inspector-facts__row workspace__metric">
+            <dt>{labels.charCountLabel}</dt>
+            <dd>{characters.toLocaleString(language)}</dd>
+          </div>
+          <div className="inspector-facts__row workspace__session-row">
+            <dt>{labels.savedAtLabel}</dt>
+            <dd>{timestamp(document?.lastSavedAt)}</dd>
+          </div>
+          <div className="inspector-facts__row workspace__session-row">
+            <dt>{labels.sessionUpdatedLabel}</dt>
+            <dd>{timestamp(document?.lastOpenedAt)}</dd>
+          </div>
+          <div className="inspector-facts__row workspace__session-row">
+            <dt>{labels.sessionViewModeLabel}</dt>
+            <dd>{viewModeLabel(viewMode, labels)}</dd>
+          </div>
+          <div className="inspector-facts__row workspace__session-row">
+            <dt>{labels.sessionStorageLabel}</dt>
+            <dd>
+              {document?.kind === 'file' ? labels.sessionStorageFile : labels.sessionStorageDraft}
+            </dd>
           </div>
         </dl>
-      </Card>
-
-      <Card className="workspace__panel-card workspace__panel-card--secondary">
-        <header className="workspace__panel-head workspace__panel-head--row">
-          <Icon name="clock-history" size={14} className="workspace__panel-head-icon" />
-          <h3 className="workspace__panel-subtitle">{dict.workspace.recentDocumentsTitle}</h3>
-        </header>
-        {recentDocuments.length > 0 ? (
-          <div className="workspace__recent-list">
-            {recentDocuments.map((summary) => (
-              <button
-                key={summary.id}
-                type="button"
-                className="workspace__recent-item"
-                onClick={() => onSelectRecent(summary)}
-                title={summary.path ?? summary.title}
-              >
-                <Icon name="file-earmark-text" size={14} className="workspace__recent-icon" />
-                <span className="workspace__recent-copy">
-                  <span className="workspace__recent-title">{summary.title}</span>
-                  <span className="workspace__recent-meta">
-                    {summary.snippet || formatTimestamp(summary.lastOpenedAt)}
-                  </span>
-                </span>
-              </button>
-            ))}
-          </div>
-        ) : (
-          <p className="workspace__panel-meta">{dict.workspace.fileMenu.recentEmpty}</p>
-        )}
-      </Card>
-
-      <Card className="workspace__panel-card workspace__panel-card--secondary">
-        <header className="workspace__panel-head workspace__panel-head--row">
+        <p className="inspector-status">
           <span
             className={`workspace__session-status workspace__session-status--${saveState}`}
             aria-hidden="true"
           >
             <SaveStateIcon state={saveState} />
           </span>
-          <h3 className="workspace__panel-subtitle">{dict.workspace.sessionTitle}</h3>
-        </header>
-        <dl className="workspace__session-list">
-          <div className="workspace__session-row">
-            <dt>{dict.workspace.savedAtLabel}</dt>
-            <dd>
-              {document?.lastSavedAt
-                ? formatTimestamp(document.lastSavedAt)
-                : dict.workspace.autosaveLabel}
-            </dd>
-          </div>
-          <div className="workspace__session-row">
-            <dt>{dict.workspace.sessionUpdatedLabel}</dt>
-            <dd>
-              {document?.lastOpenedAt
-                ? formatTimestamp(document.lastOpenedAt)
-                : dict.workspace.autosaveLabel}
-            </dd>
-          </div>
-          <div className="workspace__session-row">
-            <dt>{dict.workspace.sessionViewModeLabel}</dt>
-            <dd>{viewModeLabel(viewMode, dict.workspace)}</dd>
-          </div>
-          <div className="workspace__session-row">
-            <dt>{dict.workspace.sessionStorageLabel}</dt>
-            <dd>
-              {document?.kind === 'file'
-                ? dict.workspace.sessionStorageFile
-                : dict.workspace.sessionStorageDraft}
-            </dd>
-          </div>
-        </dl>
-        <p
-          className={`workspace__panel-meta workspace__session-note${
-            errorMessage ? ' workspace__session-note--error' : ''
-          }`}
-        >
-          {errorMessage ?? statusLabel(saveState, dict.workspace)}
+          <span
+            className={`workspace__session-note${errorMessage ? ' workspace__session-note--error' : ''}`}
+          >
+            {errorMessage ?? statusLabel(saveState, labels)}
+          </span>
         </p>
-      </Card>
+      </RailSection>
+      <RailSection id="inspector-recent" title={labels.recentDocumentsTitle}>
+        {recentDocuments.length > 0 ? (
+          <ul className="inspector-recent">
+            {recentDocuments.map((summary) => (
+              <li key={summary.id}>
+                <ListRow
+                  className="workspace__recent-item"
+                  icon="file-earmark-text"
+                  label={summary.title}
+                  meta={
+                    stripMarkdown(summary.snippet) ||
+                    formatTimestamp(summary.lastOpenedAt, language)
+                  }
+                  title={summary.path ?? summary.title}
+                  onClick={() => onSelectRecent(summary)}
+                />
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p className="workspace__panel-meta">{labels.fileMenu.recentEmpty}</p>
+        )}
+      </RailSection>
+    </>
+  );
+
+  return (
+    <aside
+      className="workspace__panel workspace__panel--right"
+      tabIndex={-1}
+      style={style}
+      aria-label={labels.rightPanelLabel}
+    >
+      <Inspector
+        label={labels.inspector.label}
+        panes={[
+          {
+            id: 'document',
+            label: labels.inspector.document,
+            icon: 'file-earmark-text',
+            content: documentPane,
+          },
+          ...(referencesPane
+            ? [
+                {
+                  id: 'references',
+                  label: dict.links.pane,
+                  icon: 'link-45deg' as const,
+                  content: referencesPane,
+                },
+              ]
+            : []),
+        ]}
+      />
     </aside>
   );
 }

@@ -75,7 +75,7 @@ jobs:
         run: |
           sudo apt-get update
           # Jammy provides libharfbuzz0b; WeasyPrint 66 uses bundled FontTools for subsetting.
-          sudo apt-get install -y fakeroot dpkg rpm binutils bubblewrap python3-venv libpango-1.0-0 libpangoft2-1.0-0 libharfbuzz0b texlive-luatex texlive-latex-recommended texlive-latex-extra texlive-fonts-recommended
+          sudo apt-get install -y fakeroot dpkg rpm binutils bubblewrap python3-venv libpango-1.0-0 libpangoft2-1.0-0 libharfbuzz0b texlive-luatex texlive-latex-recommended texlive-latex-extra texlive-fonts-recommended texlive-lang-italian texlive-lang-spanish texlive-lang-french texlive-lang-german texlive-lang-portuguese
 
       - name: Install pinned Pandoc
         if: runner.os == 'Linux'
@@ -135,6 +135,12 @@ jobs:
 
       - name: Embedded Bootstrap icons are in sync
         run: npm run icons:bootstrap:check
+
+      - name: Font size compensation is in sync with the embedded fonts
+        run: npm run fonts:metrics:check
+
+      - name: Every italic and bold face of the font catalog is embedded
+        run: npm run fonts:faces:check
 
       - name: Typecheck
         run: npm run typecheck

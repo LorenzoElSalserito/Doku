@@ -16,6 +16,11 @@ function createDokuE2EContext() {
   };
 }
 
+/** Local calendar month as `YYYY-MM`, like the app's monthKey(). */
+function currentMonthKey(date = new Date()) {
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}`;
+}
+
 async function prepareDokuProfile(context, settingsPatch = {}) {
   await fs.mkdir(context.dataDir, { recursive: true });
   await fs.mkdir(context.documentsDir, { recursive: true });
@@ -41,7 +46,8 @@ async function launchDokuApp(context, filePath, options = {}) {
 
 /**
  * `options.readyLabel` is the accessible name of the document tab list in the
- * profile's language (default: English "Open documents").
+ * profile's language (default: English "Open documents"). `options.skipReady`
+ * returns as soon as the window exists (first-run setup has no tab list).
  */
 async function launchDokuAppWithEnv(context, env, filePath, options = {}) {
   const app = await electron.launch({
@@ -53,7 +59,7 @@ async function launchDokuAppWithEnv(context, env, filePath, options = {}) {
     },
   });
   const page = await app.firstWindow();
-  await waitForWorkspaceReady(page, options.readyLabel);
+  if (!options.skipReady) await waitForWorkspaceReady(page, options.readyLabel);
   return { app, page };
 }
 
@@ -232,6 +238,9 @@ function createDefaultSettings() {
       recentDocuments: [],
       quickResumeId: null,
     },
+    // The monthly support appeal was already shown this month: only the
+    // tests about it set an earlier month (support-prompt.spec.js).
+    supportPrompt: { lastShownMonth: currentMonthKey() },
     workspace: {
       leftPanelWidth: 280,
       rightPanelWidth: 340,
@@ -244,7 +253,18 @@ function createDefaultSettings() {
   };
 }
 
+/**
+ * Runs an entry of the header "More" menu (Save, Save as, Guide,
+ * Preferences, About) as the user does: open the menu, pick the item.
+ */
+async function chooseMoreMenuItem(page, name, moreLabel = 'More') {
+  await page.getByRole('button', { name: moreLabel, exact: true }).click();
+  await page.getByRole('menuitem', { name, exact: true }).click();
+}
+
 module.exports = {
+  currentMonthKey,
+  chooseMoreMenuItem,
   cleanupDokuE2EContext,
   closeDokuApp,
   createDokuE2EContext,

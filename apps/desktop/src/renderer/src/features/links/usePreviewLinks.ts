@@ -1,0 +1,173 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import type { LinkResolution } from '@doku/application';
+import { useDict } from '../../i18n/I18nProvider.js';
+import { extractLinkTargets, linkKey, type WrittenLink } from './linkSyntax.js';
+import type { LinkStatus, PreviewLinks } from './previewLinks.js';
+import { invalidateLinkCompletion, type EditorLinkSource } from './monacoLinks.js';
+import { vaultTitle } from './vaultPaths.js';
+
+export interface HoveredLink {
+  link: WrittenLink;
+  anchor: HTMLElement;
+  /** Resolved note path, when the link resolves. */
+  path: string | null;
+}
+
+interface PreviewLinksInput {
+  /** Vault path of the open note; null turns everything off. */
+  notePath: string | null;
+  content: string;
+  openNote: (path: string) => void;
+  createNote: (name: string) => Promise<void>;
+  notify: (message: string | null) => void;
+}
+
+const RESOLVE_DELAY_MS = 250;
+
+/**
+ * Owns: where every link of the open note goes (asked to the index after a
+ * short pause in typing, and again when the vault changes), what a click on
+ * a link does, and which link is hovered (PLAN K2.3).
+ */
+export function usePreviewLinks({ notePath, content, openNote, createNote, notify }: PreviewLinksInput): {
+  links: PreviewLinks | undefined;
+  editorLinks: EditorLinkSource | null;
+  hovered: HoveredLink | null;
+  resolutions: ReadonlyMap<string, LinkResolution>;
+} {
+  const copy = useDict().links;
+  const [resolutions, setResolutions] = useState<ReadonlyMap<string, LinkResolution>>(new Map());
+  const [hovered, setHovered] = useState<HoveredLink | null>(null);
+  const [vaultRevision, setVaultRevision] = useState(0);
+  const [blockTexts, setBlockTexts] = useState<ReadonlyMap<string, string>>(new Map());
+  const request = useRef(0);
+
+  useEffect(() => {
+    if (!notePath) return undefined;
+    return window.doku.vault.onChange(() => {
+      invalidateLinkCompletion();
+      setBlockTexts(new Map());
+      setVaultRevision((value) => value + 1);
+    });
+  }, [notePath]);
+
+  useEffect(() => {
+    if (!notePath) {
+      setResolutions(new Map());
+      return undefined;
+    }
+    const id = ++request.current;
+    const timer = window.setTimeout(() => {
+      const targets = extractLinkTargets(content).slice(0, 2000);
+      if (targets.length === 0) {
+        setResolutions(new Map());
+        return;
+      }
+      void window.doku.index
+        .resolveLinks({ from: notePath, links: targets })
+        .then((answers) => {
+          if (id !== request.current) return;
+          const map = new Map<string, LinkResolution>();
+          targets.forEach((target, index) => map.set(linkKey(target.kind, target.target), answers[index]!));
+          setResolutions(map);
+        })
+        .catch(() => undefined);
+    }, RESOLVE_DELAY_MS);
+    return () => window.clearTimeout(timer);
+  }, [content, notePath, vaultRevision]);
+
+  // Text of each resolved `((id))`, shown after the reference in the editor.
+  useEffect(() => {
+    const missing = [...resolutions.entries()].filter(
+      ([key, resolution]) =>
+        key.startsWith('blockRef:') && resolution.status === 'resolved' && !blockTexts.has(key.slice(9)),
+    );
+    if (missing.length === 0) return;
+    let cancelled = false;
+    void Promise.all(
+      missing.map(([key, resolution]) =>
+        window.doku.index
+          .excerpt({ path: (resolution as { path: string }).path, blockId: key.slice(9) })
+          .then((excerpt) => [key.slice(9), excerpt.text.replace(/\s+/g, ' ').trim()] as const)
+          .catch(() => [key.slice(9), ''] as const),
+      ),
+    ).then((entries) => {
+      if (cancelled) return;
+      setBlockTexts((current) => new Map([...current, ...entries]));
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [blockTexts, resolutions]);
+
+  const resolutionOf = useCallback(
+    (link: Pick<WrittenLink, 'kind' | 'target'>) => resolutions.get(linkKey(link.kind, link.target)),
+    [resolutions],
+  );
+
+  const activate = useCallback(
+    (link: WrittenLink) => {
+      const resolution = resolutionOf(link);
+      if (!resolution) return;
+      if (resolution.status === 'resolved') {
+        openNote(resolution.path);
+      } else if (resolution.status === 'ambiguous') {
+        notify(copy.ambiguous.replace('{{list}}', resolution.candidates.map(vaultTitleWithFolder).join(', ')));
+      } else if (link.kind !== 'blockRef' && !link.target.startsWith('..')) {
+        void createNote(link.target);
+      }
+    },
+    [copy.ambiguous, createNote, notify, openNote, resolutionOf],
+  );
+
+  const hover = useCallback(
+    (link: WrittenLink | null, anchor: HTMLElement | null) => {
+      if (!link || !anchor) {
+        setHovered(null);
+        return;
+      }
+      const resolution = resolutionOf(link);
+      setHovered({ link, anchor, path: resolution?.status === 'resolved' ? resolution.path : null });
+    },
+    [resolutionOf],
+  );
+
+  const links = useMemo<PreviewLinks | undefined>(
+    () =>
+      notePath
+        ? {
+            statusOf: (link): LinkStatus => resolutionOf(link)?.status ?? 'pending',
+            activate,
+            hover,
+            labels: { missing: copy.missingNote },
+          }
+        : undefined,
+    [activate, copy.missingNote, hover, notePath, resolutionOf],
+  );
+
+  const editorLinks = useMemo<EditorLinkSource | null>(
+    () =>
+      notePath
+        ? {
+            notePath,
+            statusOf: (link): LinkStatus => resolutionOf(link)?.status ?? 'pending',
+            activate,
+            blockText: (id) => blockTexts.get(id) || undefined,
+            labels: {
+              aliasOf: copy.aliasOf,
+              block: copy.blockRef,
+              followHint: copy.followHint,
+              missing: copy.missingNote,
+            },
+          }
+        : null,
+    [activate, blockTexts, copy, notePath, resolutionOf],
+  );
+
+  return { links, editorLinks, hovered: notePath ? hovered : null, resolutions };
+}
+
+function vaultTitleWithFolder(path: string): string {
+  const slash = path.lastIndexOf('/');
+  return slash < 0 ? vaultTitle(path) : `${path.slice(0, slash)}/${vaultTitle(path)}`;
+}

@@ -48,7 +48,7 @@ describe('SettingsDialog', () => {
 
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
 
-    await user.click(screen.getByRole('tab', { name: '125%' }));
+    await user.click(screen.getByRole('radio', { name: '125%' }));
 
     expect(screen.getByRole('alert')).toHaveTextContent(
       'Restart Doku to apply visual changes cleanly.',
@@ -62,7 +62,7 @@ describe('SettingsDialog', () => {
 
     renderSettingsDialog({ onUpdate });
 
-    await user.click(screen.getByRole('tab', { name: 'Dark' }));
+    await user.click(screen.getByRole('radio', { name: 'Dark' }));
 
     expect(screen.getByRole('alert')).toHaveTextContent(
       'Restart Doku to apply visual changes cleanly.',
@@ -96,13 +96,53 @@ describe('SettingsDialog', () => {
     render(
       <I18nProvider language="en">
         <ThemeProvider preference="light">
-          <SettingsDialog open onClose={vi.fn()} settings={DEFAULT_SETTINGS} onUpdate={vi.fn()} />
+          <SettingsDialog
+            open
+            onClose={vi.fn()}
+            settings={DEFAULT_SETTINGS}
+            onUpdate={vi.fn()}
+            previewFeatures={[]}
+          />
         </ThemeProvider>
       </I18nProvider>,
     );
 
     expect(screen.queryByRole('group', { name: 'Preview features' })).not.toBeInTheDocument();
     expect(screen.queryByRole('switch')).not.toBeInTheDocument();
+  });
+
+  it('offers the vault and links switches by default now that Sprints K1 and K2 have shipped', () => {
+    render(
+      <I18nProvider language="en">
+        <ThemeProvider preference="light">
+          <SettingsDialog open onClose={vi.fn()} settings={DEFAULT_SETTINGS} onUpdate={vi.fn()} />
+        </ThemeProvider>
+      </I18nProvider>,
+    );
+
+    expect(screen.getByRole('switch', { name: /^Vault/ })).toBeInTheDocument();
+    expect(screen.getByRole('switch', { name: /^Links and backlinks/ })).toBeInTheDocument();
+  });
+
+  it('shows the vault section and persists "reopen last vault" when the flag is on', async () => {
+    const user = userEvent.setup();
+    const onUpdate = vi.fn<(patch: SettingsPatch) => Promise<void>>().mockResolvedValue(undefined);
+    const settings = { ...DEFAULT_SETTINGS, features: { ...DEFAULT_SETTINGS.features, vault: true } };
+
+    render(
+      <I18nProvider language="en">
+        <ThemeProvider preference="light">
+          <SettingsDialog open onClose={vi.fn()} settings={settings} onUpdate={onUpdate} />
+        </ThemeProvider>
+      </I18nProvider>,
+    );
+
+    const reopen = screen.getByRole('switch', { name: /^Reopen the last vault on startup/ });
+    expect(reopen).toBeChecked();
+    await user.click(reopen);
+    expect(onUpdate).toHaveBeenCalledWith({
+      vault: { ...DEFAULT_SETTINGS.vault, reopenLastOnStartup: false },
+    });
   });
 
   it('shows preview feature switches and persists the full flag set', async () => {

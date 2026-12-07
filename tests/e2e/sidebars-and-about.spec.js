@@ -9,6 +9,7 @@ const {
   createMarkdownFile,
   launchDokuApp,
   prepareDokuProfile,
+  chooseMoreMenuItem,
 } = require('./helpers/dokuApp.cjs');
 
 const DONATE_URL = 'https://www.paypal.me/lorenzodemarco92';
@@ -49,7 +50,7 @@ test.describe('side rails and About dialog', () => {
     await cleanupDokuE2EContext(context);
   });
 
-  test('left rail: folder name as title, compact tree with chevrons and active row', async () => {
+  test('left rail: one surface, folder name as title, compact tree with chevrons and active row', async () => {
     await prepareDokuProfile(context, { workspaceViewMode: 'split', workspace: PANELS_OPEN });
     const documentPath = await seedWorkspace(context);
     const run = await launchDokuApp(context, documentPath);
@@ -59,9 +60,11 @@ test.describe('side rails and About dialog', () => {
       const left = page.getByRole('complementary', { name: 'Left panel' });
       await expect(left).toBeVisible();
 
-      // The card title is the current folder, not a generic label.
-      await expect(left.locator('.workspace__panel-title')).toHaveText(basename(context.documentsDir));
-      await expect(left.getByText('Current folder')).toBeVisible();
+      // The rail title is the current folder (full path on hover), not a generic label.
+      const title = left.getByRole('heading', { level: 2, name: basename(context.documentsDir) });
+      await expect(title).toBeVisible();
+      await expect(title).toHaveAttribute('title', context.documentsDir);
+      await expect(left.getByRole('button', { name: 'Files' })).toHaveAttribute('aria-expanded', 'true');
       // No placeholder paragraph wastes rail space any more.
       await expect(left.locator('.workspace__panel-body')).toHaveCount(0);
 
@@ -92,24 +95,30 @@ test.describe('side rails and About dialog', () => {
       await expect(left.getByRole('button', { name: 'New file' }).locator('svg[data-icon="file-earmark-plus"]')).toBeVisible();
       await expect(left.getByRole('button', { name: 'New folder' }).locator('svg[data-icon="folder-plus"]')).toBeVisible();
 
-      // The explorer card fills the rail height and the tree scrolls inside it.
-      const geometry = await left.evaluate((rail) => {
-        const card = rail.querySelector('.workspace__panel-card--explorer');
+      // One rail surface fills the panel (Sprint K1 "Open vault" block on
+      // top); its "Files" section takes the rest and the tree scrolls inside.
+      const geometry = await left.evaluate((panel) => {
+        const rail = panel.querySelector('.doku-rail');
+        const files = rail.querySelector('.doku-rail-section--grow');
         const treeElement = rail.querySelector('.workspace-explorer');
         return {
+          rails: panel.querySelectorAll('.doku-rail').length,
+          panelHeight: panel.getBoundingClientRect().height,
           railHeight: rail.getBoundingClientRect().height,
-          cardHeight: card.getBoundingClientRect().height,
+          gapBelowFiles: rail.getBoundingClientRect().bottom - files.getBoundingClientRect().bottom,
           treeOverflow: getComputedStyle(treeElement).overflowY,
         };
       });
-      expect(geometry.cardHeight).toBeGreaterThan(geometry.railHeight * 0.9);
+      expect(geometry.rails).toBe(1);
+      expect(geometry.railHeight).toBeGreaterThan(geometry.panelHeight * 0.9);
+      expect(geometry.gapBelowFiles).toBeLessThan(4);
       expect(geometry.treeOverflow).toBe('auto');
     } finally {
       await closeDokuApp(run.app);
     }
   });
 
-  test('right rail: minimal project card, recent list and session rows without wrapping', async () => {
+  test('right rail: Inspector document facts and recent list without wrapping', async () => {
     await prepareDokuProfile(context, {
       workspaceViewMode: 'split',
       workspace: PANELS_OPEN,
@@ -135,8 +144,9 @@ test.describe('side rails and About dialog', () => {
       const right = page.getByRole('complementary', { name: 'Right panel' });
       await expect(right).toBeVisible();
 
-      // Minimal project card: eyebrow + metric tiles, no tagline, no placeholder copy.
-      await expect(right.getByText('Project')).toBeVisible();
+      // Inspector with a single pane: no tab strip, the "Document" section first.
+      await expect(right.getByRole('tablist')).toHaveCount(0);
+      await expect(right.getByRole('button', { name: 'Document', exact: true })).toHaveAttribute('aria-expanded', 'true');
       await expect(right.getByText('Your Second Mind')).toHaveCount(0);
       await expect(right.getByText('A quiet desk for your manuscript')).toHaveCount(0);
       await expect(right.locator('.workspace__panel-body')).toHaveCount(0);
@@ -147,15 +157,15 @@ test.describe('side rails and About dialog', () => {
       await expect(metrics.nth(0).locator('dd')).toHaveText(/^\d[\d.,]*$/);
       await expect(metrics.nth(1)).toContainText('Characters');
 
-      // Headings appear once each (no eyebrow/heading duplication).
+      // Headings appear once each; the session facts live in "Document".
       await expect(right.getByText('Recent documents')).toHaveCount(1);
-      await expect(right.getByText('Current session')).toHaveCount(1);
+      await expect(right.getByText('Current session')).toHaveCount(0);
 
       const recent = right.locator('.workspace__recent-item');
       await expect(recent).toHaveCount(1);
       await expect(recent.locator('svg[data-icon="file-earmark-text"]')).toBeVisible();
-      await expect(recent.locator('.workspace__recent-title')).toHaveText('Capitolo 2');
-      const truncated = await recent.locator('.workspace__recent-meta').evaluate((element) => ({
+      await expect(recent.locator('.doku-list-row__label')).toHaveText('Capitolo 2');
+      const truncated = await recent.locator('.doku-list-row__meta').evaluate((element) => ({
         overflow: getComputedStyle(element).textOverflow,
         singleLine: element.getBoundingClientRect().height < 30,
       }));
@@ -186,7 +196,7 @@ test.describe('side rails and About dialog', () => {
       const { page } = run;
       const readOpened = await captureExternalOpens(run.app);
 
-      await page.getByRole('button', { name: 'About' }).click();
+      await chooseMoreMenuItem(page, 'About');
       const dialog = page.getByRole('dialog');
       await expect(dialog).toBeVisible();
       await expect(dialog.getByText('Your Second Mind')).toBeVisible();
@@ -225,7 +235,7 @@ test.describe('side rails and About dialog', () => {
     try {
       const { page } = run;
       await expect(page.getByText('La tua seconda mente')).toHaveCount(0);
-      await page.getByRole('button', { name: 'Informazioni' }).click();
+      await chooseMoreMenuItem(page, 'Informazioni', 'Altro');
       const dialog = page.getByRole('dialog');
       await expect(dialog.getByText('La tua seconda mente')).toBeVisible();
       await expect(dialog.getByRole('heading', { name: 'Sostieni Doku' })).toBeVisible();

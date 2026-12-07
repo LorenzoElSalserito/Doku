@@ -165,7 +165,9 @@ describe('Workspace saving', () => {
       expect(window.doku.documents.loadDocument).toHaveBeenCalled();
     });
 
-    await user.click(screen.getAllByRole('button', { name: 'Save' }).at(-1) as HTMLElement);
+    // Save lives in the header "More" menu.
+    await user.click(screen.getByRole('button', { name: 'More' }));
+    await user.click(screen.getByRole('menuitem', { name: 'Save' }));
 
     const dontAskAgain = await screen.findByRole('checkbox', { name: 'Do not ask again' });
     expect(dontAskAgain).toBeChecked();
@@ -213,7 +215,9 @@ describe('Workspace saving', () => {
       expect(window.doku.documents.loadDocument).toHaveBeenCalled();
     });
 
-    await user.click(screen.getAllByRole('button', { name: 'Save' }).at(-1) as HTMLElement);
+    // Save lives in the header "More" menu.
+    await user.click(screen.getByRole('button', { name: 'More' }));
+    await user.click(screen.getByRole('menuitem', { name: 'Save' }));
 
     await waitFor(() => {
       expect(saveDocument).toHaveBeenCalled();

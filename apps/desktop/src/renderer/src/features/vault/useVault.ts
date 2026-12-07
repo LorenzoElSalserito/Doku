@@ -1,0 +1,192 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import {
+  EMPTY_INDEX_STATUS,
+  vaultErrorCodeOf,
+  type IndexStatus,
+  type Settings,
+  type SettingsPatch,
+  type VaultErrorCode,
+  type VaultInfo,
+  type WorkspaceNode,
+} from '@doku/application';
+import { useFeatureFlag } from '../featureFlags/FeatureFlags.js';
+
+export interface VaultFailure {
+  code: VaultErrorCode;
+  /** Root of the vault that failed, when known (offers "remove from recents"). */
+  rootPath: string | null;
+  name: string | null;
+}
+
+export interface VaultState {
+  enabled: boolean;
+  vault: VaultInfo | null;
+  status: IndexStatus;
+  tree: WorkspaceNode[];
+  recents: VaultInfo[];
+  opening: boolean;
+  failure: VaultFailure | null;
+  openWithDialog: () => Promise<void>;
+  openPath: (rootPath: string) => Promise<void>;
+  close: () => Promise<void>;
+  removeRecent: (rootPath: string) => void;
+  createEntry: (name: string, kind: 'markdown' | 'directory') => Promise<string>;
+}
+
+/** Reopening the last vault happens once per app run, not per remount. */
+let startupReopenDone = false;
+
+/**
+ * Owns: the open vault as seen by the renderer, its index status, its folder
+ * tree, the last failure, and the one-time reopen at startup (PLAN K1.4).
+ * Exposes: state plus open/close/remove-recent/create actions.
+ * Does not: touch the disk (everything goes through `window.doku.vault`) or
+ * render anything. With the `vault` flag off it stays inert.
+ */
+export function useVault(
+  settings: Pick<Settings, 'vault'>,
+  onUpdate: (patch: SettingsPatch) => void | Promise<void>,
+): VaultState {
+  const enabled = useFeatureFlag('vault');
+  const [vault, setVault] = useState<VaultInfo | null>(null);
+  const [status, setStatus] = useState<IndexStatus>(EMPTY_INDEX_STATUS);
+  const [tree, setTree] = useState<WorkspaceNode[]>([]);
+  const [opening, setOpening] = useState(false);
+  const [failure, setFailure] = useState<VaultFailure | null>(null);
+  const settingsRef = useRef(settings.vault);
+  settingsRef.current = settings.vault;
+
+  // The main process writes recents and `lastOpenedPath`: re-read them after
+  // every vault operation so later patches never spread a stale copy.
+  const resyncSettings = useCallback(() => onUpdate({}), [onUpdate]);
+
+  const refreshTree = useCallback(async () => {
+    try {
+      setTree(await window.doku.vault.tree());
+    } catch {
+      setTree([]);
+    }
+  }, []);
+
+  const openWith = useCallback(
+    async (run: () => Promise<VaultInfo | null>, target: { rootPath: string | null; name: string | null }) => {
+      setOpening(true);
+      try {
+        const opened = await run();
+        if (!opened) return;
+        setVault(opened);
+        setFailure(null);
+        await refreshTree();
+      } catch (error) {
+        setFailure({ code: vaultErrorCodeOf(error), ...target });
+      } finally {
+        setOpening(false);
+        await resyncSettings();
+      }
+    },
+    [refreshTree, resyncSettings],
+  );
+
+  const openPath = useCallback(
+    (rootPath: string) => {
+      const known = settingsRef.current.recent.find((item) => item.rootPath === rootPath);
+      return openWith(() => window.doku.vault.open(rootPath), {
+        rootPath,
+        name: known?.name ?? rootPath.split(/[\\/]/).filter(Boolean).pop() ?? rootPath,
+      });
+    },
+    [openWith],
+  );
+
+  const openWithDialog = useCallback(
+    () => openWith(() => window.doku.vault.openWithDialog(), { rootPath: null, name: null }),
+    [openWith],
+  );
+
+  const close = useCallback(async () => {
+    await window.doku.vault.close();
+    setVault(null);
+    setTree([]);
+    setFailure(null);
+    await resyncSettings();
+  }, [resyncSettings]);
+
+  const removeRecent = useCallback(
+    (rootPath: string) => {
+      const current = settingsRef.current;
+      void onUpdate({
+        vault: {
+          ...current,
+          recent: current.recent.filter((item) => item.rootPath !== rootPath),
+          lastOpenedPath: current.lastOpenedPath === rootPath ? null : current.lastOpenedPath,
+        },
+      });
+      setFailure((value) => (value?.rootPath === rootPath ? null : value));
+    },
+    [onUpdate],
+  );
+
+  const createEntry = useCallback(
+    async (name: string, kind: 'markdown' | 'directory') => {
+      const result = await window.doku.vault.createEntry({ parent: '', name, kind });
+      await refreshTree();
+      return result.path;
+    },
+    [refreshTree],
+  );
+
+  // Live index status and tree refresh after changes on disk.
+  useEffect(() => {
+    if (!enabled) return undefined;
+    const offStatus = window.doku.index.onStatus(setStatus);
+    const offChange = window.doku.vault.onChange(() => void refreshTree());
+    void window.doku.index.status().then(setStatus, () => undefined);
+    return () => {
+      offStatus();
+      offChange();
+    };
+  }, [enabled, refreshTree]);
+
+  // Pick up a vault already open in the main process, else reopen the last one once.
+  useEffect(() => {
+    if (!enabled) return;
+    let cancelled = false;
+    void (async () => {
+      const current = await window.doku.vault.current().catch(() => null);
+      if (cancelled) return;
+      if (current) {
+        setVault(current);
+        await refreshTree();
+        return;
+      }
+      const { lastOpenedPath, reopenLastOnStartup } = settingsRef.current;
+      const reopen = !startupReopenDone && reopenLastOnStartup && lastOpenedPath;
+      startupReopenDone = true;
+      if (reopen) await openPath(lastOpenedPath);
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [enabled, openPath, refreshTree]);
+
+  // Turning the flag off closes the vault: the app is back to v1 behaviour.
+  useEffect(() => {
+    if (enabled || !vault) return;
+    void close();
+  }, [enabled, vault, close]);
+
+  return {
+    enabled,
+    vault,
+    status,
+    tree,
+    recents: settings.vault.recent.filter((item) => item.rootPath !== vault?.rootPath),
+    opening,
+    failure,
+    openWithDialog,
+    openPath,
+    close,
+    removeRecent,
+    createEntry,
+  };
+}

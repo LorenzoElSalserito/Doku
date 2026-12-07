@@ -1,6 +1,105 @@
 {
   "releases": [
     {
+      "version": "0.3.6",
+      "date": "Mon, 07 Dec 2026 14:24:37 +0100",
+      "distribution": "unstable",
+      "urgency": "medium",
+      "maintainer": "Lorenzo DM <commercial.lorenzodm@gmail.com>",
+      "entries": [
+        "Added: Link tra le note del vault. Si scrive `[[` e Doku propone titoli e alias; `[[Nota#` propone i titoli della nota, `((` e `[[Nota#^` i blocchi con un id. Sono riconosciuti `[[Nota]]`, `[[Nota|testo]]`, `[[Nota#Titolo]]`, `[[cartella/Nota]]`, `![[Nota]]`, `((id))` e i normali link Markdown verso file `.md`. Se due note hanno lo stesso nome vince la più vicina; a pari distanza Doku lo segnala e chiede di scrivere anche la cartella.",
+        "Added: I link si vedono per quello che sono: nell’anteprima e nell’editor un link a una nota esistente è sottolineato, uno a una nota che non c’è è tratteggiato e più chiaro. Un clic nell’anteprima (Ctrl+clic o ⌘+clic nell’editor) apre la nota; su una nota mancante Doku chiede se crearla e dove. Fermandosi su un link compare l’inizio della nota collegata.",
+        "Added: Pannello Riferimenti nell’Ispettore: quali note rimandano a quella aperta, con la riga che contiene il link, e quali la nominano senza link; “Collega” trasforma la menzione in link dopo una conferma. Si filtra e segue anche le modifiche fatte fuori da Doku.",
+        "Added: Rinomina o sposta una nota dal menu File, o trascinandola su una cartella: Doku elenca prima le note da aggiornare con il numero di link, poi aggiorna tutti i link conservando testo visibile, titoli e stile. Prima di scrivere salva una copia di ogni file in `.doku/history`. Le tab aperte seguono il file.",
+        "Added: Nei PDF delle note del vault i link tra note (`[[Nota]]`, `![[Nota]]`, `[testo](nota.md)`) si leggono come nell’anteprima, con il testo visibile e senza indirizzo, invece della sintassi grezza; nel PDF web hanno lo stile dei link.",
+        "Changed: Nell’anteprima, nell’anteprima al passaggio, nel pannello Riferimenti e nei PDF l’id di blocco scritto a fine riga (`testo ^id`) non si vede più: resta nel file come ancora per i link.",
+        "Added: La card del vault mostra quante note hanno un front matter non valido (“Note con avvisi”), solo quando ce ne sono.",
+        "Changed: La funzione “Link e backlink” è attiva per tutti; si può spegnere in Preferenze → Funzioni in anteprima.",
+        "Added: Guida: nuova sezione “Vault, link e riferimenti”, visibile quando il vault è attivo. Spiega a cosa serve un vault e, passo per passo, come aprirlo, collegare le note con `[[`, seguire i link, creare una nota mancante, usare il pannello Riferimenti, rinominare o spostare senza rompere i link e citare un blocco con `^id`; con una nota d’esempio da copiare. Tra le scorciatoie c’è Ctrl/Cmd+clic su un link.",
+        "Fixed: La Guida indicava 24 famiglie di font: sono 42."
+      ]
+    },
+    {
+      "version": "0.3.5",
+      "date": "Mon, 07 Dec 2026 11:20:46 +0100",
+      "distribution": "unstable",
+      "urgency": "medium",
+      "maintainer": "Lorenzo DM <commercial.lorenzodm@gmail.com>",
+      "entries": [
+        "Added: Invito mensile a sostenere Doku. Alla prima apertura di ogni nuovo mese, quando lo spazio di lavoro è pronto, compare una breve lettera: Doku è gratuito, open source, senza pubblicità né tracciamento, e vive delle donazioni di chi lo usa. Si sceglie un importo che dice cosa finanzia: 5 € una sera di correzioni, 10 € (suggerito) una nuova funzione più vicina, 25 € un mese di manutenzione su tre sistemi, 50 € uno sprint di sviluppo sostenuto, oppure un altro importo. PayPal si apre nel browser con la cifra già impostata. Si chiude sempre con “Più tardi” o Esc e non ricompare fino al mese successivo; dopo il primo avvio arriva solo dal mese seguente. Non c’è un’opzione per disattivarlo.",
+        "Fixed: Nelle finestre di dialogo il pulsante indicato come predefinito riceve davvero il focus all’apertura, anche quando sopra ci sono altri campi."
+      ]
+    },
+    {
+      "version": "0.3.4",
+      "date": "Mon, 07 Dec 2026 10:50:38 +0100",
+      "distribution": "unstable",
+      "urgency": "medium",
+      "maintainer": "Lorenzo DM <commercial.lorenzodm@gmail.com>",
+      "entries": [
+        "Fixed: Il PDF web/stampa ora coincide con l’anteprima a pagina: stessa distanza tra titoli, paragrafi, elenchi, citazioni, tabelle, codice e righe orizzontali; stessi pallini degli elenchi, caselle delle attività allineate nel rientro, lo stesso corsivo dell’anteprima, stesso colore del codice in riga (che nell’anteprima non cambia più con il tema).",
+        "Changed: Il PDF tipografico è composto come un libro: testo giustificato con sillabazione nella lingua dell’app, margini ottici (microtype), paragrafi con rientro senza righe vuote, nessuna riga isolata a inizio o fine pagina, titoli neri classici che non restano mai soli in fondo alla pagina, testatine (titolo del documento sulla pagina sinistra, sezione corrente sulla destra) e numeri di pagina sul margine esterno, citazioni rientrate in corpo minore senza riquadri, tabelle a tre filetti senza sfondi, codice tra due filetti sottili, link nel colore del testo, separatore a tre asterischi. Nessun colore d’accento.",
+        "Changed: Corsivo vero. 37 delle 42 famiglie incluse hanno ora il loro corsivo disegnato (invece del tondo inclinato) nell’app, nell’anteprima e in entrambi i PDF, con il grassetto corsivo. Ubuntu, Atkinson Hyperlegible e OpenDyslexic hanno anche il grassetto vero: prima nel PDF tipografico il grassetto di questi tre font non si vedeva. Fira Code, Inconsolata, Lexend, Manrope e Outfit non hanno un corsivo e restano inclinati.",
+        "Changed: Il pacchetto dell’app non include più la documentazione di TeX Live (circa 650 MB inutili al funzionamento).",
+        "Changed: Il runtime LaTeX incluso porta i pattern di sillabazione di italiano, spagnolo, francese, tedesco e portoghese; la certificazione del pacchetto li verifica."
+      ]
+    },
+    {
+      "version": "0.3.3",
+      "date": "Mon, 07 Dec 2026 08:50:51 +0100",
+      "distribution": "unstable",
+      "urgency": "medium",
+      "maintainer": "Lorenzo DM <commercial.lorenzodm@gmail.com>",
+      "entries": [
+        "Changed: Glow-up Fase B, intestazione più pulita. Restano visibili solo pannelli, Export, stato di salvataggio e un menu “Altro” con Salva, Salva con nome, Guida, Preferenze e Informazioni, ognuno con la sua scorciatoia (F1 apre la Guida, Ctrl+, o ⌘, le Preferenze). La barra Markdown si è spostata sopra l’editor, come barra di strumenti con icone compatte, tooltip con scorciatoia e frecce da tastiera; “Inserisci tabella” apre un piccolo modulo con righe e colonne.",
+        "Changed: Pannelli laterali come colonne a tutta altezza con sezioni comprimibili (lo stato si ricorda): a sinistra la cartella o il vault con i suoi conteggi e lo stato dell’indice, a destra un “Ispettore” con i dati del documento e i documenti recenti.",
+        "Changed: Finestre strette (sotto 1100 px): i pannelli si aprono come cassetti sopra l’editor, che mantiene tutta la larghezza; si chiudono con Esc, con un clic sullo sfondo o con lo stesso pulsante, e il focus torna dove era. La disposizione salvata per le finestre larghe non cambia.",
+        "Changed: Preferenze organizzate in sezioni (Generale, Aspetto, File, Vault, Funzioni in anteprima, Avanzate) con un indice a sinistra; i font sono raggruppati per tipo. “Prepara alla disinstallazione” è un pulsante di pericolo e chiede conferma in una finestra dell’app; anche la chiusura di un documento non salvato usa questa finestra invece di quella di sistema.",
+        "Changed: Scelta del font nel primo avvio: un elenco compatto diviso in Senza grazie, Con grazie, Monospaziati e Accessibilità, con ogni nome scritto nel suo font, e una sola anteprima grande del font scelto.",
+        "Changed: Codice e tabelle monospaziate restano monospaziati anche con un font proporzionale: se il font scelto non è monospaziato il codice usa JetBrains Mono (incorporato), nell’app e in entrambi i profili PDF.",
+        "Changed: Ogni font incorporato è compensato in dimensione rispetto a Inter in base alla sua altezza della x, calcolata dai file dei font in fase di build (`npm run fonts:metrics`, verificata in CI): prima lo era solo per 14 famiglie su 42.",
+        "Changed: Tema personalizzato: accanto a ogni colore che Doku corregge per la leggibilità compare “Regolato per la leggibilità” con il contrasto raggiunto, e l’anteprima del dialog mostra esattamente i colori che l’app applicherà.",
+        "Fixed: Con molte tab, la striscia cambiava larghezza quando compariva o spariva una freccia di scorrimento; ora le frecce tengono il loro posto finché le tab non entrano tutte.",
+        "Added: Componenti di interfaccia condivisi in `packages/ui` (menu, popover, tooltip, barra di strumenti, interruttore, barra di avanzamento, finestra di conferma, colonne laterali, righe di elenco), accessibili da tastiera e con i ruoli ARIA corretti."
+      ]
+    },
+    {
+      "version": "0.3.2",
+      "date": "Sun, 06 Dec 2026 22:28:53 +0100",
+      "distribution": "unstable",
+      "urgency": "medium",
+      "maintainer": "Lorenzo DM <commercial.lorenzodm@gmail.com>",
+      "entries": [
+        "Changed: Nuovo aspetto “carta e inchiostro”, più sobrio e da applicazione desktop. L’header non ha più gruppi incapsulati: le icone sono separate da sottili divisori; le tab non hanno contenitore e il pallino compare solo se il documento ha modifiche. Pannelli e card senza sfumature, aloni né sfocature: fondi piatti e filetti sottili. L’azzurro indica solo uno stato (selezione, focus, azione principale, link); il passaggio del mouse è un grigio neutro. Etichette delle metriche in tondo invece che tutte in maiuscolo. Ombre ridotte a tre livelli coerenti.",
+        "Changed: Editor: titoli e marcatori Markdown nell’azzurro della palette (non più il blu puro predefinito), cursore leggibile, nessun riquadro sulla riga corrente, nessun segno nel righello di destra.",
+        "Changed: Dialoghi più compatti (margini e titolo ridotti, filetto sopra i pulsanti) con una breve comparsa in dissolvenza, disattivata se il sistema chiede meno animazioni; anche il menu File e il selettore colori compaiono così. Menu File compatto, con l’anteprima dei documenti recenti senza simboli Markdown. Finestra Info con una sola azione principale (il sostegno con donazione).",
+        "Changed: Date e numeri seguono la lingua dell’app invece di quella del sistema; in Preferenze le lingue sono indicate per nome; testi aggiornati nelle sei lingue.",
+        "Fixed: Le barre di scorrimento mostravano le frecce di sistema invece dello stile dell’app; testo rientrato di 40 px nelle finestre Info ed Export; bordi quasi invisibili in tema scuro nelle finestre; alcune ombre non venivano disegnate; il contorno di focus su campi e menu era una fascia spessa; con una finestra stretta l’editor si riduceva a pochi pixel, ora resta utilizzabile e il resto scorre."
+      ]
+    },
+    {
+      "version": "0.3.1",
+      "date": "Sun, 06 Dec 2026 21:28:17 +0100",
+      "distribution": "unstable",
+      "urgency": "medium",
+      "maintainer": "Lorenzo DM <commercial.lorenzodm@gmail.com>",
+      "entries": [
+        "Added: Sprint K1, vault e indice locale (flag `vault`, rilasciato e acceso una volta di default; poi decide l’utente in Preferenze → Funzioni in anteprima). File → “Apri vault…” apre qualsiasi cartella come vault senza conversione; “Chiudi vault” e vault recenti (max 8) nel menu File e nella card “Nessun vault aperto”. Pannello sinistro con card del vault: nome, conteggi di note, tag e task aperti, stato dell’indice con barra di progresso e annunci per lettori di schermo, errori leggibili con “Riprova” e “Rimuovi dai recenti”, sezione “File” comprimibile con l’explorer. Riapertura dell’ultimo vault all’avvio (Impostazioni → Vault). Tradotto in sei lingue.",
+        "Added: Parser Markdown proprio e lossless in `packages/domain` (nessuna dipendenza): frontmatter tipizzato, blocchi annidati, proprietà `::`, id `^id`/`id::`, link wiki/Markdown/blocco/embed, tag, task (anche `IN-PROGRESS`), schede `#card`; parse → serialize identico byte per byte; copertura righe 100 %.",
+        "Added: Indice del vault in un processo dedicato (`utilityProcess`, ripiego nel main): full-text BM25 con accenti normalizzati e CJK, indici per titolo/alias, tag, proprietà, link e id di blocco; cache a shard in `<vault>/.doku/index/` scritta in modo atomico e riconciliata per mtime/dimensione/hash; watcher con debounce di 150 ms (una nota creata da fuori compare entro un secondo). Ogni percorso ricevuto via IPC resta confinato nel vault.",
+        "Changed: `npm run bench:index` misura l’indice K1 su note da 20 KB e fallisce sopra le soglie del PRD V2.4.2. Misure: 1.000 note a freddo 758 ms, riapertura 42 ms; 10.000 note a freddo 8,2 s, riapertura 656 ms, ricerca 7,3 ms, memoria 121 MB.",
+        "Fixed: Chiusura delle tab: chiudendo la tab attiva si attivava l’ultima della striscia invece della vicina, e un documento appena chiuso poteva tornare da solo. Ora si attiva la vicina di destra (o di sinistra se era l’ultima), una tab chiusa in background non cambia la tab attiva, il focus passa alla nuova tab attiva; il clic centrale chiude la tab.",
+        "Fixed: Passare da una tab all’altra segnava il documento come modificato: compariva la conferma “modifiche non salvate” alla chiusura e l’autosave riscriveva il file senza modifiche. Ora solo una modifica vera rende il documento “modificato”.",
+        "Changed: Accessibilità. Tutti i testi raggiungono il contrasto WCAG AA (4,5:1) in tema chiaro e scuro: testi secondari e suggerimenti più leggibili, link sottolineati, bottone primario, skip link e invito alle donazioni con testo leggibile sul colore d’accento. L’anello di focus è pieno e ben visibile, i campi hanno un contorno distinguibile, gli errori usano un solo rosso. Il tema personalizzato corregge da solo i colori poco leggibili (cambia solo la luminosità, la tinta resta). Supporto a “Contrasto elevato” di sistema e ai colori forzati di Windows. Nei PDF i link hanno lo stesso blu, più scuro, della preview.",
+        "Changed: Accessibilità da tastiera e lettori di schermo: l’albero dei file si percorre con le frecce, Home e Fine; i separatori dei pannelli annunciano la larghezza; i pulsanti dei pannelli dicono se il pannello è aperto; le scelte singole (vista, tema, profilo PDF) sono annunciate come gruppi di opzioni; la lingua della pagina segue quella dell’app; i controlli di zoom e il colore da azzerare hanno un bersaglio di almeno 24 px a ogni zoom; i controlli flottanti dell’anteprima restano leggibili anche a riposo.",
+        "Fixed: “Prepara alla disinstallazione” cancellava tutta la cartella `Documents/Doku`, anche un vault aperto lì dentro: ora i vault recenti vengono conservati.",
+        "Added: Test e2e `vault-open.spec.js` (apertura, conteggi, aggiornamento dal watcher, cache, riapertura, chiusura, vault sparito, flag spento) e `tab-close.spec.js` (vicina a destra e a sinistra, tab in background, focus, clic centrale, Ctrl+W).",
+        "Fixed: CI Windows e macOS: TinyTeX ha un `tlmgr` più vecchio del suo repository e rifiutava ogni installazione (“tlmgr itself needs to be updated”); su Windows lo step PowerShell proseguiva lo stesso e la certificazione falliva più avanti con `microtype.sty` mancante. Ora `scripts/lib/latex-packages.cjs --install` aggiorna `tlmgr` (`update --self`) e si ferma al primo errore su ogni sistema. Al posto delle collezioni intere (con `collection-latexextra` lo zip portabile Windows impiegava 13 minuti a estrarsi) installa solo i 67 pacchetti che l’export legge davvero, ricavati da una compilazione `lualatex -recorder` di un documento con ogni elemento Markdown; `ensure:latex-runtime` rifiuta un TeX Live a cui ne manca uno.",
+        "Fixed: Smoke Windows del pacchetto portabile: estrazione con `tar.exe` di sistema invece di `Expand-Archive` e spostamento della cartella ritentato per un minuto, perché Windows (Defender) tiene aperti i file appena estratti anche dopo la chiusura dell’app (`EPERM` su `rename`).",
+        "Fixed: Test di packaging del filtro tabelle allineato ai nuovi punti di rottura (`\\discretionary{}{}{}`) e alla regola per cui una parola che entra nella colonna non viene mai spezzata; nuovo test che verifica l’elenco dei pacchetti LaTeX."
+      ]
+    },
+    {
       "version": "0.3.0",
       "date": "Wed, 28 Oct 2026 13:05:16 +0100",
       "distribution": "unstable",

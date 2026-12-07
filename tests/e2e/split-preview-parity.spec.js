@@ -145,7 +145,7 @@ test.describe('split / preview rendering parity', () => {
       });
       expect(overflowing).toEqual([]);
 
-      await page.getByRole('tab', { name: 'Preview' }).click();
+      await page.getByRole('radio', { name: 'Preview' }).click();
       await page.getByRole('group', { name: 'Preview zoom' }).waitFor({ state: 'visible' });
       const preview = await readTableGeometry(page);
       expect(preview.map((table) => table.columns)).toEqual(split.map((table) => table.columns));
@@ -179,7 +179,7 @@ test.describe('split / preview rendering parity', () => {
       expect(split.code['white-space']).toBe('pre-wrap');
       expect(split.table['table-layout']).toBe('fixed');
 
-      await page.getByRole('tab', { name: 'Preview' }).click();
+      await page.getByRole('radio', { name: 'Preview' }).click();
       await page.getByRole('group', { name: 'Preview zoom' }).waitFor({ state: 'visible' });
       const preview = await readRenderingFacts(page);
 
