@@ -241,9 +241,57 @@
   width: min(1100px, 94vw);
   max-width: 94vw;
 }
+/* The guide is a reading space: it covers the window, leaving a thin frame
+   of the workspace around it. Closing is animated too: the sheet settles back
+   (slight scale and drop) while it fades, faster than it arrived. `display`
+   and `overlay` transition discretely so the dialog stays in the top layer
+   until the exit finishes. Durations are 0 under prefers-reduced-motion. */
 .doku-dialog--guide {
-  width: min(1280px, 96vw);
-  max-width: 96vw;
+  --guide-frame: var(--space-4);
+  width: calc(100vw - 2 * var(--guide-frame));
+  max-width: none;
+  height: calc(100vh - 2 * var(--guide-frame));
+  max-height: none;
+  opacity: 0;
+  transform: translateY(12px) scale(0.97);
+  transition:
+    opacity var(--duration-base) var(--ease-standard),
+    transform var(--duration-base) var(--ease-standard),
+    overlay var(--duration-base) allow-discrete,
+    display var(--duration-base) allow-discrete;
+}
+/* While it fades out the closing sheet lets clicks through to the app. */
+.doku-dialog--guide:not([open]) {
+  pointer-events: none;
+}
+.doku-dialog--guide[open] {
+  opacity: 1;
+  transform: none;
+  transition:
+    opacity var(--duration-slow) var(--ease-emphasized),
+    transform var(--duration-slow) var(--ease-emphasized),
+    overlay var(--duration-slow) allow-discrete,
+    display var(--duration-slow) allow-discrete;
+}
+@starting-style {
+  .doku-dialog--guide[open] {
+    opacity: 0;
+    transform: translateY(16px) scale(0.985);
+  }
+}
+.doku-dialog--guide::backdrop {
+  opacity: 0;
+  transition:
+    opacity var(--duration-base) var(--ease-standard),
+    overlay var(--duration-base) allow-discrete,
+    display var(--duration-base) allow-discrete;
+}
+.doku-dialog--guide[open]::backdrop {
+  opacity: 1;
+}
+.doku-dialog--guide .doku-dialog__body {
+  height: 100%;
+  max-height: none;
 }
 .doku-dialog::backdrop {
   background: var(--color-backdrop);

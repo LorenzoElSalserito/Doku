@@ -12,7 +12,7 @@ export type { FeatureFlagId, FeatureFlags };
  * Flags whose sprint is closed: offered in Preferences and switched on once
  * by default (PLAN P2.1). An unreleased capability is never exposed to users.
  */
-export const RELEASED_FEATURE_FLAGS: readonly FeatureFlagId[] = ['vault', 'links'];
+export const RELEASED_FEATURE_FLAGS: readonly FeatureFlagId[] = ['vault', 'links', 'search', 'properties', 'outline', 'journal', 'queries', 'templates', 'graph', 'cards', 'canvas', 'pdf', 'history'];
 
 /**
  * Switches on, once, every released flag not yet applied to these settings,

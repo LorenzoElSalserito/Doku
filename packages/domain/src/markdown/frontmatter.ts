@@ -74,7 +74,7 @@ export function typePlainScalar(raw: string): { value: PropertyValue; type: Prop
 }
 
 /** Removes a trailing YAML comment (` #...`) from an unquoted scalar. */
-function stripComment(s: string): string {
+export function stripComment(s: string): string {
   for (let i = 0; i < s.length; i++) {
     if (s[i] === '#' && (i === 0 || s[i - 1] === ' ' || s[i - 1] === '\t')) return s.slice(0, i);
   }
@@ -82,7 +82,7 @@ function stripComment(s: string): string {
 }
 
 /** Reads a quoted scalar starting at `s[0]`; returns the string and the index after the closing quote. */
-function readQuoted(s: string): { text: string; end: number } | null {
+export function readQuoted(s: string): { text: string; end: number } | null {
   const q = s[0];
   // Fast path: no escapes before the closing quote.
   const close = s.indexOf(q!, 1);
@@ -192,7 +192,7 @@ export function parseYamlValue(raw: string): YamlValue {
 }
 
 /** Index of the bracket closing the flow collection that opens at `s[0]`, or -1. */
-function findFlowEnd(s: string): number {
+export function findFlowEnd(s: string): number {
   let depth = 0;
   for (let i = 0; i < s.length; i++) {
     const c = s[i];
@@ -209,7 +209,7 @@ function findFlowEnd(s: string): number {
   return -1;
 }
 
-function indentOf(line: string): number {
+export function indentOf(line: string): number {
   let i = 0;
   while (i < line.length && (line[i] === ' ' || line[i] === '\t')) i++;
   return i;
@@ -220,7 +220,7 @@ function isBlank(line: string): boolean {
 }
 
 /** Finds the `:` that ends a mapping key (followed by space, tab or end of line). */
-function keyColon(line: string): number {
+export function keyColon(line: string): number {
   if (line.startsWith('"') || line.startsWith("'")) {
     const q = readQuoted(line);
     if (!q) return -1;

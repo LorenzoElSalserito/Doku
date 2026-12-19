@@ -261,9 +261,12 @@ async function loadFileDocument(
   autosaveDir: string,
   logger?: SessionLogger,
 ): Promise<DocumentSession> {
-  const diskContent = await fs.readFile(filePath, 'utf-8');
+  const content = await fs.readFile(filePath, 'utf-8');
+  // The autosave snapshot is written after the file, so it never holds text the
+  // disk lacks: the disk wins (it has any later link rename, restored version or
+  // outside edit), and the snapshot only lends its save time while it matches.
   const autosave = await readAutosaveForDocument(filePath, autosaveDir, logger);
-  const content = autosave?.content ?? diskContent;
+  const savedAt = autosave?.content === content ? autosave.lastSavedAt : null;
   const title = resolveDocumentTitle(content, filePath, basename(filePath).replace(/\.[^.]+$/, '') || basename(filePath));
 
   return {
@@ -274,7 +277,7 @@ async function loadFileDocument(
     content,
     snippet: extractSnippet(content),
     lastOpenedAt: new Date().toISOString(),
-    lastSavedAt: autosave?.lastSavedAt ?? new Date().toISOString(),
+    lastSavedAt: savedAt ?? new Date().toISOString(),
   };
 }
 

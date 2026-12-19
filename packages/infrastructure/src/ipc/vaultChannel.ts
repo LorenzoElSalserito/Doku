@@ -17,12 +17,28 @@ import {
 import {
   BlockSearchRequestSchema,
   IndexSearchRequestSchema,
+  JournalOpenRequestSchema,
   LinkMentionRequestSchema,
   LinkResolveRequestSchema,
   MAX_RECENT_VAULTS,
   NoteExcerptRequestSchema,
   NoteListFilterSchema,
   NoteRenameRequestSchema,
+  TagPageRequestSchema,
+  TaskSetRequestSchema,
+  PlanningSetRequestSchema,
+  BlockIdAssignRequestSchema,
+  CardReviewRequestSchema,
+  PdfHighlightAddRequestSchema,
+  PdfHighlightRemoveRequestSchema,
+  HistoryEnableSchema,
+  HistoryVersionRequestSchema,
+  TrashIdSchema,
+  TrashPurgeRequestSchema,
+  CardsRequestSchema,
+  PropertySetRequestSchema,
+  QueryRequestSchema,
+  VaultReplaceRequestSchema,
   VaultCreateEntryRequestSchema,
   VaultOpenRequestSchema,
   VaultRelativePathSchema,
@@ -41,20 +57,55 @@ const HANDLED_CHANNELS = [
   IPC_CHANNELS.vaultCurrent,
   IPC_CHANNELS.vaultRecent,
   IPC_CHANNELS.vaultTree,
+  IPC_CHANNELS.vaultConfig,
   IPC_CHANNELS.vaultCreateEntry,
   IPC_CHANNELS.vaultPlanRename,
   IPC_CHANNELS.vaultRename,
+  IPC_CHANNELS.vaultPlanReplace,
+  IPC_CHANNELS.vaultReplace,
   IPC_CHANNELS.vaultLinkMention,
+  IPC_CHANNELS.vaultRead,
+  IPC_CHANNELS.vaultOpenJournal,
+  IPC_CHANNELS.vaultSetTask,
+  IPC_CHANNELS.vaultSetProperty,
+  IPC_CHANNELS.vaultSetPlanning,
   IPC_CHANNELS.indexStatus,
   IPC_CHANNELS.indexGetNote,
   IPC_CHANNELS.indexListNotes,
   IPC_CHANNELS.indexBacklinks,
   IPC_CHANNELS.indexUnlinked,
   IPC_CHANNELS.indexExcerpt,
+  IPC_CHANNELS.indexTransclude,
   IPC_CHANNELS.indexVocabulary,
   IPC_CHANNELS.indexBlocks,
   IPC_CHANNELS.indexResolveLinks,
   IPC_CHANNELS.indexSearch,
+  IPC_CHANNELS.indexTags,
+  IPC_CHANNELS.indexTagged,
+  IPC_CHANNELS.indexProperties,
+  IPC_CHANNELS.indexWarnings,
+  IPC_CHANNELS.indexTasks,
+  IPC_CHANNELS.indexJournals,
+  IPC_CHANNELS.indexQuery,
+  IPC_CHANNELS.indexViews,
+  IPC_CHANNELS.indexGraph,
+  IPC_CHANNELS.indexCards,
+  IPC_CHANNELS.vaultReviewCard,
+  IPC_CHANNELS.vaultAssignBlockId,
+  IPC_CHANNELS.vaultSetAside,
+  IPC_CHANNELS.vaultReadPdf,
+  IPC_CHANNELS.vaultPdfHighlights,
+  IPC_CHANNELS.vaultAddPdfHighlight,
+  IPC_CHANNELS.vaultRemovePdfHighlight,
+  IPC_CHANNELS.vaultHistoryEnable,
+  IPC_CHANNELS.vaultHistoryRecord,
+  IPC_CHANNELS.vaultHistoryList,
+  IPC_CHANNELS.vaultHistoryRead,
+  IPC_CHANNELS.vaultHistoryRestore,
+  IPC_CHANNELS.vaultTrashPut,
+  IPC_CHANNELS.vaultTrashList,
+  IPC_CHANNELS.vaultTrashRestore,
+  IPC_CHANNELS.vaultTrashPurge,
 ] as const;
 
 export function registerVaultChannel(
@@ -131,9 +182,10 @@ export function registerVaultChannel(
 
   handle(IPC_CHANNELS.vaultRecent, async () => (await repo.read()).vault.recent);
   handle(IPC_CHANNELS.vaultTree, () => host.call('tree'));
+  handle(IPC_CHANNELS.vaultConfig, () => host.call('config'));
   handle(IPC_CHANNELS.vaultCreateEntry, async (raw) => {
     const request = VaultCreateEntryRequestSchema.parse(raw);
-    return { path: await host.call('createEntry', request.parent, request.name, request.kind) };
+    return { path: await host.call('createEntry', request.parent, request.name, request.kind, request.content, request.locale) };
   });
 
   handle(IPC_CHANNELS.vaultPlanRename, (raw) => {
@@ -146,7 +198,25 @@ export function registerVaultChannel(
     logger?.info('vault:renamed', { updated: result.updated.length });
     return result;
   });
+  handle(IPC_CHANNELS.vaultPlanReplace, (raw) => {
+    const request = VaultReplaceRequestSchema.parse(raw);
+    return host.call('planReplace', request.query, request.replacement);
+  });
+  handle(IPC_CHANNELS.vaultReplace, async (raw) => {
+    const request = VaultReplaceRequestSchema.parse(raw);
+    const result = await host.call('replace', request.query, request.replacement, request.paths ?? null);
+    logger?.info('vault:replaced', { updated: result.updated.length, count: result.count });
+    return result;
+  });
   handle(IPC_CHANNELS.vaultLinkMention, (raw) => host.call('linkMention', LinkMentionRequestSchema.parse(raw)));
+  handle(IPC_CHANNELS.vaultRead, (raw) => host.call('read', VaultRelativePathSchema.parse(raw)));
+  handle(IPC_CHANNELS.vaultOpenJournal, (raw) => {
+    const request = JournalOpenRequestSchema.parse(raw);
+    return host.call('openJournal', request.date, request.locale);
+  });
+  handle(IPC_CHANNELS.vaultSetTask, (raw) => host.call('setTask', TaskSetRequestSchema.parse(raw)));
+  handle(IPC_CHANNELS.vaultSetProperty, (raw) => host.call('setProperty', PropertySetRequestSchema.parse(raw)));
+  handle(IPC_CHANNELS.vaultSetPlanning, (raw) => host.call('setPlanning', PlanningSetRequestSchema.parse(raw)));
 
   handle(IPC_CHANNELS.indexStatus, () => host.call('status'));
   handle(IPC_CHANNELS.indexGetNote, (raw) => host.call('getNote', VaultRelativePathSchema.parse(raw)));
@@ -161,6 +231,10 @@ export function registerVaultChannel(
     const request = BlockSearchRequestSchema.parse(raw);
     return host.call('blocks', request.query, request.limit);
   });
+  handle(IPC_CHANNELS.indexTransclude, (raw) => {
+    const request = NoteExcerptRequestSchema.parse(raw);
+    return host.call('transclude', request.path, { heading: request.heading, blockId: request.blockId });
+  });
   handle(IPC_CHANNELS.indexExcerpt, (raw) => {
     const request = NoteExcerptRequestSchema.parse(raw);
     return host.call('excerpt', request.path, { heading: request.heading, blockId: request.blockId });
@@ -173,6 +247,32 @@ export function registerVaultChannel(
     const request = IndexSearchRequestSchema.parse(raw);
     return host.call('search', request.query, request.limit);
   });
+  handle(IPC_CHANNELS.indexTags, () => host.call('tags'));
+  handle(IPC_CHANNELS.indexTagged, (raw) => host.call('tagged', TagPageRequestSchema.parse(raw).tag));
+  handle(IPC_CHANNELS.indexProperties, () => host.call('properties'));
+  handle(IPC_CHANNELS.indexWarnings, () => host.call('warnings'));
+  handle(IPC_CHANNELS.indexTasks, () => host.call('tasks'));
+  handle(IPC_CHANNELS.indexGraph, () => host.call('graph'));
+  handle(IPC_CHANNELS.indexCards, (raw) => host.call('cards', CardsRequestSchema.parse(raw)));
+  handle(IPC_CHANNELS.vaultReviewCard, (raw) => host.call('reviewCard', CardReviewRequestSchema.parse(raw)));
+  handle(IPC_CHANNELS.vaultAssignBlockId, (raw) => host.call('assignBlockId', BlockIdAssignRequestSchema.parse(raw)));
+  handle(IPC_CHANNELS.vaultSetAside, (raw) => host.call('setAside', VaultRelativePathSchema.parse(raw)));
+  handle(IPC_CHANNELS.vaultReadPdf, (raw) => host.call('readPdf', VaultRelativePathSchema.parse(raw)));
+  handle(IPC_CHANNELS.vaultPdfHighlights, (raw) => host.call('pdfHighlights', VaultRelativePathSchema.parse(raw)));
+  handle(IPC_CHANNELS.vaultAddPdfHighlight, (raw) => host.call('addPdfHighlight', PdfHighlightAddRequestSchema.parse(raw)));
+  handle(IPC_CHANNELS.vaultRemovePdfHighlight, (raw) => host.call('removePdfHighlight', PdfHighlightRemoveRequestSchema.parse(raw)));
+  handle(IPC_CHANNELS.vaultHistoryEnable, (raw) => host.call('historyEnable', HistoryEnableSchema.parse(raw)));
+  handle(IPC_CHANNELS.vaultHistoryRecord, (raw) => host.call('historyRecord', VaultRelativePathSchema.parse(raw)));
+  handle(IPC_CHANNELS.vaultHistoryList, (raw) => host.call('historyList', VaultRelativePathSchema.parse(raw)));
+  handle(IPC_CHANNELS.vaultHistoryRead, (raw) => host.call('historyRead', HistoryVersionRequestSchema.parse(raw)));
+  handle(IPC_CHANNELS.vaultHistoryRestore, (raw) => host.call('historyRestore', HistoryVersionRequestSchema.parse(raw)));
+  handle(IPC_CHANNELS.vaultTrashPut, (raw) => host.call('trashPut', VaultRelativePathSchema.parse(raw)));
+  handle(IPC_CHANNELS.vaultTrashList, () => host.call('trashList'));
+  handle(IPC_CHANNELS.vaultTrashRestore, (raw) => host.call('trashRestore', TrashIdSchema.parse(raw)));
+  handle(IPC_CHANNELS.vaultTrashPurge, (raw) => host.call('trashPurge', TrashPurgeRequestSchema.parse(raw)));
+  handle(IPC_CHANNELS.indexJournals, () => host.call('journals'));
+  handle(IPC_CHANNELS.indexQuery, (raw) => host.call('query', QueryRequestSchema.parse(raw)));
+  handle(IPC_CHANNELS.indexViews, () => host.call('views'));
 
   return () => {
     disposeStatus();

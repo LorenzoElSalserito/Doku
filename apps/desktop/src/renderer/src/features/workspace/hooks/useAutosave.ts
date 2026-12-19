@@ -10,7 +10,7 @@ interface AutosaveOptions {
   defaultMarkdownAppPrompt: Settings['defaultMarkdownAppPrompt'];
   dict: Dictionary;
   onUpdate: (patch: SettingsPatch) => Promise<void>;
-  replaceActiveTabWithDocument: (document: DocumentSession, saveState?: SaveState) => void;
+  replaceActiveTabWithDocument: (document: DocumentSession, saveState?: SaveState, written?: DocumentSession) => void;
   setActiveTabSaveState: (state: SaveState) => void;
   setActiveTabErrorMessage: (message: string | null) => void;
 }
@@ -66,7 +66,8 @@ export function useAutosave({
           mode,
         });
 
-        replaceActiveTabWithDocument(result.document, 'saved');
+        // Text typed while the file was written stays, and is saved next.
+        replaceActiveTabWithDocument(result.document, 'saved', document);
         await onUpdate({ launcher: result.launcher });
         if (
           mode !== 'autosave' &&

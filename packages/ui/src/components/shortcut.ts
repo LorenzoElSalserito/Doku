@@ -3,7 +3,8 @@
  * a canonical form, "Mod+Shift+S", where Mod is ⌘ on macOS and Ctrl elsewhere.
  */
 
-const isMac = () => typeof navigator !== 'undefined' && /Mac/i.test(navigator.platform);
+/** Whether shortcuts read with ⌘ (macOS) rather than Ctrl. */
+export const isMac = () => typeof navigator !== 'undefined' && /Mac/i.test(navigator.platform);
 
 const MAC_GLYPHS: Record<string, string> = { Mod: '⌘', Shift: '⇧', Alt: '⌥', Ctrl: '⌃' };
 

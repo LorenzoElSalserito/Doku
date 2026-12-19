@@ -1,16 +1,45 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { convertToBlocks, isCanvasPath, isPdfPath } from '@doku/domain';
 import { useConfirm } from '@doku/ui';
 import { VaultSidebar } from '../vault/VaultSidebar.js';
-import { useVault } from '../vault/useVault.js';
+import { useVault, useVaultRevision } from '../vault/useVault.js';
 import { BacklinksPanel } from '../links/BacklinksPanel.js';
 import { useLinkActions } from '../links/useLinkActions.js';
 import { usePreviewLinks } from '../links/usePreviewLinks.js';
 import { LinkPreviewPopover } from '../links/LinkPreviewPopover.js';
 import { RenameDialog } from '../links/RenameDialog.js';
-import { toVaultPath, vaultFolder } from '../links/vaultPaths.js';
+import { toHostPath, toVaultPath, vaultFolder } from '../links/vaultPaths.js';
+import { parseWikiInner } from '../links/linkSyntax.js';
+import { blockReference } from '../outline/blockReference.js';
+import { OutlineBar } from '../outline/OutlineBar.js';
+import type { PreviewBlocks } from '../outline/PreviewEmbed.js';
+import { createTransclusionResolver, printableBlocks } from '../outline/transclusions.js';
+import { useOutlineMode } from '../outline/useOutlineMode.js';
+import { createCaretLine } from '../properties/caretLine.js';
+import { PropertiesPanel } from '../properties/PropertiesPanel.js';
+import { useNamespace } from '../properties/useNamespace.js';
+import { useNoteTitles, usePropertyCatalog } from '../properties/usePropertyCatalog.js';
+import { TagPage } from '../tags/TagPage.js';
+import { useJournalTools } from '../journal/useJournalTools.js';
+import { useGraphTools } from '../graph/useGraphTools.js';
+import { usePdfTools } from '../pdf/usePdfTools.js';
+import { useHistoryTools } from '../history/useHistoryTools.js';
+import { useCardTools } from '../cards/useCardTools.js';
+import { createCanvasLoader, printableCanvases } from '../canvas/CanvasEmbed.js';
+import { canvasLinkText, useCanvasTools } from '../canvas/useCanvasTools.js';
+import { useQueryTools } from '../queries/useQueryTools.js';
+import { useTemplateTools } from '../templates/useTemplateTools.js';
+import { TagsSection } from '../tags/TagsSection.js';
+import { useTagCounts } from '../tags/useTags.js';
 import { useDict } from '../../i18n/I18nProvider.js';
+import { availableCommands, useCommandShortcuts, type CommandHandlers } from '../../commands/registry.js';
+import { useFeatureFlag } from '../featureFlags/FeatureFlags.js';
+import { CommandPalette, type PaletteMode } from '../search/CommandPalette.js';
+import { useOpenAtLine } from '../search/useOpenAtLine.js';
 import { DefaultMarkdownAppDialog } from './DefaultMarkdownAppDialog.js';
 import { EditorPanes } from './EditorPanes.js';
+import type { PreviewProperties } from './MarkdownPreview.js';
+import { MARKDOWN_ACTION_SPECS } from './markdownActions.js';
 import type { MonacoEditorHandle } from './MonacoEditor.js';
 import { QuickActionsBar } from './QuickActionsBar.js';
 import { ResizeHandle } from './ResizeHandle.js';
@@ -64,6 +93,10 @@ export function WorkspaceShell({
   const zoom = usePreviewZoom();
   const vault = useVault(settings, onUpdate);
   const [renameTarget, setRenameTarget] = useState<{ notePath: string; folder?: string } | null>(null);
+  const searchOn = useFeatureFlag('search');
+  const [palette, setPalette] = useState<{ mode: PaletteMode; replace: boolean } | null>(null);
+  const closePalette = useCallback(() => setPalette(null), []);
+  const openPalette = (mode: PaletteMode, replace = false) => setPalette({ mode, replace });
 
   useEffect(() => {
     launcherRef.current = settings.launcher;
@@ -75,21 +108,6 @@ export function WorkspaceShell({
   const quickActions = useQuickActions({ settings, viewMode, onUpdate, monacoEditorRef });
   const [confirm, confirmElement] = useConfirm();
 
-  // F1 opens the guide, Mod+, the preferences (shown in the "More" menu).
-  useEffect(() => {
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (window.document.querySelector('dialog[open]')) return;
-      if (event.key === 'F1' && !event.ctrlKey && !event.metaKey && !event.altKey) {
-        event.preventDefault();
-        onOpenGuide();
-      } else if (event.key === ',' && (event.ctrlKey || event.metaKey) && !event.altKey) {
-        event.preventDefault();
-        onOpenSettings();
-      }
-    };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [onOpenGuide, onOpenSettings]);
   const documentTabs = useDocumentTabs(dict.workspace.tabs, confirm);
   const { document, saveState, loadState, errorMessage } = documentTabs;
   const readiness = useEditorReadiness({
@@ -137,14 +155,72 @@ export function WorkspaceShell({
     setActiveTabSaveState: documentTabs.setActiveTabSaveState,
   });
   const { immersive, toggleImmersive } = useImmersiveMode();
+  // PDFs of the vault open in the viewer (PRD V2.15), every other file in a tab.
+  const pdfOpenRef = useRef<((path: string, fragment?: string | null) => void) | null>(null);
+  const openDocumentFile = opening.handleOpenWorkspaceFile;
+  const openHostFile = useCallback(
+    (path: string) => {
+      const inVault = toVaultPath(path, vault.vault?.rootPath ?? null);
+      if (inVault && isPdfPath(inVault) && pdfOpenRef.current) pdfOpenRef.current(inVault);
+      else void openDocumentFile(path);
+    },
+    [openDocumentFile, vault.vault?.rootPath],
+  );
+  const openPdfLink = useCallback((path: string, fragment: string | null) => {
+    if (!pdfOpenRef.current) return false;
+    pdfOpenRef.current(path, fragment);
+    return true;
+  }, []);
   const links = useLinkActions({
     rootPath: vault.vault?.rootPath ?? null,
     documentPath: document?.path,
     revision: document?.lastSavedAt,
     confirm,
-    openHostFile: (path) => void opening.handleOpenWorkspaceFile(path),
+    openHostFile: openHostFile,
     notify: setNoticeMessage,
   });
+  // Properties, tags and namespaces live in an open vault, like links: outside
+  // one the inspector and the preview stay as they were.
+  const propertiesOn = useFeatureFlag('properties');
+  const vaultRoot = vault.vault?.rootPath ?? null;
+  // A canvas is not a note: the note tools (outline, properties, queries…) leave it alone.
+  const canvasOn = useFeatureFlag('canvas');
+  const canvasDocument = canvasOn && isCanvasPath(document?.path ?? '');
+  const vaultNotePath = canvasDocument ? null : toVaultPath(document?.path, vaultRoot);
+  const vaultTools = propertiesOn && vaultRoot !== null;
+  const [caret] = useState(createCaretLine);
+  const [tagPage, setTagPage] = useState<string | null>(null);
+  const catalog = usePropertyCatalog(vaultTools, vault.status.state === 'ready');
+  const noteTitles = useNoteTitles(vaultTools);
+  const namespace = useNamespace(vaultTools ? vaultNotePath : null);
+  const tagCounts = useTagCounts(
+    vaultTools,
+    `${vault.status.state}:${vault.status.counts.tags}:${vault.status.counts.notes}`,
+  );
+  useEffect(() => {
+    if (!vaultTools) setTagPage(null);
+  }, [vaultTools]);
+  useEffect(() => caret.set(null), [caret, document?.id]);
+  const openTag = vaultTools ? setTagPage : undefined;
+  // Outline mode (PRD V2.6): vault notes only, like the other vault tools.
+  const outlineOn = useFeatureFlag('outline');
+  const outline = useOutlineMode({
+    enabled: outlineOn && vaultRoot !== null,
+    notePath: vaultNotePath,
+    documentKey: document?.id ?? null,
+    content: document?.content ?? '',
+    configRevision: `${vaultRoot}:${vault.status.state}`,
+    bulletLabel: dict.outline.bullet,
+  });
+  // Stable, so the canvas cards do not draw again on every render of the shell.
+  const openWorkspaceFile = useRef(openHostFile);
+  openWorkspaceFile.current = openHostFile;
+  const openVaultNote = useCallback(
+    (path: string) => {
+      if (vaultRoot) void openWorkspaceFile.current(toHostPath(path, vaultRoot));
+    },
+    [vaultRoot],
+  );
   // `vault` is a new object on every render, so this is not memoized.
   const vaultMenu = vault.enabled
     ? {
@@ -164,16 +240,289 @@ export function WorkspaceShell({
           : undefined,
       }
     : undefined;
+  const documentContent = document?.content ?? '';
+  const linkContent = useMemo(
+    () => (canvasDocument ? canvasLinkText(documentContent) : documentContent),
+    [canvasDocument, documentContent],
+  );
   const previewLinks = usePreviewLinks({
     notePath: links.notePath,
-    content: document?.content ?? '',
+    content: linkContent,
     openNote: links.openNote,
     createNote: links.createNote,
     notify: setNoticeMessage,
+    openPdf: openPdfLink,
   });
 
   const layout = panels.layout;
   const drawers = useOverlayPanels(panels);
+  const openAt = useOpenAtLine({
+    root: vaultRoot,
+    documentPath: document?.path,
+    content: document?.content ?? '',
+    viewMode,
+    openNote: openVaultNote,
+    editorRef: monacoEditorRef,
+    previewRef: previewScrollRef,
+  });
+  const copyBlockReference = async () => {
+    const line = monacoEditorRef.current?.caretLine() ?? null;
+    const text = document?.content;
+    if (line === null || text === undefined || !vaultNotePath) return;
+    const result = await blockReference(text, line, vaultNotePath);
+    if (!result) {
+      setNoticeMessage(dict.outline.referenceUnavailable);
+      return;
+    }
+    if (result.text !== text) applyContent(result.text);
+    await navigator.clipboard.writeText(result.reference).catch(() => undefined);
+    setNoticeMessage(dict.outline.referenceCopied.replace('{{reference}}', result.reference));
+  };
+  const previewProperties: PreviewProperties | undefined = vaultTools
+    ? {
+        openTag,
+        labels: {
+          properties: dict.properties.pane,
+          openTag: dict.tags.openTag,
+          yes: dict.properties.yes,
+          no: dict.properties.no,
+        },
+      }
+    : undefined;
+  const journal = useJournalTools({
+    root: vaultRoot,
+    indexKey: `${vaultRoot}:${vault.status.state}`,
+    notePath: vaultNotePath,
+    content: document?.content ?? '',
+    applyContent: (next) => applyContent(next),
+    openAt,
+    openHostFile: openHostFile,
+    openNote: links.openNote,
+    createNote: links.createNote,
+    notify: setNoticeMessage,
+    editorRef: monacoEditorRef,
+    properties: previewProperties,
+    onShowView: () => {
+      setTagPage(null);
+      graph.closeView();
+      pdf.closeView();
+      history.closeView();
+    },
+  });
+  const graph = useGraphTools({
+    root: vaultRoot,
+    indexKey: `${vaultRoot}:${vault.status.state}`,
+    notePath: vaultNotePath,
+    openNote: links.openNote,
+    notify: setNoticeMessage,
+    onShowView: () => {
+      setTagPage(null);
+      journal.closeView();
+      pdf.closeView();
+      history.closeView();
+    },
+  });
+  const pdf = usePdfTools({
+    root: vaultRoot,
+    openNote: links.openNote,
+    notify: setNoticeMessage,
+    onShowView: () => {
+      setTagPage(null);
+      journal.closeView();
+      graph.closeView();
+      history.closeView();
+    },
+  });
+  pdfOpenRef.current = pdf.enabled ? pdf.open : null;
+  const history = useHistoryTools({
+    root: vaultRoot,
+    notePath: vaultNotePath,
+    openHostFile,
+    closeTabs: documentTabs.handleCloseTabs,
+    confirm,
+    autoCommit: vaultRoot !== null && settings.vault.autoCommit.includes(vaultRoot),
+    onAutoCommitChange: (allowed) => {
+      if (vaultRoot === null) return;
+      const others = settings.vault.autoCommit.filter((root) => root !== vaultRoot);
+      void onUpdate({ vault: { ...settings.vault, autoCommit: allowed ? [...others, vaultRoot].slice(-64) : others } });
+    },
+    notify: setNoticeMessage,
+    onShowView: () => {
+      setTagPage(null);
+      journal.closeView();
+      graph.closeView();
+      pdf.closeView();
+    },
+  });
+  const queries = useQueryTools({
+    root: vaultRoot,
+    indexKey: `${vaultRoot}:${vault.status.state}`,
+    notePath: vaultNotePath,
+    content: document?.content ?? '',
+    applyContent: (next) => applyContent(next),
+    openAt,
+    openNote: links.openNote,
+    openHostFile: openHostFile,
+    openDay: journal.openDay,
+    notify: setNoticeMessage,
+    taskActions: journal.taskActions,
+  });
+  const cards = useCardTools({
+    root: vaultRoot,
+    indexKey: `${vaultRoot}:${vault.status.state}`,
+    notePath: vaultNotePath,
+    content: document?.content ?? '',
+    applyContent: (next) => applyContent(next),
+    openAt,
+    notify: setNoticeMessage,
+  });
+  const canvas = useCanvasTools({
+    root: vaultRoot,
+    document: document ?? null,
+    vaultPath: toVaultPath(document?.path, vaultRoot),
+    onContentChange: (next) => handleContentChange(next),
+    links: previewLinks.links,
+    openNote: openVaultNote,
+    openHostFile: openHostFile,
+    createEntry: vault.createEntry,
+    notify: setNoticeMessage,
+  });
+  const templates = useTemplateTools({
+    root: vaultRoot,
+    notePath: vaultNotePath,
+    noteTitle: document?.title ?? '',
+    content: document?.content ?? '',
+    editorRef: monacoEditorRef,
+    editorVisible: Boolean(document) && viewMode !== 'preview',
+    openAt,
+    notify: setNoticeMessage,
+    snippets: settings.snippets,
+  });
+  const { pickDate } = journal;
+  const { pickTemplate } = templates;
+  const slashMenu = useMemo(
+    () =>
+      outline.available
+        ? { labels: dict.slash, formatting: dict.workspace.quickActions, pickDate, pickTemplate: pickTemplate ?? undefined }
+        : null,
+    [outline.available, dict, pickDate, pickTemplate],
+  );
+  const blocksRevision = useVaultRevision(outline.available);
+  const transclusions = useMemo(
+    () => (outline.available && vaultNotePath ? createTransclusionResolver(vaultNotePath) : null),
+    // A new resolver (empty cache) for every vault change.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [outline.available, vaultNotePath, blocksRevision],
+  );
+  const canvasLoader = useMemo(
+    () => (canvasOn && vaultNotePath ? createCanvasLoader(vaultNotePath) : null),
+    // A new loader for every vault change, like the embeds.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [canvasOn, vaultNotePath, blocksRevision],
+  );
+  const previewBlocks: PreviewBlocks | undefined =
+    transclusions && vaultNotePath
+      ? {
+          load: transclusions,
+          blockText: (id) => previewLinks.editorLinks?.blockText(id),
+          revision: blocksRevision,
+          trail: [`${vaultNotePath}#`],
+          openNote: links.openNote,
+          ...(canvasLoader ? { loadCanvas: canvasLoader } : {}),
+          createNote: links.createNote,
+          notify: setNoticeMessage,
+          labels: dict.embeds,
+        }
+      : undefined;
+  const handleExport = async () => {
+    const written = document?.content ?? '';
+    // Embedded canvases print as pictures, drawn by the export preview.
+    const content = canvasLoader ? await printableCanvases(written, canvasLoader) : written;
+    // The PDFs print embeds in full, block references as their text, queries as their results and cards as plain blocks.
+    const withBlocks =
+      transclusions && vaultNotePath ? await printableBlocks(content, transclusions, dict.embeds, vaultNotePath) : content;
+    const withCards = cards.printable && vaultNotePath ? cards.printable(withBlocks) : withBlocks;
+    onOpenExport({
+      title: resolveDocumentExportTitle(document) ?? '',
+      content: queries.printable && vaultNotePath ? await queries.printable(withCards) : withCards,
+      path: document?.path,
+      noteLinks: links.notePath !== null,
+    });
+  };
+  const stepTab = (step: number) => {
+    const index = tabs.findIndex((tab) => tab.id === activeTabId);
+    const next = tabs[(Math.max(0, index) + step + tabs.length) % tabs.length];
+    if (next) documentTabs.handleActivateTab(next.id);
+  };
+  // Every action of the app, by registry id (PLAN K3.1).
+  const handlers: CommandHandlers = {
+    ...(searchOn
+      ? {
+          'search.commands': () => openPalette('commands'),
+          'search.notes': () => openPalette('notes'),
+          'search.text': () => openPalette('search'),
+          'search.replace': () => openPalette('search', true),
+        }
+      : {}),
+    'file.new': opening.handleNewDocument,
+    'file.open': () => void opening.handleOpenFile(),
+    'file.save': () => void saveDocument('save'),
+    'file.saveAs': () => void saveDocument('saveAs'),
+    ...(canvasDocument ? {} : { 'file.export': () => void handleExport() }),
+    'tabs.next': () => stepTab(1),
+    'tabs.previous': () => stepTab(-1),
+    'tabs.close': () => {
+      if (activeTabId) void documentTabs.handleCloseTab(activeTabId);
+    },
+    'view.write': () => handleViewModeChange('write'),
+    'view.split': () => handleViewModeChange('split'),
+    'view.preview': () => handleViewModeChange('preview'),
+    'view.leftPanel': drawers.toggleLeft,
+    'view.rightPanel': drawers.toggleRight,
+    'view.quickActions': quickActions.toggleQuickActions,
+    'view.immersive': toggleImmersive,
+    ...(outline.available
+      ? {
+          'view.outline': outline.toggle,
+          'vault.copyBlockReference': () => void copyBlockReference(),
+        }
+      : {}),
+    ...Object.fromEntries(
+      MARKDOWN_ACTION_SPECS.map((action) => [`insert.${action.id}`, () => quickActions.handleMarkdownAction(action.id)]),
+    ),
+    ...(vault.enabled
+      ? {
+          'vault.open': () => void vault.openWithDialog(),
+          'vault.close': () => void vault.close(),
+          'vault.rename': () => {
+            if (links.notePath) setRenameTarget({ notePath: links.notePath });
+          },
+        }
+      : {}),
+    ...journal.handlers,
+    ...graph.handlers,
+    ...cards.handlers,
+    ...canvas.handlers,
+    ...history.handlers,
+    ...templates.handlers,
+    'app.guide': onOpenGuide,
+    'app.settings': onOpenSettings,
+    'app.about': onOpenInfo,
+  };
+  const registryCommands = availableCommands(dict, handlers, {
+    document: Boolean(document),
+    editor: Boolean(document) && viewMode !== 'preview',
+    vault: vault.vault !== null,
+    note: links.notePath !== null,
+  });
+  // The user's snippets sit at the end of the Insert commands.
+  const lastInsert = registryCommands.map((command) => command.category).lastIndexOf('insert');
+  const commands = [
+    ...registryCommands.slice(0, lastInsert + 1),
+    ...templates.snippetCommands,
+    ...registryCommands.slice(lastInsert + 1),
+  ];
+  useCommandShortcuts(commands);
   const recentDocuments = useMemo(
     () =>
       settings.launcher.recentDocuments
@@ -184,26 +533,27 @@ export function WorkspaceShell({
 
   const handleContentChange = (nextValue: string) => {
     // Same text as the open document: nothing was edited, nothing to save.
-    if (nextValue === documentTabs.document?.content) return;
-    documentTabs.setActiveTabDocument((current) => {
-      if (!current) {
-        return current;
-      }
-
-      return {
-        ...current,
-        title: resolveDocumentDisplayTitle(
-          nextValue,
-          current.path,
-          dict.workspace.untitledDocument,
-        ),
-        content: nextValue,
-        snippet: extractSnippet(nextValue),
-        lastOpenedAt: new Date().toISOString(),
-      };
-    });
-    documentTabs.setActiveTabSaveState('dirty');
+    documentTabs.editActiveTabDocument((current) =>
+      nextValue === current.content
+        ? current
+        : {
+            ...current,
+            title: resolveDocumentDisplayTitle(nextValue, current.path, dict.workspace.untitledDocument),
+            content: nextValue,
+            snippet: canvasDocument ? '' : extractSnippet(nextValue),
+            lastOpenedAt: new Date().toISOString(),
+          },
+    );
   };
+
+  /** Writes an edit made outside the editor (Properties pane) as one undoable change. */
+  const applyContent = (next: string) => {
+    if (monacoEditorRef.current?.applyText(next)) return;
+    handleContentChange(next);
+  };
+  const openPropertyLink = previewLinks.links
+    ? (target: string) => previewLinks.links!.activate({ kind: 'wiki', ...parseWikiInner(target) }, { newPane: false })
+    : undefined;
 
   return (
     <div className={immersive ? 'workspace workspace--immersive' : 'workspace'}>
@@ -234,17 +584,15 @@ export function WorkspaceShell({
           onViewModeChange={handleViewModeChange}
           onSave={() => void saveDocument('save')}
           onSaveAs={() => void saveDocument('saveAs')}
-          onExport={() =>
-            onOpenExport({
-              title: resolveDocumentExportTitle(document) ?? '',
-              content: document?.content ?? '',
-              path: document?.path,
-              noteLinks: links.notePath !== null,
-            })
-          }
+          noteMenuEntries={history.menuEntries}
+          onExport={canvasDocument ? undefined : () => void handleExport()}
           onOpenGuide={onOpenGuide}
+          onOpenPalette={searchOn ? () => openPalette('commands') : undefined}
           onOpenSettings={onOpenSettings}
           onOpenInfo={onOpenInfo}
+          outlineToggle={
+            outline.available ? { on: outline.on, label: dict.outline.toggle, onToggle: outline.toggle } : undefined
+          }
         />
       </div>
 
@@ -263,9 +611,32 @@ export function WorkspaceShell({
                 vault={vault}
                 document={document}
                 workspaceTree={tree.workspaceTree}
-                onOpenFile={(path) => void opening.handleOpenWorkspaceFile(path)}
+                onOpenFile={openHostFile}
                 onCreateFile={() => void tree.handleCreateWorkspaceFile()}
                 onCreateFolder={() => void tree.handleCreateWorkspaceFolder()}
+                tagsSection={
+                  vaultTools ? (
+                    <TagsSection tags={tagCounts} activeTag={tagPage} onOpenTag={setTagPage} />
+                  ) : undefined
+                }
+                journalSection={journal.sidebar}
+                cardsSection={cards.sidebar}
+                onCreateCanvas={canvas.create}
+                onOpenPdf={pdf.enabled ? openHostFile : undefined}
+                onTrash={
+                  history.trash
+                    ? (hostPath) => {
+                        const inVault = toVaultPath(hostPath, vaultRoot);
+                        return inVault && history.trash ? history.trash(inVault) : Promise.resolve(false);
+                      }
+                    : undefined
+                }
+                trashSection={history.trashSection}
+                trashCount={history.trashCount}
+                graphLink={graph.sidebar}
+                viewsSection={queries.sidebar}
+                viewsCount={queries.views.length}
+                onOpenNoteAt={openAt}
                 onMoveNote={
                   links.enabled
                     ? (filePath, folderPath) => {
@@ -283,7 +654,7 @@ export function WorkspaceShell({
                 style={drawers.narrow ? undefined : panels.leftStyle}
                 document={document}
                 workspaceTree={tree.workspaceTree}
-                onOpenFile={(path) => void opening.handleOpenWorkspaceFile(path)}
+                onOpenFile={openHostFile}
                 onCreateFile={() => void tree.handleCreateWorkspaceFile()}
                 onCreateFolder={() => void tree.handleCreateWorkspaceFolder()}
               />
@@ -305,6 +676,19 @@ export function WorkspaceShell({
         <EditorPanes
           previewLinks={previewLinks.links}
           editorLinks={previewLinks.editorLinks}
+          editorOutline={outline.source}
+          editorSlash={slashMenu}
+          editorBar={
+            outline.on ? (
+              <OutlineBar
+                zoom={outline.zoom}
+                looseText={outline.looseText}
+                labels={dict.outline}
+                onZoom={(line) => monacoEditorRef.current?.zoomOutline(line)}
+                onConvert={() => applyContent(convertToBlocks(document?.content ?? ''))}
+              />
+            ) : undefined
+          }
           toolbar={
             quickActions.quickActionsVisible ? (
               <QuickActionsBar viewMode={viewMode} controls={quickActions} />
@@ -328,6 +712,32 @@ export function WorkspaceShell({
           onPreviewWheel={handlePreviewWheel}
           onMonacoReady={readiness.handleMonacoReady}
           onMonacoError={readiness.handleMonacoError}
+          onCaretLineChange={vaultTools ? caret.set : undefined}
+          previewProperties={previewProperties}
+          previewBlocks={previewBlocks}
+          editorTasks={journal.editorTasks}
+          previewTasks={journal.previewTasks}
+          previewQueries={queries.previewQueries}
+          previewCards={cards.previewCards}
+          previewAfter={journal.previewAfter}
+          replacement={canvas.editor}
+          overlay={
+            // A tag page opened from a journal view is drawn over it; closing it goes back.
+            tagPage ? (
+              <TagPage
+                tag={tagPage}
+                tags={tagCounts}
+                onClose={() => setTagPage(null)}
+                onOpenTag={setTagPage}
+                onOpenNote={(path, line) => {
+                  setTagPage(null);
+                  openAt(path, line);
+                }}
+              />
+            ) : (
+              (history.overlay ?? pdf.overlay ?? graph.overlay ?? journal.overlay)
+            )
+          }
         />
 
         {drawers.rightVisible && (
@@ -351,6 +761,23 @@ export function WorkspaceShell({
               errorMessage={errorMessage}
               viewMode={viewMode}
               onSelectRecent={opening.handleSelectRecent}
+              propertiesPane={
+                vaultTools ? (
+                  <PropertiesPanel
+                    content={document ? document.content : null}
+                    caret={caret}
+                    catalog={catalog}
+                    noteTitles={noteTitles}
+                    onChange={applyContent}
+                    onOpenLink={openPropertyLink}
+                    onOpenTag={openTag}
+                    onOpenNote={openVaultNote}
+                    namespace={namespace}
+                  />
+                ) : undefined
+              }
+              calendarPane={journal.calendarPane}
+              graphPane={graph.graphPane}
               referencesPane={
                 links.enabled ? (
                   <BacklinksPanel
@@ -388,6 +815,27 @@ export function WorkspaceShell({
           onClose={() => setRenameTarget(null)}
         />
       ) : null}
+      {palette ? (
+        <CommandPalette
+          mode={palette.mode}
+          replace={palette.replace}
+          commands={commands}
+          vaultOpen={vault.vault !== null}
+          indexing={vault.status.state === 'indexing' || vault.status.state === 'loading-cache'}
+          onModeChange={(mode) => setPalette((current) => ({ mode, replace: current?.replace ?? false }))}
+          onReplaceChange={(replace) => setPalette((current) => (current ? { ...current, replace } : current))}
+          onClose={closePalette}
+          onOpenVault={() => void vault.openWithDialog()}
+          onOpenNote={openAt}
+          onCreateNote={links.root ? (name) => void links.createNote(name) : undefined}
+          confirm={confirm}
+          describeError={links.errorMessage}
+        />
+      ) : null}
+      {journal.popover}
+      {templates.dialog}
+      {cards.dialog}
+      {canvas.dialog}
       <LinkPreviewPopover
         hovered={previewLinks.hovered}
         onClose={() => previewLinks.links?.hover(null, null)}

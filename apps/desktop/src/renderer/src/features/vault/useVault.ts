@@ -10,6 +10,7 @@ import {
   type WorkspaceNode,
 } from '@doku/application';
 import { useFeatureFlag } from '../featureFlags/FeatureFlags.js';
+import { useTemplateLocale } from '../templates/useTemplateLocale.js';
 
 export interface VaultFailure {
   code: VaultErrorCode;
@@ -30,7 +31,7 @@ export interface VaultState {
   openPath: (rootPath: string) => Promise<void>;
   close: () => Promise<void>;
   removeRecent: (rootPath: string) => void;
-  createEntry: (name: string, kind: 'markdown' | 'directory') => Promise<string>;
+  createEntry: (name: string, kind: 'markdown' | 'canvas' | 'directory') => Promise<string>;
 }
 
 /** Reopening the last vault happens once per app run, not per remount. */
@@ -48,6 +49,7 @@ export function useVault(
   onUpdate: (patch: SettingsPatch) => void | Promise<void>,
 ): VaultState {
   const enabled = useFeatureFlag('vault');
+  const templateLocale = useTemplateLocale();
   const [vault, setVault] = useState<VaultInfo | null>(null);
   const [status, setStatus] = useState<IndexStatus>(EMPTY_INDEX_STATUS);
   const [tree, setTree] = useState<WorkspaceNode[]>([]);
@@ -127,12 +129,12 @@ export function useVault(
   );
 
   const createEntry = useCallback(
-    async (name: string, kind: 'markdown' | 'directory') => {
-      const result = await window.doku.vault.createEntry({ parent: '', name, kind });
+    async (name: string, kind: 'markdown' | 'canvas' | 'directory') => {
+      const result = await window.doku.vault.createEntry({ parent: '', name, kind, locale: templateLocale });
       await refreshTree();
       return result.path;
     },
-    [refreshTree],
+    [refreshTree, templateLocale],
   );
 
   // Live index status and tree refresh after changes on disk.
@@ -189,4 +191,17 @@ export function useVault(
     removeRecent,
     createEntry,
   };
+}
+
+/**
+ * A number that grows on every change in the open vault while `enabled`;
+ * as an effect dependency it asks the index again after each change.
+ */
+export function useVaultRevision(enabled = true): number {
+  const [revision, setRevision] = useState(0);
+  useEffect(() => {
+    if (!enabled) return undefined;
+    return window.doku.vault.onChange(() => setRevision((value) => value + 1));
+  }, [enabled]);
+  return revision;
 }

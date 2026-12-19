@@ -76,6 +76,12 @@ export class FullTextIndex {
     this.keyOf.delete(id);
   }
 
+  /** Whether document `key` contains `token` (exact, not as a prefix). */
+  has(key: string, token: string): boolean {
+    const id = this.idOf.get(key);
+    return id !== undefined && this.postings.get(token)?.has(id) === true;
+  }
+
   clear(): void {
     this.postings.clear();
     this.docTerms.clear();

@@ -8,7 +8,17 @@ import {
 import * as monaco from 'monaco-editor/esm/vs/editor/editor.api';
 import 'monaco-editor/esm/vs/basic-languages/markdown/markdown.contribution';
 import { useTheme } from '@doku/ui';
+import { bodyRange } from '@doku/domain';
 import { attachNoteLinks, type EditorLinkSource } from '../links/monacoLinks.js';
+import { applyMinimalEdit } from './monacoTextEdit.js';
+import {
+  attachOutline,
+  type EditorOutlineSource,
+  type OutlineCommand,
+  type OutlineHandle,
+} from '../outline/monacoOutline.js';
+import { attachSlashMenu, type EditorSlashSource } from '../outline/monacoSlash.js';
+import { attachTasks, type EditorTaskSource, type TaskHandle } from '../journal/monacoTasks.js';
 
 interface MonacoEditorProps {
   value: string;
@@ -18,13 +28,31 @@ interface MonacoEditorProps {
   onError?: (error: Error) => void;
   /** Note links (PLAN K2.2); absent when the `links` flag is off. */
   links?: EditorLinkSource | null;
+  /** 0-based line of the caret, on every change of line (Properties pane). */
+  onCaretLineChange?: (line: number) => void;
+  /** Outline mode for this note (PRD V2.6); null in document mode. */
+  outline?: EditorOutlineSource | null;
+  /** The `/` and `<` insert menus; null to leave them off. */
+  /** The document shown (its id): texts sent for another one are never echoes. */
+  documentKey?: string | null;
+  slash?: EditorSlashSource | null;
+  /** Task markers: Ctrl/Cmd+Enter and their colours (PRD V2.8.3); null to leave them off. */
+  tasks?: EditorTaskSource | null;
 }
+
+/** Edits `value` can lag behind, at most (see `pendingEchoesRef`). */
+const MAX_PENDING_ECHOES = 32;
 
 export interface MonacoEditorHandle {
   focus: () => void;
   layout: () => void;
   scrollBy: (deltaY: number) => void;
   insertText: (text: string) => void;
+  /**
+   * The text selected in the note's body, `''` when nothing is: what a
+   * template's `{{selection}}` takes (front matter lines stay out).
+   */
+  selectedText?: () => string;
   replaceSelection: (
     text: string,
     options?: {
@@ -33,10 +61,35 @@ export interface MonacoEditorHandle {
     },
   ) => void;
   surroundSelection: (options: { before: string; after: string; placeholder: string }) => void;
+  /** Puts the caret at the start of 0-based `line`, centred in the view. */
+  revealLine: (line: number) => void;
+  /**
+   * Replaces the text with `next` as one undoable edit that touches only the
+   * changed range (caret and scroll stay put). False when the editor is not ready.
+   */
+  applyText: (next: string) => boolean;
+  /**
+   * Rewrites the text as one undoable edit, built from what the editor holds
+   * now: its text, the selection (offsets) and its line ending. The caret
+   * goes to `caret`; null from `build` changes nothing. False when not ready.
+   */
+  editText: (
+    build: (text: string, selection: { start: number; end: number }, eol: string) => { text: string; caret: number } | null,
+  ) => boolean;
+  /** Runs an outline command; false when outline mode is off or it does not apply. */
+  runOutline: (command: OutlineCommand) => boolean;
+  /** Zooms into the block at 0-based `line`, or back out with null (outline mode). */
+  zoomOutline: (line: number | null) => void;
+  /** 0-based line of the caret; null when the editor is not ready. */
+  caretLine: () => number | null;
+  /** Window coordinates under the caret (pop-ups placed at the text); null when hidden. */
+  caretPoint: () => { left: number; top: number; bottom: number } | null;
+  /** Cycles the task marker under the caret; false when tasks are off or nothing changed. */
+  cycleTask: () => boolean;
 }
 
 export const MonacoEditor = forwardRef<MonacoEditorHandle, MonacoEditorProps>(function MonacoEditor(
-  { value, onChange, onScrollChange, onReady, onError, links = null },
+  { value, onChange, onScrollChange, onReady, onError, links = null, onCaretLineChange, outline = null, slash = null, tasks = null, documentKey = null },
   ref,
 ) {
   const { resolved, themeKey } = useTheme();
@@ -49,11 +102,23 @@ export const MonacoEditor = forwardRef<MonacoEditorHandle, MonacoEditorProps>(fu
   // True while `value` is pushed into the editor (document switch, external
   // reload): that is not a user edit and must not mark the tab as modified.
   const applyingValueRef = useRef(false);
+  // Texts sent through `onChange` that `value` has not caught up with yet. A
+  // render may still bring one of them back (React commits urgent updates
+  // first): it is older than the editor, and applying it would undo typing.
+  const pendingEchoesRef = useRef(new Set<string>());
+  const documentKeyRef = useRef(documentKey);
   const onScrollChangeRef = useRef(onScrollChange);
   const onReadyRef = useRef(onReady);
   const onErrorRef = useRef(onError);
+  const onCaretLineRef = useRef(onCaretLineChange);
   const linksRef = useRef(links);
   const linksHandleRef = useRef<ReturnType<typeof attachNoteLinks> | null>(null);
+  const outlineRef = useRef(outline);
+  const outlineHandleRef = useRef<OutlineHandle | null>(null);
+  const slashRef = useRef(slash);
+  const slashHandleRef = useRef<ReturnType<typeof attachSlashMenu> | null>(null);
+  const tasksRef = useRef(tasks);
+  const tasksHandleRef = useRef<TaskHandle | null>(null);
   const initialValueRef = useRef(value);
   const resolvedThemeRef = useRef(resolved);
   const applyReplacement = useCallback(
@@ -104,8 +169,55 @@ export const MonacoEditor = forwardRef<MonacoEditorHandle, MonacoEditorProps>(fu
       focus: () => {
         editorRef.current?.focus();
       },
+      revealLine: (line: number) => {
+        const editor = editorRef.current;
+        if (!editor) return;
+        const lineNumber = Math.min(line + 1, editor.getModel()?.getLineCount() ?? line + 1);
+        editor.setPosition({ lineNumber, column: 1 });
+        editor.revealLineInCenter(lineNumber);
+        editor.focus();
+      },
       layout: () => {
         editorRef.current?.layout();
+      },
+      caretLine: () => {
+        const position = editorRef.current?.getPosition();
+        return position ? position.lineNumber - 1 : null;
+      },
+      caretPoint: () => {
+        const editor = editorRef.current;
+        const position = editor?.getPosition();
+        const node = editor?.getDomNode();
+        const visible = position ? editor?.getScrolledVisiblePosition(position) : null;
+        if (!node || !visible) return null;
+        const box = node.getBoundingClientRect();
+        const top = box.top + visible.top;
+        return { left: box.left + visible.left, top, bottom: top + visible.height };
+      },
+      cycleTask: () => tasksHandleRef.current?.cycle() ?? false,
+      runOutline: (command) => outlineHandleRef.current?.run(command) ?? false,
+      zoomOutline: (line) => outlineHandleRef.current?.zoomTo(line),
+      applyText: (next: string) => {
+        const editor = editorRef.current;
+        return editor ? applyMinimalEdit(editor, next, 'doku-properties') : false;
+      },
+      editText: (build) => {
+        const editor = editorRef.current;
+        const model = editor?.getModel();
+        const selection = editor?.getSelection();
+        if (!editor || !model || !selection) return false;
+        const result = build(
+          model.getValue(),
+          { start: model.getOffsetAt(selection.getStartPosition()), end: model.getOffsetAt(selection.getEndPosition()) },
+          model.getEOL(),
+        );
+        if (!result) return false;
+        applyMinimalEdit(editor, result.text, 'doku-template');
+        const caret = model.getPositionAt(result.caret);
+        editor.setPosition(caret);
+        editor.revealPositionInCenterIfOutsideViewport(caret);
+        editor.focus();
+        return true;
       },
       scrollBy: (deltaY) => {
         const editor = editorRef.current;
@@ -117,6 +229,18 @@ export const MonacoEditor = forwardRef<MonacoEditorHandle, MonacoEditorProps>(fu
       },
       insertText: (text: string) => {
         applyReplacement(text);
+      },
+      selectedText: () => {
+        const model = editorRef.current?.getModel();
+        const selection = editorRef.current?.getSelection();
+        if (!model || !selection) return '';
+        const text = model.getValue();
+        const range = bodyRange(
+          text,
+          model.getOffsetAt(selection.getStartPosition()),
+          model.getOffsetAt(selection.getEndPosition()),
+        );
+        return text.slice(range.start, range.end);
       },
       replaceSelection: (text, options) => {
         applyReplacement(text, options);
@@ -159,6 +283,10 @@ export const MonacoEditor = forwardRef<MonacoEditorHandle, MonacoEditorProps>(fu
     onErrorRef.current = onError;
   }, [onError]);
 
+  useEffect(() => {
+    onCaretLineRef.current = onCaretLineChange;
+  }, [onCaretLineChange]);
+
   // Note links attach on first use only: with the `links` flag off the editor
   // is exactly the v1 one.
   useEffect(() => {
@@ -168,6 +296,32 @@ export const MonacoEditor = forwardRef<MonacoEditorHandle, MonacoEditorProps>(fu
       linksHandleRef.current = attachNoteLinks(editorRef.current, () => linksRef.current);
     }
   }, [links]);
+
+  // Outline mode attaches on first use too, and stays attached (inactive)
+  // when the note goes back to document mode.
+  useEffect(() => {
+    outlineRef.current = outline;
+    if (outlineHandleRef.current) outlineHandleRef.current.refresh();
+    else if (outline && editorRef.current) {
+      outlineHandleRef.current = attachOutline(editorRef.current, () => outlineRef.current);
+    }
+  }, [outline]);
+
+  useEffect(() => {
+    slashRef.current = slash;
+    if (slashHandleRef.current) slashHandleRef.current.refresh();
+    else if (slash && editorRef.current) {
+      slashHandleRef.current = attachSlashMenu(editorRef.current, () => slashRef.current);
+    }
+  }, [slash]);
+
+  useEffect(() => {
+    tasksRef.current = tasks;
+    if (tasksHandleRef.current) tasksHandleRef.current.refresh();
+    else if (tasks && editorRef.current) {
+      tasksHandleRef.current = attachTasks(editorRef.current, () => tasksRef.current);
+    }
+  }, [tasks]);
 
   useEffect(() => {
     initialValueRef.current = value;
@@ -234,13 +388,27 @@ export const MonacoEditor = forwardRef<MonacoEditorHandle, MonacoEditorProps>(fu
     }
 
     lockHorizontalScroll(editorRef.current);
+    if (outlineRef.current) {
+      outlineHandleRef.current = attachOutline(editorRef.current, () => outlineRef.current);
+    }
+    if (slashRef.current) {
+      slashHandleRef.current = attachSlashMenu(editorRef.current, () => slashRef.current);
+    }
+    if (tasksRef.current) {
+      tasksHandleRef.current = attachTasks(editorRef.current, () => tasksRef.current);
+    }
     if (linksRef.current) {
       linksHandleRef.current = attachNoteLinks(editorRef.current, () => linksRef.current);
     }
 
     changeSubscriptionRef.current = editorRef.current.onDidChangeModelContent(() => {
       if (applyingValueRef.current) return;
-      onChangeRef.current(editorRef.current?.getValue() ?? '');
+      const text = editorRef.current?.getValue() ?? '';
+      const echoes = pendingEchoesRef.current;
+      echoes.add(text);
+      // A parent that never takes the text (read-only) must not pile them up.
+      if (echoes.size > MAX_PENDING_ECHOES) echoes.delete(echoes.values().next().value!);
+      onChangeRef.current(text);
     });
 
     const emitScrollSnapshot = () => {
@@ -291,6 +459,12 @@ export const MonacoEditor = forwardRef<MonacoEditorHandle, MonacoEditorProps>(fu
       horizontalScrollSubscriptionRef.current?.dispose();
       linksHandleRef.current?.dispose();
       linksHandleRef.current = null;
+      outlineHandleRef.current?.dispose();
+      outlineHandleRef.current = null;
+      slashHandleRef.current?.dispose();
+      slashHandleRef.current = null;
+      tasksHandleRef.current?.dispose();
+      tasksHandleRef.current = null;
       editorRef.current?.dispose();
       changeSubscriptionRef.current = null;
       scrollSubscriptionRef.current = null;
@@ -298,6 +472,21 @@ export const MonacoEditor = forwardRef<MonacoEditorHandle, MonacoEditorProps>(fu
       editorRef.current = null;
     };
   }, []);
+
+  // Caret line for the Properties pane: listened to only while someone asks.
+  const tracksCaret = Boolean(onCaretLineChange);
+  useEffect(() => {
+    const editor = editorRef.current;
+    if (!tracksCaret || !editor) return undefined;
+    let caretLine = -1;
+    const subscription = editor.onDidChangeCursorPosition((event) => {
+      const line = event.position.lineNumber - 1;
+      if (line === caretLine) return;
+      caretLine = line;
+      onCaretLineRef.current?.(line);
+    });
+    return () => subscription.dispose();
+  }, [tracksCaret]);
 
   useEffect(() => {
     const editor = editorRef.current;
@@ -353,16 +542,27 @@ export const MonacoEditor = forwardRef<MonacoEditorHandle, MonacoEditorProps>(fu
       return;
     }
 
-    if (editor.getValue() !== value) {
-      applyingValueRef.current = true;
-      try {
-        editor.setValue(value);
-      } finally {
-        applyingValueRef.current = false;
-      }
-      lockHorizontalScroll(editor);
+    const echoes = pendingEchoesRef.current;
+    if (documentKeyRef.current !== documentKey) {
+      documentKeyRef.current = documentKey;
+      echoes.clear();
     }
-  }, [value]);
+    if (editor.getValue() === value) {
+      echoes.clear();
+      return;
+    }
+    if (echoes.has(value)) {
+      return;
+    }
+    echoes.clear();
+    applyingValueRef.current = true;
+    try {
+      editor.setValue(value);
+    } finally {
+      applyingValueRef.current = false;
+    }
+    lockHorizontalScroll(editor);
+  }, [documentKey, value]);
 
   return <div ref={containerRef} className="monaco-editor-host" />;
 });

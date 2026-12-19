@@ -1,6 +1,7 @@
-import { readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
+import { cpSync, createReadStream, existsSync, readFileSync, statSync } from 'node:fs';
+import { join, normalize, resolve } from 'node:path';
 import { defineConfig, externalizeDepsPlugin } from 'electron-vite';
+import type { Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
 
 const HERE = __dirname;
@@ -15,6 +16,38 @@ const aliases = {
   '@doku/infrastructure': resolve(HERE, '../../packages/infrastructure/src/index.ts'),
   '@doku/ui': resolve(HERE, '../../packages/ui/src/index.ts'),
 };
+
+/** pdf.js data read at run time: CMaps, standard fonts, image decoders (PRD V2.15). */
+const PDFJS_ROOT = [resolve(HERE, 'node_modules/pdfjs-dist'), resolve(HERE, '../../node_modules/pdfjs-dist')].find((dir) =>
+  existsSync(dir),
+);
+const PDFJS_ASSETS = ['cmaps', 'standard_fonts', 'wasm'];
+
+/**
+ * Copies the pdf.js data folders next to the renderer as `pdfjs/<folder>/` (served the same way
+ * by the dev server): part of the bundle, never fetched from the network.
+ */
+function pdfjsAssets(): Plugin {
+  return {
+    name: 'doku-pdfjs-assets',
+    configureServer(server) {
+      server.middlewares.use('/pdfjs', (request, response, next) => {
+        const relative = normalize(decodeURIComponent((request.url ?? '').split('?')[0]!)).replace(/^([/\\])+/, '');
+        const [folder] = relative.split(/[/\\]/);
+        const file = PDFJS_ROOT && folder && PDFJS_ASSETS.includes(folder) ? join(PDFJS_ROOT, relative) : null;
+        if (!file || !file.startsWith(PDFJS_ROOT!) || !existsSync(file) || !statSync(file).isFile()) return next();
+        createReadStream(file).pipe(response);
+      });
+    },
+    writeBundle(options) {
+      if (!PDFJS_ROOT) throw new Error('pdfjs-dist is not installed');
+      for (const folder of PDFJS_ASSETS) {
+        cpSync(join(PDFJS_ROOT, folder), join(options.dir!, 'pdfjs', folder), { recursive: true });
+      }
+      cpSync(join(PDFJS_ROOT, 'LICENSE'), join(options.dir!, 'pdfjs', 'LICENSE'));
+    },
+  };
+}
 
 const WORKSPACE_PACKAGES = [
   '@doku/schemas',
@@ -53,7 +86,7 @@ export default defineConfig({
   },
   renderer: {
     root: resolve(HERE, 'src/renderer'),
-    plugins: [react()],
+    plugins: [react(), pdfjsAssets()],
     define: {
       __DOKU_APP_VERSION__: JSON.stringify(ROOT_PACKAGE.version),
     },

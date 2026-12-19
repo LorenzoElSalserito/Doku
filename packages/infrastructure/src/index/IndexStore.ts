@@ -13,7 +13,8 @@ import { join } from 'node:path';
 import type { NoteRecord } from './noteRecord.js';
 
 /** Bump when `NoteRecord` or the parser output changes shape or meaning. */
-export const INDEX_SCHEMA_VERSION = 1;
+/** 2: records keep their open tasks (Agenda). 3: saved views (`queryOnly`). */
+export const INDEX_SCHEMA_VERSION = 3;
 const SHARD_COUNT = 16;
 
 interface Manifest {

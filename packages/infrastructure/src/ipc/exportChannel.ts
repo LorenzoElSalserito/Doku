@@ -1,6 +1,13 @@
+import { promises as fs } from 'node:fs';
 import { basename } from 'node:path';
 import { BrowserWindow, dialog, ipcMain, type SaveDialogOptions } from 'electron';
-import { PdfExportRequestSchema, type PdfExportRequest, type PdfExportResult } from '@doku/schemas';
+import {
+  ImageExportRequestSchema,
+  PdfExportRequestSchema,
+  type ImageExportResult,
+  type PdfExportRequest,
+  type PdfExportResult,
+} from '@doku/schemas';
 import { LatexPdfExportService } from '../export/latexPdfExportService.js';
 import { WeasyPdfExportService } from '../export/weasyPdfExportService.js';
 import type { SessionLogger } from '../logging/sessionLogger.js';
@@ -44,10 +51,34 @@ export function registerExportChannel(
   };
 
   ipcMain.handle(IPC_CHANNELS.exportsPdf, exportPdfHandler);
+  ipcMain.handle(IPC_CHANNELS.exportsImage, (event, raw: unknown) => exportImage(event, raw, logger));
 
   return () => {
     ipcMain.removeHandler(IPC_CHANNELS.exportsPdf);
+    ipcMain.removeHandler(IPC_CHANNELS.exportsImage);
   };
+}
+
+/** Saves a PNG or SVG where the user picks (PRD V2.13: graph export). */
+async function exportImage(
+  event: Electron.IpcMainInvokeEvent,
+  raw: unknown,
+  logger?: SessionLogger,
+): Promise<ImageExportResult> {
+  const input = ImageExportRequestSchema.parse(raw);
+  const ownerWindow = BrowserWindow.fromWebContents(event.sender) ?? undefined;
+  const dialogOptions: SaveDialogOptions = {
+    defaultPath: `${sanitizeFileName(input.name)}.${input.format}`,
+    filters: [{ name: input.format.toUpperCase(), extensions: [input.format] }],
+  };
+  const result = ownerWindow
+    ? await dialog.showSaveDialog(ownerWindow, dialogOptions)
+    : await dialog.showSaveDialog(dialogOptions);
+  if (result.canceled || !result.filePath) return { outputPath: null };
+  const bytes = input.format === 'png' ? Buffer.from(input.data, 'base64') : Buffer.from(input.data, 'utf-8');
+  await fs.writeFile(result.filePath, bytes);
+  logger?.info('export:image-completed', { format: input.format, bytes: bytes.length });
+  return { outputPath: result.filePath };
 }
 
 async function requestPdfSavePath(

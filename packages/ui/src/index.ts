@@ -36,7 +36,7 @@ export type { SwitchProps } from './components/Switch.js';
 export { ProgressBar } from './components/ProgressBar.js';
 export type { ProgressBarProps } from './components/ProgressBar.js';
 export { Kbd } from './components/Kbd.js';
-export { formatShortcut, ariaShortcut } from './components/shortcut.js';
+export { formatShortcut, ariaShortcut, isMac } from './components/shortcut.js';
 export { ConfirmDialog, useConfirm } from './components/ConfirmDialog.js';
 export type { ConfirmDialogProps, ConfirmOptions } from './components/ConfirmDialog.js';
 export { Rail, RailHeader, RailSection } from './components/Rail.js';

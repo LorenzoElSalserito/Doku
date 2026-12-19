@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type CSSProperties } from 'react';
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { Button, Icon, ListRow, ProgressBar, Rail, RailHeader, RailSection } from '@doku/ui';
 import type { DocumentSession, IndexStatus, WorkspaceNode } from '@doku/application';
 import { useDict, useI18n } from '../../i18n/I18nProvider.js';
@@ -6,6 +6,7 @@ import type { Dictionary } from '../../i18n/keys.js';
 import { WorkspaceExplorer } from '../workspace/WorkspaceExplorer.js';
 import { ExplorerSections } from '../workspace/WorkspaceSidePanels.js';
 import type { VaultFailure, VaultState } from './useVault.js';
+import { WarningsDialog } from './WarningsDialog.js';
 
 interface VaultSidebarProps {
   style: CSSProperties | undefined;
@@ -18,6 +19,28 @@ interface VaultSidebarProps {
   onCreateFolder: () => void;
   /** Drag of a note onto a folder of the vault (PLAN K2.5); absent when links are off. */
   onMoveNote?: (filePath: string, folderPath: string | null) => void;
+  /** "Tags" section under the files; absent when the `properties` flag is off. */
+  tagsSection?: ReactNode;
+  /** "Journal" section above the files; absent when the `journal` flag is off. */
+  journalSection?: ReactNode;
+  /** "Graph" row under the vault header; absent when the `graph` flag is off. */
+  graphLink?: ReactNode;
+  /** "Cards" section (flashcards due today); absent when the `cards` flag is off. */
+  cardsSection?: ReactNode;
+  /** "New canvas" among the file actions; absent when the `canvas` flag is off. */
+  onCreateCanvas?: () => void;
+  /** PDFs of the tree open in the viewer (host path); absent when the `pdf` flag is off. */
+  onOpenPdf?: (path: string) => void;
+  /** Delete on a file or folder of the tree moves it to the trash; absent when the `history` flag is off. */
+  onTrash?: (path: string) => Promise<boolean>;
+  /** "Trash" section at the bottom; absent when the `history` flag is off. */
+  trashSection?: ReactNode;
+  trashCount?: number;
+  /** "Views" section (notes made of one query); absent when the `queries` flag is off. */
+  viewsSection?: ReactNode;
+  viewsCount?: number;
+  /** Opens a vault note at a 0-based line (the list of notes with warnings). */
+  onOpenNoteAt?: (path: string, line: number) => void;
 }
 
 const MAX_EMPTY_STATE_RECENTS = 3;
@@ -38,6 +61,18 @@ export function VaultSidebar({
   onCreateFile,
   onCreateFolder,
   onMoveNote,
+  tagsSection,
+  journalSection,
+  graphLink,
+  cardsSection,
+  onCreateCanvas,
+  onOpenPdf,
+  onTrash,
+  trashSection,
+  trashCount,
+  viewsSection,
+  viewsCount,
+  onOpenNoteAt,
 }: VaultSidebarProps) {
   const dict = useDict();
   const announcement = useIndexAnnouncement(vault, dict);
@@ -50,7 +85,24 @@ export function VaultSidebar({
       aria-label={dict.workspace.leftPanelLabel}
     >
       {vault.vault ? (
-        <VaultRail vault={vault} document={document} onOpenFile={onOpenFile} onMoveNote={onMoveNote} />
+        <VaultRail
+          vault={vault}
+          document={document}
+          onOpenFile={onOpenFile}
+          onMoveNote={onMoveNote}
+          tagsSection={tagsSection}
+          journalSection={journalSection}
+          graphLink={graphLink}
+          cardsSection={cardsSection}
+          onCreateCanvas={onCreateCanvas}
+          onOpenPdf={onOpenPdf}
+          onTrash={onTrash}
+          trashSection={trashSection}
+          trashCount={trashCount}
+          viewsSection={viewsSection}
+          viewsCount={viewsCount}
+          onOpenNoteAt={onOpenNoteAt}
+        />
       ) : (
         <Rail className="workspace__panel-card--explorer">
           <VaultEmptyState vault={vault} />
@@ -122,13 +174,40 @@ function VaultRail({
   document,
   onOpenFile,
   onMoveNote,
+  tagsSection,
+  journalSection,
+  graphLink,
+  cardsSection,
+  onCreateCanvas,
+  onOpenPdf,
+  onTrash,
+  trashSection,
+  trashCount,
+  viewsSection,
+  viewsCount,
+  onOpenNoteAt,
 }: {
   vault: VaultState;
   document: DocumentSession | null;
   onOpenFile: (path: string) => void;
   onMoveNote?: (filePath: string, folderPath: string | null) => void;
+  tagsSection?: ReactNode;
+  journalSection?: ReactNode;
+  graphLink?: ReactNode;
+  cardsSection?: ReactNode;
+  onCreateCanvas?: () => void;
+  onOpenPdf?: (path: string) => void;
+  /** Delete on a file or folder of the tree moves it to the trash; absent when the `history` flag is off. */
+  onTrash?: (path: string) => Promise<boolean>;
+  /** "Trash" section at the bottom; absent when the `history` flag is off. */
+  trashSection?: ReactNode;
+  trashCount?: number;
+  viewsSection?: ReactNode;
+  viewsCount?: number;
+  onOpenNoteAt?: (path: string, line: number) => void;
 }) {
   const dict = useDict();
+  const [warningsOpen, setWarningsOpen] = useState(false);
   const { language } = useI18n();
   const format = new Intl.NumberFormat(language);
   const { counts } = vault.status;
@@ -168,13 +247,46 @@ function VaultRail({
                 <Icon name="exclamation-triangle" size={12} />
                 {dict.vault.counts.warnings}
               </dt>
-              <dd data-testid="vault-count-warnings">{format.format(counts.warnings)}</dd>
+              <dd data-testid="vault-count-warnings">
+                {onOpenNoteAt ? (
+                  <button
+                    type="button"
+                    className="vault-card__warnings-button"
+                    aria-label={dict.vault.warnings.open.replace('{{count}}', format.format(counts.warnings))}
+                    onClick={() => setWarningsOpen(true)}
+                  >
+                    {format.format(counts.warnings)}
+                  </button>
+                ) : (
+                  format.format(counts.warnings)
+                )}
+              </dd>
             </div>
           )}
         </dl>
         <IndexStatusRow status={vault.status} />
         {vault.failure && <VaultErrorBlock failure={vault.failure} vault={vault} />}
       </RailHeader>
+
+      {graphLink ? <div className="vault-card__graph">{graphLink}</div> : null}
+
+      {journalSection ? (
+        <RailSection id="vault-journal" title={dict.journal.section} className="vault-journal">
+          {journalSection}
+        </RailSection>
+      ) : null}
+
+      {cardsSection ? (
+        <RailSection id="vault-cards" title={dict.cards.section} className="vault-cards-section">
+          {cardsSection}
+        </RailSection>
+      ) : null}
+
+      {viewsSection ? (
+        <RailSection id="vault-views" title={dict.queries.viewsTitle} count={viewsCount} className="vault-views">
+          {viewsSection}
+        </RailSection>
+      ) : null}
 
       <RailSection id="vault-files" title={dict.vault.sections.files} grow>
         <WorkspaceExplorer
@@ -184,8 +296,25 @@ function VaultRail({
           onCreateFile={() => void createIn('markdown')}
           onCreateFolder={() => void createIn('directory')}
           onMoveNote={onMoveNote}
+          onCreateCanvas={onCreateCanvas}
+          onOpenPdf={onOpenPdf}
+          onTrash={onTrash}
         />
       </RailSection>
+
+      {tagsSection ? (
+        <RailSection id="vault-tags" title={dict.tags.section} count={counts.tags} className="vault-tags">
+          {tagsSection}
+        </RailSection>
+      ) : null}
+      {trashSection ? (
+        <RailSection id="vault-trash" title={dict.trash.title} count={trashCount} className="vault-trash-section">
+          {trashSection}
+        </RailSection>
+      ) : null}
+      {onOpenNoteAt ? (
+        <WarningsDialog open={warningsOpen} onClose={() => setWarningsOpen(false)} onOpenNote={onOpenNoteAt} />
+      ) : null}
     </Rail>
   );
 }

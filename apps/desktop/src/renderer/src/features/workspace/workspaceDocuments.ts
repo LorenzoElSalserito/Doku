@@ -180,8 +180,10 @@ export function extractMarkdownTitle(content: string): string | null {
       return atxHeading[1].trim();
     }
 
+    // A setext underline follows a paragraph line, not a list item or a quote.
     const nextLine = lines[index + 1]?.trim();
-    if (nextLine && (/^=+$/.test(nextLine) || /^-+$/.test(nextLine))) {
+    const paragraph = !/^(?:[-*+]|\d+[.)])(?:\s|$)|^>/.test(line);
+    if (paragraph && nextLine && (/^=+$/.test(nextLine) || /^-+$/.test(nextLine))) {
       return line;
     }
 

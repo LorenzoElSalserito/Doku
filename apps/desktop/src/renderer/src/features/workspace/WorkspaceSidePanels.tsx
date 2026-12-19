@@ -86,14 +86,20 @@ interface DocumentInfoPanelProps {
   errorMessage: string | null;
   viewMode: ViewMode;
   onSelectRecent: (summary: DocumentSummary) => void;
+  /** Properties pane, present when the `properties` flag is on. */
+  propertiesPane?: ReactNode;
   /** References pane (PLAN K2.4), present when the `links` flag is on and a vault is open. */
   referencesPane?: ReactNode;
+  /** Calendar pane (journal), present when the `journal` flag is on and a vault is open. */
+  calendarPane?: ReactNode;
+  /** Local graph of the note (`graph` flag, open vault). */
+  graphPane?: ReactNode;
 }
 
 /**
  * Right panel, the Inspector: facts about the open document and recent
- * documents. Later sprints add panes (References K2, Properties K4,
- * Outline K5); `Inspector` shows the pane switcher once there are two.
+ * documents, plus the Properties and References panes behind their flags;
+ * `Inspector` shows the pane switcher once there are two.
  */
 export function DocumentInfoPanel({
   style,
@@ -103,7 +109,10 @@ export function DocumentInfoPanel({
   errorMessage,
   viewMode,
   onSelectRecent,
+  propertiesPane,
   referencesPane,
+  calendarPane,
+  graphPane,
 }: DocumentInfoPanelProps) {
   const { dict, language } = useI18n();
   const labels = dict.workspace;
@@ -200,6 +209,16 @@ export function DocumentInfoPanel({
             icon: 'file-earmark-text',
             content: documentPane,
           },
+          ...(propertiesPane
+            ? [
+                {
+                  id: 'properties',
+                  label: dict.properties.pane,
+                  icon: 'card-list' as const,
+                  content: propertiesPane,
+                },
+              ]
+            : []),
           ...(referencesPane
             ? [
                 {
@@ -207,6 +226,26 @@ export function DocumentInfoPanel({
                   label: dict.links.pane,
                   icon: 'link-45deg' as const,
                   content: referencesPane,
+                },
+              ]
+            : []),
+          ...(graphPane
+            ? [
+                {
+                  id: 'graph',
+                  label: dict.graph.local.pane,
+                  icon: 'diagram-3' as const,
+                  content: graphPane,
+                },
+              ]
+            : []),
+          ...(calendarPane
+            ? [
+                {
+                  id: 'calendar',
+                  label: dict.journal.calendar,
+                  icon: 'calendar3' as const,
+                  content: calendarPane,
                 },
               ]
             : []),

@@ -27,7 +27,8 @@ export function useLinkRewrites(root: string | null): LinkRewrites {
       const hostPaths = new Set(paths.map((path) => toHostPath(path, root)));
       return tabsRef.current
         .filter((tab) => tab.document?.path && hostPaths.has(tab.document.path))
-        .filter((tab) => tab.saveState === 'dirty' || tab.saveState === 'saving')
+        // A failed save ('error') still holds text the disk does not have.
+        .filter((tab) => tab.saveState === 'dirty' || tab.saveState === 'saving' || tab.saveState === 'error')
         .map((tab) => tab.document?.title ?? tab.summary?.title ?? '');
     },
     [root, tabsRef],

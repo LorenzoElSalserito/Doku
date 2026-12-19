@@ -38,8 +38,9 @@ export function RenameDialog({
   const copy = useDict().links;
   const nameId = useId();
   const folderId = useId();
-  const extension = /\.(md|markdown|mdown)$/i.exec(notePath)?.[0] ?? '.md';
-  const [name, setName] = useState(vaultTitle(notePath));
+  // A canvas is renamed as a file and keeps its extension, like a note.
+  const extension = /\.(md|markdown|mdown|canvas)$/i.exec(notePath)?.[0] ?? '.md';
+  const [name, setName] = useState(vaultTitle(notePath).replace(/\.canvas$/i, ''));
   const [folder, setFolder] = useState(initialFolder ?? vaultFolder(notePath));
   const [plan, setPlan] = useState<RenamePlan | null>(null);
   const [problem, setProblem] = useState<string | null>(null);

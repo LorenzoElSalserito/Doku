@@ -1,9 +1,9 @@
 import type { PdfExportVisualAsset } from '@doku/application';
 
-const VISUAL_FENCE = /^\s*(?:`{3,}|~{3,})\s*(mermaid|markmap|chart)\b/im;
+const VISUAL_FENCE = /^\s*(?:`{3,}|~{3,})\s*(mermaid|markmap|chart|doku-canvas)\b/im;
 const RASTER_SCALE = 2;
 
-/** True when the markdown contains at least one Mermaid, Markmap or chart fence. */
+/** True when the markdown contains at least one Mermaid, Markmap, chart or canvas fence. */
 export function hasVisualBlocks(markdown: string): boolean {
   return VISUAL_FENCE.test(markdown);
 }
@@ -80,7 +80,7 @@ export async function captureVisualAssets(container: HTMLElement): Promise<PdfEx
 }
 
 function resolveKind(block: HTMLElement): PdfExportVisualAsset['kind'] | null {
-  for (const kind of ['mermaid', 'markmap', 'chart'] as const) {
+  for (const kind of ['mermaid', 'markmap', 'chart', 'canvas'] as const) {
     if (block.classList.contains(`markdown-preview__visual--${kind}`)) {
       return kind;
     }
@@ -138,7 +138,8 @@ function inlineTextStyles(source: SVGSVGElement, clone: SVGSVGElement): void {
   });
 }
 
-async function rasterize(markup: string, width: number, height: number): Promise<string> {
+/** A standalone SVG drawn on a white canvas at `scale`, as base64 PNG (no `data:` prefix). */
+export async function rasterize(markup: string, width: number, height: number, scale = RASTER_SCALE): Promise<string> {
   const image = new Image();
   image.decoding = 'sync';
   // The renderer CSP allows `data:` images but not `blob:` URLs.
@@ -150,8 +151,8 @@ async function rasterize(markup: string, width: number, height: number): Promise
       image.src = url;
     });
     const canvas = document.createElement('canvas');
-    canvas.width = Math.max(1, Math.round(width * RASTER_SCALE));
-    canvas.height = Math.max(1, Math.round(height * RASTER_SCALE));
+    canvas.width = Math.max(1, Math.round(width * scale));
+    canvas.height = Math.max(1, Math.round(height * scale));
     const context = canvas.getContext('2d');
     if (!context) {
       throw new Error('Canvas unavailable');

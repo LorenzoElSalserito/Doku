@@ -19,6 +19,17 @@ type GuideSectionId =
   | 'typography'
   | 'workspace'
   | 'notes'
+  | 'search'
+  | 'properties'
+  | 'outline'
+  | 'journal'
+  | 'queries'
+  | 'templates'
+  | 'graph'
+  | 'cards'
+  | 'canvas'
+  | 'pdf'
+  | 'history'
   | 'shortcuts'
   | 'manual';
 
@@ -39,8 +50,10 @@ interface GuideSection {
   shortcuts?: { keys: string; action: string }[];
 }
 
-/** `vault`: the section explains a v2 feature and shows only while it is on. */
-const SECTION_ORDER: ReadonlyArray<{ id: GuideSectionId; icon: BootstrapIconName; vault?: true }> = [
+/** `flag`: the section explains a v2 feature and shows only while it is on. */
+type SectionFlag = 'vault' | 'search' | 'properties' | 'outline' | 'journal' | 'queries' | 'templates' | 'graph' | 'cards' | 'canvas' | 'pdf' | 'history';
+
+const SECTION_ORDER: ReadonlyArray<{ id: GuideSectionId; icon: BootstrapIconName; flag?: SectionFlag }> = [
   { id: 'quickStart', icon: 'lightning-charge' },
   { id: 'uiTour', icon: 'layout-sidebar' },
   { id: 'markdown', icon: 'markdown' },
@@ -48,7 +61,18 @@ const SECTION_ORDER: ReadonlyArray<{ id: GuideSectionId; icon: BootstrapIconName
   { id: 'exportPdf', icon: 'file-earmark-pdf' },
   { id: 'typography', icon: 'fonts' },
   { id: 'workspace', icon: 'folder2-open' },
-  { id: 'notes', icon: 'journals', vault: true },
+  { id: 'notes', icon: 'journals', flag: 'vault' },
+  { id: 'search', icon: 'search', flag: 'search' },
+  { id: 'properties', icon: 'card-list', flag: 'properties' },
+  { id: 'outline', icon: 'list-nested', flag: 'outline' },
+  { id: 'journal', icon: 'calendar3', flag: 'journal' },
+  { id: 'queries', icon: 'funnel', flag: 'queries' },
+  { id: 'templates', icon: 'file-earmark-ruled', flag: 'templates' },
+  { id: 'graph', icon: 'diagram-3', flag: 'graph' },
+  { id: 'cards', icon: 'stack', flag: 'cards' },
+  { id: 'canvas', icon: 'easel2', flag: 'canvas' },
+  { id: 'pdf', icon: 'file-earmark-pdf', flag: 'pdf' },
+  { id: 'history', icon: 'clock-history', flag: 'history' },
   { id: 'shortcuts', icon: 'keyboard' },
   { id: 'manual', icon: 'book' },
 ];
@@ -58,6 +82,17 @@ const SESSION_STORAGE_KEY = 'doku.guide.active-section';
 export function GuideDialog({ open, onClose }: GuideDialogProps) {
   const dict = useDict();
   const vaultOn = useFeatureFlag('vault');
+  const searchOn = useFeatureFlag('search');
+  const propertiesOn = useFeatureFlag('properties');
+  const outlineOn = useFeatureFlag('outline');
+  const journalOn = useFeatureFlag('journal');
+  const queriesOn = useFeatureFlag('queries');
+  const templatesOn = useFeatureFlag('templates');
+  const graphOn = useFeatureFlag('graph');
+  const cardsOn = useFeatureFlag('cards');
+  const canvasOn = useFeatureFlag('canvas');
+  const pdfOn = useFeatureFlag('pdf');
+  const historyOn = useFeatureFlag('history');
   const [query, setQuery] = useState('');
   const [copiedSection, setCopiedSection] = useState<GuideSectionId | null>(null);
   const articlePreviewRef = useRef<HTMLDivElement | null>(null);
@@ -73,24 +108,36 @@ export function GuideDialog({ open, onClose }: GuideDialogProps) {
     return isGuideSectionId(stored) ? stored : 'quickStart';
   });
 
-  const sections = useMemo<GuideSection[]>(
-    () =>
-      SECTION_ORDER.filter((entry) => vaultOn || !entry.vault).map(({ id, icon }) => {
-        const copy = dict.guideCenter.sections[id];
-        return {
-          id,
-          icon,
-          title: copy.title,
-          summary: copy.summary,
-          intro: copy.intro,
-          bullets: copy.bullets,
-          snippetLabel: 'snippetLabel' in copy ? copy.snippetLabel : undefined,
-          snippet: 'snippet' in copy ? copy.snippet : undefined,
-          shortcuts: id === 'shortcuts' ? dict.guideCenter.sections.shortcuts.items : undefined,
-        };
-      }),
-    [dict.guideCenter.sections, vaultOn],
-  );
+  const sections = useMemo<GuideSection[]>(() => {
+    const flagOn: Record<SectionFlag, boolean> = {
+      vault: vaultOn,
+      search: searchOn,
+      properties: propertiesOn,
+      outline: outlineOn,
+      journal: journalOn,
+      queries: queriesOn,
+      templates: templatesOn,
+      graph: graphOn,
+      cards: cardsOn,
+      canvas: canvasOn,
+      pdf: pdfOn,
+      history: historyOn,
+    };
+    return SECTION_ORDER.filter((entry) => !entry.flag || flagOn[entry.flag]).map(({ id, icon }) => {
+      const copy = dict.guideCenter.sections[id];
+      return {
+        id,
+        icon,
+        title: copy.title,
+        summary: copy.summary,
+        intro: copy.intro,
+        bullets: copy.bullets,
+        snippetLabel: 'snippetLabel' in copy ? copy.snippetLabel : undefined,
+        snippet: 'snippet' in copy ? copy.snippet : undefined,
+        shortcuts: 'items' in copy ? copy.items : undefined,
+      };
+    });
+  }, [dict.guideCenter.sections, vaultOn, searchOn, propertiesOn, outlineOn, journalOn, queriesOn, templatesOn, graphOn, cardsOn, canvasOn, pdfOn, historyOn]);
 
   const filteredSections = useMemo(() => {
     const normalizedQuery = query.trim().toLowerCase();
@@ -138,6 +185,8 @@ export function GuideDialog({ open, onClose }: GuideDialogProps) {
     if (!open) {
       return;
     }
+    // The dialog stays mounted between openings: each one starts unfiltered.
+    setQuery('');
     const timeoutId = window.setTimeout(() => {
       searchInputRef.current?.focus();
     }, 10);

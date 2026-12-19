@@ -26,6 +26,7 @@ import {
 import { LANGUAGES } from '../../i18n/keys.js';
 import { useDict } from '../../i18n/I18nProvider.js';
 import { CustomThemeDialog } from './CustomThemeDialog.js';
+import { SnippetsField } from './SnippetsField.js';
 
 interface SettingsDialogProps {
   open: boolean;
@@ -66,11 +67,13 @@ export function SettingsDialog({
   const [currentSection, setCurrentSection] = useState<SettingsSectionId>('general');
   const sectionLabels = dict.settings.sections;
   const vaultEnabled = isFeatureEnabled(settings.features, 'vault');
+  const snippetsEnabled = isFeatureEnabled(settings.features, 'templates');
   const sections: Array<{ id: SettingsSectionId; label: string }> = [
     { id: 'general', label: sectionLabels.general },
     { id: 'appearance', label: sectionLabels.appearance },
     { id: 'files', label: sectionLabels.files },
     ...(vaultEnabled ? [{ id: 'vault' as const, label: dict.settings.vault.title }] : []),
+    ...(snippetsEnabled ? [{ id: 'snippets' as const, label: dict.snippets.title }] : []),
     ...(previewFeatures.length > 0
       ? [{ id: 'features' as const, label: dict.settings.previewFeatures.title }]
       : []),
@@ -239,6 +242,12 @@ export function SettingsDialog({
           {vaultEnabled ? (
             <SettingsSection id="vault">
               <VaultField settings={settings} onUpdate={onUpdate} />
+            </SettingsSection>
+          ) : null}
+
+          {snippetsEnabled ? (
+            <SettingsSection id="snippets">
+              <SnippetsField settings={settings} onUpdate={onUpdate} />
             </SettingsSection>
           ) : null}
 
@@ -426,7 +435,7 @@ function FontSelect({
   );
 }
 
-type SettingsSectionId = 'general' | 'appearance' | 'files' | 'vault' | 'features' | 'advanced';
+type SettingsSectionId = 'general' | 'appearance' | 'files' | 'vault' | 'snippets' | 'features' | 'advanced';
 
 /** One group of preferences; the side navigation scrolls to it. */
 function SettingsSection({

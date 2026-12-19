@@ -350,6 +350,38 @@ describe('Workspace saving', () => {
     );
   });
 
+  it('keeps text typed while an autosave is being written, and saves it next', async () => {
+    let finishFirst: () => void = () => undefined;
+    const saveDocument = vi.fn().mockImplementation(async (input) => {
+      const result = {
+        document: { ...input, snippet: input.content, lastOpenedAt: '2026-04-23T10:01:00.000Z', lastSavedAt: null },
+        launcher: { recentDocuments: [], quickResumeId: input.id },
+      };
+      if (saveDocument.mock.calls.length === 1) await new Promise<void>((resolve) => (finishFirst = resolve));
+      return result;
+    });
+    Object.defineProperty(window, 'doku', {
+      configurable: true,
+      value: { ...window.doku, documents: { ...window.doku.documents, saveDocument } },
+    });
+    const view = renderWorkspace({ initialDocument: null, settings: { ...DEFAULT_SETTINGS, firstRunCompleted: true } });
+    const editor = await within(view.container).findByLabelText('Markdown editor');
+    vi.useFakeTimers();
+    fireEvent.change(editor, { target: { value: 'typed first' } });
+    await vi.advanceTimersByTimeAsync(950);
+    expect(saveDocument).toHaveBeenCalledTimes(1);
+
+    // More text arrives before the first save answers.
+    fireEvent.change(within(view.container).getByLabelText('Markdown editor'), { target: { value: 'typed first, then more' } });
+    finishFirst();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(within(view.container).getByLabelText('Markdown editor')).toHaveValue('typed first, then more');
+
+    await vi.advanceTimersByTimeAsync(950);
+    expect(saveDocument).toHaveBeenCalledTimes(2);
+    expect(saveDocument.mock.calls[1]?.[0]).toEqual(expect.objectContaining({ content: 'typed first, then more' }));
+  });
+
   it('exports using the markdown heading instead of the untitled placeholder', async () => {
     const user = userEvent.setup();
     const onOpenExport = vi.fn();

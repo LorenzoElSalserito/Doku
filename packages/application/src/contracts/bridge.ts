@@ -7,6 +7,8 @@ import type {
   DocumentSummary,
   WorkspaceCreateEntryResult,
   WorkspaceNode,
+  ImageExportRequest,
+  ImageExportResult,
   PdfExportRequest,
   PdfExportResult,
   Settings,
@@ -70,6 +72,8 @@ export interface DocumentsBridge {
 
 export interface ExportsBridge {
   exportPdf: (input: PdfExportRequest) => Promise<PdfExportResult>;
+  /** Asks where to save a PNG or SVG and writes it there. */
+  exportImage: (input: ImageExportRequest) => Promise<ImageExportResult>;
 }
 
 export interface DokuBridge {

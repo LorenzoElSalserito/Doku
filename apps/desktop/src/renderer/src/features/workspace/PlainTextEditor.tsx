@@ -10,11 +10,21 @@ interface TextEditorProps {
     scrollHeight: number;
     viewportHeight: number;
   }) => void;
+  onCaretLineChange?: (line: number) => void;
 }
 
 export const PlainTextEditor = forwardRef<MonacoEditorHandle, TextEditorProps>(
-  function PlainTextEditor({ value, onChange, onScrollChange }, ref) {
+  function PlainTextEditor({ value, onChange, onScrollChange, onCaretLineChange }, ref) {
     const textareaRef = useRef<HTMLTextAreaElement | null>(null);
+    const caretLineRef = useRef(-1);
+    const emitCaretLine = () => {
+      const textarea = textareaRef.current;
+      if (!textarea || !onCaretLineChange) return;
+      const line = textarea.value.slice(0, textarea.selectionStart).split('\n').length - 1;
+      if (line === caretLineRef.current) return;
+      caretLineRef.current = line;
+      onCaretLineChange(line);
+    };
 
     const emitScrollSnapshot = useCallback(() => {
       const textarea = textareaRef.current;
@@ -86,8 +96,45 @@ export const PlainTextEditor = forwardRef<MonacoEditorHandle, TextEditorProps>(
             selectionEndOffset: before.length + innerText.length,
           });
         },
+        revealLine: (line) => {
+          const textarea = textareaRef.current;
+          if (!textarea) {
+            return;
+          }
+          let offset = 0;
+          for (let current = 0; current < line; current += 1) {
+            const next = value.indexOf('\n', offset);
+            if (next < 0) break;
+            offset = next + 1;
+          }
+          textarea.focus();
+          textarea.setSelectionRange(offset, offset);
+          const lineHeight = Number.parseFloat(getComputedStyle(textarea).lineHeight) || 20;
+          textarea.scrollTop = Math.max(0, line * lineHeight - textarea.clientHeight / 2);
+        },
+        // The parent owns the value: a controlled textarea follows it.
+        applyText: () => false,
+        editText: (build) => {
+          const textarea = textareaRef.current;
+          if (!textarea) return false;
+          const result = build(value, { start: textarea.selectionStart, end: textarea.selectionEnd }, '\n');
+          if (!result) return false;
+          onChange(result.text);
+          requestAnimationFrame(() => {
+            const nextTextarea = textareaRef.current;
+            if (!nextTextarea) return;
+            nextTextarea.setSelectionRange(result.caret, result.caret);
+            nextTextarea.focus();
+          });
+          return true;
+        },
+        runOutline: () => false,
+        zoomOutline: () => undefined,
+        caretLine: () => null,
+        caretPoint: () => null,
+        cycleTask: () => false,
       }),
-      [emitScrollSnapshot, replaceSelection, value],
+      [emitScrollSnapshot, onChange, replaceSelection, value],
     );
 
     return (
@@ -98,6 +145,7 @@ export const PlainTextEditor = forwardRef<MonacoEditorHandle, TextEditorProps>(
         spellCheck={false}
         onChange={(event) => onChange(event.currentTarget.value)}
         onScroll={emitScrollSnapshot}
+        onSelect={emitCaretLine}
       />
     );
   },

@@ -42,10 +42,11 @@ export function toVaultPath(root: string, hostPath: string): string {
   return relative(root, hostPath).split(sep).join('/');
 }
 
-/** Lists every Markdown note under `root`, sorted by path. */
+/** Lists every Markdown note (or, with `accept`, every file it takes by name) under `root`, sorted by path. */
 export async function scanVault(
   root: string,
   excluded: readonly string[] = DEFAULT_EXCLUDED_DIRS,
+  accept: (name: string) => boolean = isMarkdownFile,
 ): Promise<ScannedFile[]> {
   const files: ScannedFile[] = [];
   const pending: string[] = [root];
@@ -65,7 +66,7 @@ export async function scanVault(
         continue;
       }
       // Symbolic links are not followed: a link could point outside the vault (PRD V2.23).
-      if (!entry.isFile() || !isMarkdownFile(entry.name)) continue;
+      if (!entry.isFile() || !accept(entry.name)) continue;
       stats.push(
         fs.stat(hostPath).then(
           (stat) => {

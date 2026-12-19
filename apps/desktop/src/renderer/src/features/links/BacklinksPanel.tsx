@@ -2,6 +2,7 @@ import { useId, useMemo, useState } from 'react';
 import { Button, RailSection } from '@doku/ui';
 import type { BacklinkHit, UnlinkedHit } from '@doku/application';
 import { useDict } from '../../i18n/I18nProvider.js';
+import { writtenLinkLabel } from './linkLabel.js';
 import { noteHrefTarget, parseWikiInner } from './linkSyntax.js';
 
 interface BacklinksPanelProps {
@@ -170,6 +171,7 @@ const BLOCK_ID_TAIL = /(?:^|[ \t])\^[A-Za-z0-9-]+[ \t]*$/;
  * that ends the line is hidden.
  */
 function ContextText({ text }: { text: string }) {
+  const pageLabel = useDict().pdf.pageAria;
   const clean = text.replace(BLOCK_ID_TAIL, '');
   const parts: (string | JSX.Element)[] = [];
   let last = 0;
@@ -178,7 +180,7 @@ function ContextText({ text }: { text: string }) {
     let label: string | null = null;
     if (match[1] !== undefined) {
       const link = parseWikiInner(match[1]);
-      label = link.alias ?? [link.target, link.heading].filter(Boolean).join(' › ');
+      label = writtenLinkLabel(link, pageLabel);
     } else if (noteHrefTarget(match[3]!)) {
       label = match[2]!;
     }

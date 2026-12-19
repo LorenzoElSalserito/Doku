@@ -50,6 +50,17 @@ if (process.argv.includes('--require-build') && missing.length === 0) {
   const walk = (dir) => { for (const entry of fs.readdirSync(dir, { withFileTypes: true })) { const file = path.join(dir, entry.name); if (entry.isDirectory()) walk(file); else if (/\.(html|css)$/.test(entry.name)) { const text = fs.readFileSync(file, 'utf8'); for (const match of text.matchAll(/(?:src|href)=["'](https?:)?\/\/[^"']+["']|@import\s+(?:url\()?["']?https?:\/\/[^"')]+/g)) external.push(`${path.relative(meta.paths.repoRoot, file)}: ${match[0]}`) } } }
   walk(rendererDir)
   if (external.length) problems.push(`renderer references external resources: ${external.join('; ')}`)
+  // A bundle with the PDF viewer (its code asks for `pdfjs/<folder>/`) must carry the worker, fonts,
+  // character maps and decoders it loads (never from a CDN).
+  const assets = path.join(rendererDir, 'assets')
+  const assetNames = fs.existsSync(assets) ? fs.readdirSync(assets) : []
+  const bundlesPdfViewer = assetNames.some((name) => name.endsWith('.js') && fs.readFileSync(path.join(assets, name), 'utf8').includes('pdfjs/'))
+  if (bundlesPdfViewer) {
+    const pdfjs = path.join(rendererDir, 'pdfjs')
+    const pdfjsMissing = ['cmaps', 'standard_fonts', 'wasm', 'LICENSE'].filter((entry) => !fs.existsSync(path.join(pdfjs, entry)))
+    if (pdfjsMissing.length) problems.push(`renderer is missing the PDF viewer assets: pdfjs/${pdfjsMissing.join(', pdfjs/')}`)
+    if (!assetNames.some((name) => /^pdf\.worker\.min-.*\.mjs$/.test(name))) problems.push('renderer is missing the PDF viewer worker (assets/pdf.worker.min-*.mjs)')
+  }
 }
 if (problems.length) { console.error('[verify-packaging-assets] Packaging inconsistent:'); for (const problem of problems) console.error(`  - ${problem}`); process.exit(1) }
 console.log(`[verify-packaging-assets] Packaging coherent (Doku ${root.version}).`)

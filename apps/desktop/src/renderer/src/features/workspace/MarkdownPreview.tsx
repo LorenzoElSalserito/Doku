@@ -6,7 +6,29 @@ import { VisualBlockView } from './visualBlocks/VisualBlockView.js';
 import { A4_TABLE_WIDTH_EM, layoutTableColumns } from './tableColumnLayout.js';
 import { markdownItWikilinks } from '../links/markdownItWikilinks.js';
 import { noteHrefTarget, type WrittenLink } from '../links/linkSyntax.js';
+import { NoteLink } from '../links/NoteLink.js';
+import { writtenLinkLabel } from '../links/linkLabel.js';
 import type { PreviewLinks } from '../links/previewLinks.js';
+import { markdownItProperties, type PreviewBlockProperty } from '../properties/markdownItProperties.js';
+import { PreviewFrontmatter, PropertyValueView, TagChip } from '../properties/PreviewProperties.js';
+import { parseFrontmatter, type CalloutType, type PlanningKind, type Property, type TransclusionRef } from '@doku/domain';
+import { Icon, type BootstrapIconName } from '@doku/ui';
+import { markdownItBlocks } from '../outline/markdownItBlocks.js';
+import { CANVAS_FENCE, CanvasEmbed, CanvasFigure, isCanvasEmbed } from '../canvas/CanvasEmbed.js';
+import { PreviewEmbed, type PreviewBlocks } from '../outline/PreviewEmbed.js';
+import { markdownItTasks, type TaskMeta } from '../journal/markdownItTasks.js';
+import { DateChip, MarkerChip, PriorityChip, markerNeedsChip } from '../journal/TaskParts.js';
+import { markdownItQueries, type QueryTokenMeta } from '../queries/markdownItQueries.js';
+import { markdownItCards } from '../cards/markdownItCards.js';
+import type { Dictionary } from '../../i18n/keys.js';
+
+const CALLOUT_ICONS: Record<CalloutType, BootstrapIconName> = {
+  note: 'info-circle',
+  tip: 'lightning-charge',
+  important: 'exclamation-circle',
+  warning: 'exclamation-triangle',
+  caution: 'exclamation-triangle',
+};
 
 export interface MarkdownPreviewVisualLabels {
   loading: string;
@@ -22,6 +44,54 @@ interface MarkdownPreviewProps {
   visualLabels?: MarkdownPreviewVisualLabels;
   /** Note links (PLAN K2.3): present when the `links` flag is on and the note is in a vault. */
   links?: PreviewLinks;
+  /** Properties feature: front matter as a card, tag chips, block property rows. */
+  properties?: PreviewProperties;
+  /** Outline feature: embeds, block reference text and callouts. */
+  blocks?: PreviewBlocks;
+  /** Journal feature: task markers, priorities, dates, and clickable checkboxes. */
+  tasks?: PreviewTasks;
+  /** Queries feature: query blocks run and drawn in place. */
+  queries?: PreviewQueries;
+  /** Flashcards feature: cloze deletions and `{{cards …}}` decks. */
+  cards?: PreviewCards;
+}
+
+/** What the preview needs to draw flashcards. */
+export interface PreviewCards {
+  /** True on the front of a card in review: cloze deletions are hidden. */
+  hideClozes?: boolean;
+  /** Accessible name of a hidden cloze. */
+  hiddenLabel: string;
+  /** Draws a `{{cards …}}` deck (query null for every card); absent where decks are not run (cards in review). */
+  render?: (query: string | null) => ReactNode;
+}
+
+/** What the preview needs to draw query blocks. */
+export interface PreviewQueries {
+  render: (meta: QueryTokenMeta) => ReactNode;
+}
+
+/** What the preview needs to draw tasks. */
+export interface PreviewTasks {
+  today: string;
+  language: string;
+  /** Marks the task at a 0-based source line done or open again; absent for read-only previews (embeds). */
+  toggle?: (line: number, done: boolean) => void;
+  labels: Dictionary['tasks'];
+}
+
+/** What the preview needs to draw properties and tags. */
+export interface PreviewProperties {
+  /** Opens the tag page; absent outside a vault (chips are drawn, not clickable). */
+  openTag?: (tag: string) => void;
+  labels: {
+    /** Name of the front matter card. */
+    properties: string;
+    /** Tooltip of a tag chip, with `{{tag}}`. */
+    openTag: string;
+    yes: string;
+    no: string;
+  };
 }
 
 type Token = ReturnType<MarkdownIt['parse']>[number];
@@ -41,17 +111,51 @@ const DEFAULT_VISUAL_LABELS: MarkdownPreviewVisualLabels = {
  * stays in React so the preview keeps its class names, theme tokens and the
  * live visual blocks (Mermaid, Markmap, charts).
  */
-const markdown = new MarkdownIt({ html: false, linkify: true, typographer: false, breaks: false }).use(
-  // The plugin ships typings for an older @types/markdown-it; the runtime API is the same.
-  markdownItFootnote as unknown as Parameters<MarkdownIt['use']>[0],
-);
-markdown.core.ruler.after('inline', 'doku_task_list', markTaskListItems);
+const parsers = new Map<string, MarkdownIt>();
 
-/** Same parser plus `[[...]]` and `((id))`, used only when note links are on. */
-const markdownWithLinks = new MarkdownIt({ html: false, linkify: true, typographer: false, breaks: false })
-  .use(markdownItFootnote as unknown as Parameters<MarkdownIt['use']>[0])
-  .use(markdownItWikilinks);
-markdownWithLinks.core.ruler.after('inline', 'doku_task_list', markTaskListItems);
+/**
+ * The parser for a set of features: v1 Markdown, plus `[[...]]` and `((id))`
+ * with note links, plus tags and block properties with the Properties feature,
+ * plus embeds and callouts with the outline feature.
+ */
+function parserFor(
+  links: boolean,
+  properties: boolean,
+  blocks: boolean,
+  tasks: boolean,
+  queries: boolean,
+  cards: boolean,
+): MarkdownIt {
+  const key = `${links}:${properties}:${blocks}:${tasks}:${queries}:${cards}`;
+  let parser = parsers.get(key);
+  if (!parser) {
+    parser = new MarkdownIt({ html: false, linkify: true, typographer: false, breaks: false }).use(
+      // The plugin ships typings for an older @types/markdown-it; the runtime API is the same.
+      markdownItFootnote as unknown as Parameters<MarkdownIt['use']>[0],
+    );
+    if (links) parser.use(markdownItWikilinks);
+    if (properties) parser.use(markdownItProperties);
+    if (blocks) parser.use(markdownItBlocks);
+    if (tasks) parser.use(markdownItTasks);
+    if (queries) parser.use(markdownItQueries);
+    if (cards) parser.use(markdownItCards);
+    parser.core.ruler.after('inline', 'doku_task_list', markTaskListItems);
+    parsers.set(key, parser);
+  }
+  return parser;
+}
+
+/**
+ * Front matter read for the card above the note, and the text the parser
+ * sees: the front matter lines left blank, so line numbers do not move.
+ */
+function splitFrontmatter(content: string): { properties: Property[]; body: string } {
+  const front = parseFrontmatter(content);
+  if (!front.present) return { properties: [], body: content };
+  const lines = content.split('\n');
+  for (let index = 0; index < front.bodyStart && index < lines.length; index += 1) lines[index] = '';
+  return { properties: front.properties, body: lines.join('\n') };
+}
 
 /** Marks `- [ ]` / `- [x]` items the way pandoc does, keeping the box out of the text. */
 function markTaskListItems(state: StateCore): void {
@@ -85,20 +189,67 @@ export function MarkdownPreview({
   sourcePath,
   visualLabels,
   links,
+  properties,
+  blocks,
+  tasks,
+  queries,
+  cards,
 }: MarkdownPreviewProps) {
   const labels = visualLabels ?? DEFAULT_VISUAL_LABELS;
-  const parser = links ? markdownWithLinks : markdown;
-  const tree = useMemo(
-    () => (content.trim() ? buildTree(parser.parse(content, {})) : null),
-    [content, parser],
-  );
+  const withProperties = Boolean(properties);
+  const parser = parserFor(Boolean(links), withProperties, Boolean(blocks), Boolean(tasks), Boolean(queries), Boolean(cards));
+  const { front, tree } = useMemo(() => {
+    const split = withProperties ? splitFrontmatter(content) : { properties: [], body: content };
+    return {
+      front: split.properties,
+      tree: split.body.trim() ? buildTree(parser.parse(split.body, {})) : null,
+    };
+  }, [content, parser, withProperties]);
 
-  if (!tree) {
+  if (!tree && front.length === 0) {
     return <p className="markdown-preview__empty">{emptyLabel}</p>;
   }
 
-  const context: RenderContext = { sourcePath, visualLabels: labels, links, key: 0 };
-  return <div className="markdown-preview">{renderNodes(tree, context)}</div>;
+  const context: RenderContext = { sourcePath, visualLabels: labels, links, properties, blocks, tasks, queries, cards, key: 0, queryCount: 0 };
+  return (
+    <div className="markdown-preview">
+      {properties && front.length > 0 ? (
+        <PreviewFrontmatter properties={front} links={links} options={properties} />
+      ) : null}
+      {tree ? renderNodes(tree, context) : null}
+    </div>
+  );
+}
+
+/** A task list item: a real checkbox that writes the file, its marker chip and its text. */
+function renderTaskItem(key: string, meta: TaskMeta, children: TreeNode[], context: RenderContext): ReactNode {
+  const tasks = context.tasks!;
+  const label = (meta.done ? tasks.labels.markOpen : tasks.labels.markDone).replace('{{text}}', meta.text);
+  const toggle = tasks.toggle;
+  return (
+    <li key={key} className="markdown-preview__task" data-task={meta.done ? 'done' : 'open'}>
+      {toggle && meta.line !== null ? (
+        <input
+          type="checkbox"
+          className={`doku-task doku-task--input${meta.done ? ' doku-task--checked' : ''}`}
+          checked={meta.done}
+          aria-label={label}
+          onChange={() => toggle(meta.line!, !meta.done)}
+        />
+      ) : (
+        <span className={`doku-task${meta.done ? ' doku-task--checked' : ''}`} aria-hidden="true" />
+      )}
+      <span className="markdown-preview__task-text">
+        {markerNeedsChip(meta.marker, meta.checkbox) ? <MarkerChip marker={meta.marker} labels={tasks.labels} /> : null}
+        {renderNodes(children, { ...context, task: meta })}
+      </span>
+    </li>
+  );
+}
+
+/** The task `markdownItTasks` put on a list item or paragraph, if any. */
+function taskMetaOf(token: Token): TaskMeta | undefined {
+  return (token.meta as { task?: TaskMeta } | null)?.task;
 }
 
 /* ------------------------------------------------------------------ tree */
@@ -138,7 +289,16 @@ interface RenderContext {
   sourcePath?: string;
   visualLabels: MarkdownPreviewVisualLabels;
   links?: PreviewLinks;
+  properties?: PreviewProperties;
+  blocks?: PreviewBlocks;
+  tasks?: PreviewTasks;
+  /** The task being drawn, for its date chips. */
+  task?: TaskMeta;
+  queries?: PreviewQueries;
+  cards?: PreviewCards;
   key: number;
+  /** Query blocks drawn so far: their keys stay the same while the text around them changes. */
+  queryCount: number;
 }
 
 function nextKey(context: RenderContext, prefix: string): string {
@@ -175,18 +335,107 @@ function renderNode(node: TreeNode, context: RenderContext): ReactNode {
           {token.content}
         </code>
       );
+    case 'doku_tag': {
+      const tag = (token.meta as { tag: string }).tag;
+      if (!context.properties) return <Fragment key={key}>{token.content}</Fragment>;
+      return <TagChip key={key} tag={tag} label={token.content} options={context.properties} />;
+    }
+    case 'doku_block_props': {
+      const rows = (token.meta as { properties: PreviewBlockProperty[] }).properties;
+      return (
+        <div key={key} className="markdown-preview__block-props">
+          {rows.map((row, index) => (
+            <span key={index} className="markdown-preview__block-prop">
+              <span className="markdown-preview__block-prop-key">{row.key}</span>
+              <PropertyValueView propertyKey={row.key} raw={row.raw} links={context.links} options={context.properties} />
+            </span>
+          ))}
+        </div>
+      );
+    }
     case 'doku_wikilink': {
       const link = token.meta as WrittenLink;
       if (!context.links) return <Fragment key={key}>{`[[${token.content}]]`}</Fragment>;
+      const blockText = link.kind === 'blockRef' ? context.blocks?.blockText(link.target) : undefined;
+      if (blockText) {
+        return (
+          <NoteLink key={key} link={link} links={context.links} className="markdown-preview__blockref">
+            {blockText}
+          </NoteLink>
+        );
+      }
       const label =
         link.kind === 'blockRef'
           ? `((${link.target}))`
-          : (link.alias ?? [link.target, link.heading].filter(Boolean).join(' › '));
+          : writtenLinkLabel(link, context.links.labels.pdfPage);
       return (
         <NoteLink key={key} link={link} links={context.links}>
           {label}
         </NoteLink>
       );
+    }
+    case 'doku_cloze_open': {
+      // Only parsed with the cards plugin, which comes with `context.cards`.
+      if (context.cards?.hideClozes) {
+        return (
+          <span key={key} className="markdown-preview__cloze markdown-preview__cloze--hidden">
+            <span aria-hidden="true">[…]</span>
+            <span className="sr-only">{context.cards.hiddenLabel}</span>
+          </span>
+        );
+      }
+      return (
+        <mark key={key} className="markdown-preview__cloze">
+          {renderNodes(children, context)}
+        </mark>
+      );
+    }
+    case 'doku_cards': {
+      const { query } = token.meta as { query: string | null };
+      return context.cards?.render ? <Fragment key={key}>{context.cards.render(query)}</Fragment> : null;
+    }
+    case 'doku_priority': {
+      if (!context.tasks) return null;
+      const { priority } = token.meta as { priority: 'A' | 'B' | 'C' };
+      return <PriorityChip key={key} priority={priority} labels={context.tasks.labels} />;
+    }
+    case 'doku_planning': {
+      if (!context.tasks) return null;
+      const { kind, date, extra } = token.meta as { kind: PlanningKind; date: string; extra: string };
+      return (
+        <DateChip
+          key={key}
+          kind={kind}
+          date={date}
+          extra={extra}
+          today={context.tasks.today}
+          open={!context.task?.done}
+          language={context.tasks.language}
+          labels={context.tasks.labels}
+        />
+      );
+    }
+    case 'doku_query': {
+      if (!context.queries) return null;
+      context.queryCount += 1;
+      return <Fragment key={`doku-query-${context.queryCount}`}>{context.queries.render(token.meta as QueryTokenMeta)}</Fragment>;
+    }
+    case 'doku_embed': {
+      const ref = (token.meta as { ref: TransclusionRef }).ref;
+      if (!context.blocks) return null;
+      if (context.blocks.loadCanvas && isCanvasEmbed(ref)) {
+        return (
+          <CanvasEmbed
+            key={key}
+            target={ref.target}
+            load={context.blocks.loadCanvas}
+            revision={context.blocks.revision}
+            openNote={context.blocks.openNote}
+            labels={context.blocks.labels}
+          />
+        );
+      }
+      return <PreviewEmbed key={key} refSpec={ref} blocks={context.blocks} properties={context.properties} />;
     }
     case 'link_open': {
       const href = token.attrGet('href') ?? '';
@@ -254,6 +503,15 @@ function renderNode(node: TreeNode, context: RenderContext): ReactNode {
       );
     }
     case 'paragraph_open': {
+      const paragraphTask = taskMetaOf(token);
+      if (paragraphTask && context.tasks) {
+        return (
+          <p key={key} className="markdown-preview__task-paragraph" data-task={paragraphTask.done ? 'done' : 'open'}>
+            <MarkerChip marker={paragraphTask.marker} labels={context.tasks.labels} />
+            <span className="markdown-preview__task-text">{renderNodes(children, { ...context, task: paragraphTask })}</span>
+          </p>
+        );
+      }
       const inner = renderNodes(children, context);
       if (token.hidden) {
         // Tight list items: pandoc's `Plain`, no paragraph box.
@@ -274,12 +532,30 @@ function renderNode(node: TreeNode, context: RenderContext): ReactNode {
         </p>
       );
     }
-    case 'blockquote_open':
+    case 'blockquote_open': {
+      const callout = token.meta as { callout?: CalloutType; title: string | null } | null;
+      if (callout?.callout && context.blocks) {
+        const name = context.blocks.labels.callouts[callout.callout];
+        return (
+          <aside
+            key={key}
+            className={`markdown-preview__callout markdown-preview__callout--${callout.callout}`}
+            aria-label={callout.title ?? name}
+          >
+            <p className="markdown-preview__callout-title">
+              <Icon name={CALLOUT_ICONS[callout.callout]} size={15} />
+              <span>{callout.title ?? name}</span>
+            </p>
+            {renderNodes(children, context)}
+          </aside>
+        );
+      }
       return (
         <blockquote key={key} className="markdown-preview__quote">
           {renderNodes(children, context)}
         </blockquote>
       );
+    }
     case 'bullet_list_open':
       return (
         <ul key={key} className="markdown-preview__list">
@@ -300,6 +576,8 @@ function renderNode(node: TreeNode, context: RenderContext): ReactNode {
     }
     case 'list_item_open': {
       const task = token.attrGet('data-task');
+      const meta = taskMetaOf(token);
+      if (meta && context.tasks) return renderTaskItem(key, meta, children, context);
       if (task) {
         return (
           <li key={key} className="markdown-preview__task" data-task={task}>
@@ -319,6 +597,10 @@ function renderNode(node: TreeNode, context: RenderContext): ReactNode {
     case 'code_block': {
       const language = token.type === 'fence' ? token.info.trim().split(/\s+/)[0] || null : null;
       const source = token.content.replace(/\n$/, '');
+      if (language?.toLowerCase() === CANVAS_FENCE) {
+        const title = token.info.trim().split(/\s+/)[1];
+        return <CanvasFigure key={key} json={source} title={title ? safeDecode(title) : ''} print />;
+      }
       const visualBlock = classifyCodeFence({ language, source });
       if (visualBlock) {
         return (
@@ -515,7 +797,7 @@ function renderImage(alt: string, target: string, sourcePath?: string): ReactNod
   );
 }
 
-function resolveAssetUrl(target: string, sourcePath?: string): string | null {
+export function resolveAssetUrl(target: string, sourcePath?: string): string | null {
   if (!target.trim()) {
     return null;
   }
@@ -550,27 +832,11 @@ function slugifyHeading(text: string): string {
     .replace(/\s+/g, '-');
 }
 
-/** A link to a note: resolved, missing (dashed, muted) or ambiguous. */
-function NoteLink({ link, links, children }: { link: WrittenLink; links: PreviewLinks; children: ReactNode }) {
-  const status = links.statusOf(link);
-  return (
-    <a
-      href="#"
-      className={`markdown-preview__link markdown-preview__note-link markdown-preview__note-link--${status}`}
-      data-doku-link={link.kind}
-      data-link-status={status}
-      title={status === 'missing' ? links.labels.missing : undefined}
-      onClick={(event) => {
-        event.preventDefault();
-        links.hover(null, null);
-        links.activate(link, { newPane: event.shiftKey });
-      }}
-      onMouseEnter={(event) => links.hover(link, event.currentTarget)}
-      onMouseLeave={() => links.hover(null, null)}
-      onFocus={(event) => links.hover(link, event.currentTarget)}
-      onBlur={() => links.hover(null, null)}
-    >
-      {children}
-    </a>
-  );
+/** A URI-encoded fence word, or the word as written when it does not decode. */
+function safeDecode(text: string): string {
+  try {
+    return decodeURIComponent(text);
+  } catch {
+    return text;
+  }
 }

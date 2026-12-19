@@ -198,6 +198,10 @@ function AppShell({
   onOperationalReady,
 }: AppShellProps) {
   const dict = useDict();
+  // Once opened, the guide stays mounted so closing can play its exit
+  // animation instead of vanishing with the unmount.
+  const [guideMounted, setGuideMounted] = useState(guideOpen);
+  if (guideOpen && !guideMounted) setGuideMounted(true);
   const quickResumeDocument = useMemo(
     () =>
       settings.launcher.recentDocuments.find(
@@ -290,7 +294,7 @@ function AppShell({
           {infoOpen ? <InfoDialog open={infoOpen} onClose={onCloseInfo} /> : null}
         </Suspense>
         <Suspense fallback={null}>
-          {guideOpen ? <GuideDialog open={guideOpen} onClose={onCloseGuide} /> : null}
+          {guideMounted ? <GuideDialog open={guideOpen} onClose={onCloseGuide} /> : null}
         </Suspense>
         <Suspense fallback={null}>
           {supportPromptOpen ? (

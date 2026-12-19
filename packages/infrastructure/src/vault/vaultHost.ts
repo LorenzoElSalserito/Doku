@@ -10,14 +10,42 @@
 import type {
   BacklinkHit,
   IndexStatus,
+  BlockIdAssignRequest,
+  CardReviewRequest,
+  PdfHighlightAddRequest,
+  PdfHighlightRemoveRequest,
+  HistoryListResponse,
+  HistoryVersionRequest,
+  TrashEntryData,
+  PdfHighlightsResponse,
+  CardScheduleData,
+  CardsRequest,
+  CardsResponse,
+  GraphData,
+  JournalEntry,
   LinkMentionRequest,
   LinkResolution,
   NoteDetail,
   NoteSummary,
   RenamePlan,
   RenameResult,
-  SearchHit,
+  ReplacePlan,
+  ReplaceResult,
+  NoteSearchResult,
+  NoteWarning,
+  PropertyCatalog,
+  TagCount,
+  TaggedNote,
+  TaskItem,
+  TaskSetRequest,
+  PlanningSetRequest,
+  PropertySetRequest,
+  QueryRequest,
+  QueryResponse,
+  SavedView,
+  Transclusion,
   UnlinkedHit,
+  VaultConfig,
   VaultChange,
 } from '@doku/application';
 import type { WorkspaceNode } from '@doku/schemas';
@@ -45,14 +73,52 @@ export interface VaultMethods {
     args: [path: string, focus: { heading?: string | null; blockId?: string | null }];
     result: { path: string; title: string; text: string };
   };
+  transclude: {
+    args: [path: string, focus: { heading?: string | null; blockId?: string | null }];
+    result: Transclusion | null;
+  };
   resolveLinks: { args: [from: string, links: { kind: string; target: string }[]]; result: LinkResolution[] };
   linkMention: { args: [request: LinkMentionRequest]; result: void };
+  read: { args: [path: string]; result: { path: string; title: string; content: string } };
+  openJournal: { args: [date: string, locale?: string]; result: { path: string; created: boolean } };
+  setTask: { args: [request: TaskSetRequest]; result: { content: string } };
+  setProperty: { args: [request: PropertySetRequest]; result: { content: string } };
+  setPlanning: { args: [request: PlanningSetRequest]; result: { content: string } };
   planRename: { args: [from: string, to: string]; result: RenamePlan };
   rename: { args: [from: string, to: string]; result: RenameResult };
-  search: { args: [query: string, limit: number]; result: SearchHit[] };
+  planReplace: { args: [query: string, replacement: string]; result: ReplacePlan };
+  replace: { args: [query: string, replacement: string, paths: string[] | null]; result: ReplaceResult };
+  search: { args: [query: string, limit: number]; result: NoteSearchResult[] };
+  tags: { args: []; result: TagCount[] };
+  tagged: { args: [tag: string]; result: TaggedNote[] };
+  properties: { args: []; result: PropertyCatalog };
+  warnings: { args: []; result: NoteWarning[] };
+  tasks: { args: []; result: TaskItem[] };
+  journals: { args: []; result: JournalEntry[] };
+  graph: { args: []; result: GraphData };
+  cards: { args: [request: CardsRequest]; result: CardsResponse };
+  reviewCard: { args: [request: CardReviewRequest]; result: CardScheduleData };
+  assignBlockId: { args: [request: BlockIdAssignRequest]; result: { id: string; content: string } };
+  setAside: { args: [path: string]; result: { path: string } };
+  readPdf: { args: [path: string]; result: Uint8Array };
+  pdfHighlights: { args: [path: string]; result: PdfHighlightsResponse };
+  addPdfHighlight: { args: [request: PdfHighlightAddRequest]; result: { id: string; note: string } };
+  removePdfHighlight: { args: [request: PdfHighlightRemoveRequest]; result: void };
+  historyEnable: { args: [request: { enabled: boolean; autoCommit: boolean; root: string | null }]; result: void };
+  historyRecord: { args: [path: string]; result: void };
+  historyList: { args: [path: string]; result: HistoryListResponse };
+  historyRead: { args: [request: HistoryVersionRequest]; result: { content: string } };
+  historyRestore: { args: [request: HistoryVersionRequest]; result: { content: string } };
+  trashPut: { args: [path: string]; result: TrashEntryData };
+  trashList: { args: []; result: TrashEntryData[] };
+  trashRestore: { args: [id: string]; result: { path: string } };
+  trashPurge: { args: [id: string | null]; result: void };
+  query: { args: [request: QueryRequest]; result: QueryResponse };
+  views: { args: []; result: SavedView[] };
   tree: { args: []; result: WorkspaceNode[] };
+  config: { args: []; result: VaultConfig };
   createEntry: {
-    args: [parent: string, name: string, kind: 'markdown' | 'directory'];
+    args: [parent: string, name: string, kind: 'markdown' | 'canvas' | 'directory', content?: string, locale?: string];
     result: string;
   };
 }
@@ -107,25 +173,99 @@ export async function dispatchVaultRequest(
       return service.vocabulary();
     case 'blocks':
       return service.blocks(args[0] as string, args[1] as number);
+    case 'transclude':
+      return service.transclude(args[0] as string, args[1] as { heading?: string | null; blockId?: string | null });
     case 'excerpt':
       return service.excerpt(args[0] as string, args[1] as { heading?: string | null; blockId?: string | null });
     case 'resolveLinks':
-      return service.resolveLinks(args[0] as string, args[1] as { kind: string; target: string }[]);
+      return service.resolveLinksWithCanvases(args[0] as string, args[1] as { kind: string; target: string }[]);
     case 'linkMention':
       return service.linkMention(args[0] as LinkMentionRequest);
+    case 'read':
+      return service.read(args[0] as string);
+    case 'openJournal':
+      return service.openJournal(args[0] as string, args[1] as string | undefined);
+    case 'setTask':
+      return service.setTask(args[0] as TaskSetRequest);
+    case 'setProperty':
+      return service.setProperty(args[0] as PropertySetRequest);
+    case 'setPlanning':
+      return service.setPlanning(args[0] as PlanningSetRequest);
     case 'planRename':
       return service.planRename(args[0] as string, args[1] as string);
     case 'rename':
       return service.rename(args[0] as string, args[1] as string);
+    case 'planReplace':
+      return service.planReplace(args[0] as string, args[1] as string);
+    case 'replace':
+      return service.replace(args[0] as string, args[1] as string, args[2] as string[] | null);
     case 'search':
-      return service.search(args[0] as string, args[1] as number);
+      return service.searchNotes(args[0] as string, args[1] as number);
+    case 'tags':
+      return service.tags();
+    case 'tagged':
+      return service.tagged(args[0] as string);
+    case 'properties':
+      return service.properties();
+    case 'warnings':
+      return service.warnings();
+    case 'tasks':
+      return service.tasks();
+    case 'journals':
+      return service.journals();
+    case 'graph':
+      return service.graph();
+    case 'cards':
+      return service.cards(args[0] as CardsRequest);
+    case 'reviewCard':
+      return service.reviewCard(args[0] as CardReviewRequest);
+    case 'assignBlockId':
+      return service.assignBlockId(args[0] as BlockIdAssignRequest);
+    case 'setAside':
+      return service.setAside(args[0] as string);
+    case 'readPdf':
+      return service.readPdf(args[0] as string);
+    case 'pdfHighlights':
+      return service.pdfHighlights(args[0] as string);
+    case 'addPdfHighlight':
+      return service.addPdfHighlight(args[0] as PdfHighlightAddRequest);
+    case 'removePdfHighlight':
+      return service.removePdfHighlight(args[0] as PdfHighlightRemoveRequest);
+    case 'historyEnable': {
+      const request = args[0] as { enabled: boolean; autoCommit: boolean; root: string | null };
+      return service.historyEnable(request.enabled, request.autoCommit, request.root);
+    }
+    case 'historyRecord':
+      return service.historyRecord(args[0] as string);
+    case 'historyList':
+      return service.historyList(args[0] as string);
+    case 'historyRead':
+      return service.historyRead(args[0] as HistoryVersionRequest);
+    case 'historyRestore':
+      return service.historyRestore(args[0] as HistoryVersionRequest);
+    case 'trashPut':
+      return service.trashPut(args[0] as string);
+    case 'trashList':
+      return service.trashList();
+    case 'trashRestore':
+      return service.trashRestore(args[0] as string);
+    case 'trashPurge':
+      return service.trashPurge(args[0] as string | null);
+    case 'query':
+      return service.query(args[0] as QueryRequest);
+    case 'views':
+      return service.views();
     case 'tree':
       return service.tree();
+    case 'config':
+      return service.config();
     case 'createEntry':
       return service.createEntry(
         args[0] as string,
         args[1] as string,
         args[2] as 'markdown' | 'directory',
+        args[3] as string | undefined,
+        args[4] as string | undefined,
       );
     default:
       throw new VaultError('index-failed');

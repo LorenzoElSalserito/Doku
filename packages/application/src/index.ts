@@ -4,5 +4,6 @@ export * from './contracts/documents.js';
 export * from './contracts/export.js';
 export * from './contracts/branding.js';
 export * from './contracts/features.js';
+export * from './contracts/commands.js';
 export * from './contracts/vault.js';
 export * from './support/supportPrompt.js';

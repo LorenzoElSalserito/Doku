@@ -10,5 +10,6 @@ export interface PreviewLinks {
   activate: (link: WrittenLink, options: { newPane: boolean }) => void;
   /** Pointer or focus on a link (null when it leaves), for the preview popover. */
   hover: (link: WrittenLink | null, anchor: HTMLElement | null) => void;
-  labels: { missing: string };
+  /** `pdfPage` ("Page {{page}}") names the page of a link to a PDF. */
+  labels: { missing: string; pdfPage?: string };
 }

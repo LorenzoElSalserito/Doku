@@ -10,8 +10,8 @@ const {
 } = require('./helpers/dokuApp.cjs');
 
 /**
- * The in-app Guide: ten sections with icons (the vault one shows because
- * the released `vault` flag is on by default), search with a live count,
+ * The in-app Guide: twenty-one sections with icons (the vault, search,
+ * properties, outline, journal, queries, templates, graph, flashcards, canvas, PDF and history ones show because their released flags are on by default), search with a live count,
  * shortcuts as a keyboard table, live rendering of the visual-block examples,
  * the full manual with a sticky outline — and a dialog whose scrollbars stay
  * inside the card.
@@ -26,6 +26,17 @@ const SECTION_TITLES = [
   'Typography, theme and zoom',
   'Workspace, panels and data',
   'Vault, links and references',
+  'Search and command palette',
+  'Properties, tags and namespaces',
+  'Outline and blocks',
+  'Journal, tasks and agenda',
+  'Queries and views',
+  'Templates and snippets',
+  'Graph',
+  'Flashcards',
+  'Canvas',
+  'PDF',
+  'History and trash',
   'Shortcuts and rhythm',
   'Markdown manual',
 ];
@@ -81,7 +92,7 @@ test.describe('Guide Center', () => {
         await expect(items.nth(index).locator('.guide-center__nav-title')).toHaveText(title);
         await expect(items.nth(index).locator('svg[data-icon]')).toBeVisible();
       }
-      await expect(dialog.getByText('10 sections')).toBeVisible();
+      await expect(dialog.getByText('21 sections')).toBeVisible();
 
       // Markdown basics was previously defined but never shown: now it is.
       await items.nth(2).click();
@@ -190,6 +201,14 @@ test.describe('Guide Center', () => {
       await page.setViewportSize({ width: 1100, height: 620 });
 
       await openGuide(page);
+      // The guide covers the window, leaving a thin frame of the app around it.
+      // Layout size, not the bounding box: the opening animation scales it.
+      const box = await page.evaluate(() => {
+        const dialog = document.querySelector('dialog[open]');
+        return { width: dialog.offsetWidth, height: dialog.offsetHeight };
+      });
+      expect(box.width).toBeGreaterThan(1100 - 40);
+      expect(box.height).toBeGreaterThan(620 - 40);
       let owners = await readScrollOwners(page);
       expect(owners.dialogScrolls).toBe(false);
       expect(owners.dialogOverflowY).toBe('visible');

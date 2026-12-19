@@ -1,6 +1,196 @@
 {
   "releases": [
     {
+      "version": "0.3.16",
+      "date": "Sat, 19 Dec 2026 06:00:00 +0100",
+      "distribution": "unstable",
+      "urgency": "medium",
+      "maintainer": "Lorenzo DM <commercial.lorenzodm@gmail.com>",
+      "entries": [
+        "Added: PDF viewer. Click a PDF in the vault panel, or follow a link to it, and it opens over the editor: pages drawn as you scroll, text you can select and copy, zoom, fit to width and a page box to jump to any page. PDFs up to 200 MB open.",
+        "Added: Search inside a PDF (Ctrl+F) counts the matches across all pages and steps through them; the side panel shows the PDF's outline.",
+        "Added: Highlights. Select text and choose Highlight (or press H), draw an area around a figure or a table, or find text and highlight the match from the keyboard; pick one of five colors.",
+        "Added: Highlights are saved as a note next to the PDF (Paper.annotations.md): one line per highlight, with a link back to its page, so they show up in search, backlinks and the graph like any other note. Write your own thoughts under a highlight's line; removing the line from that note removes the highlight.",
+        "Added: Removing a highlight from the viewer keeps a copy of the note in the vault history first, and the lines you wrote under it stay in the note.",
+        "Added: Link to a page of a PDF with [[Paper.pdf#page=12]]: the viewer opens at that page. Such links read \"Paper.pdf › Page 12\" in the preview and in backlinks; a link to a PDF that is not in the vault says so instead of offering to create a note.",
+        "Added: Invert colors makes a light PDF comfortable to read in a dark theme.",
+        "Changed: Escape in a full-screen view first closes an open menu or color picker, and only then the view.",
+        "Changed: The PDF viewer is on for everyone; it can be turned off in Preferences → Preview features.",
+        "Added: Guide: new section \"PDF\", shown when the PDF viewer is on."
+      ]
+    },
+    {
+      "version": "0.3.15",
+      "date": "Fri, 18 Dec 2026 23:30:00 +0100",
+      "distribution": "unstable",
+      "urgency": "medium",
+      "maintainer": "Lorenzo DM <commercial.lorenzodm@gmail.com>",
+      "entries": [
+        "Added: Canvas. A canvas is a board where you lay out cards, notes, web pages and groups and join them with arrows. Create one with New canvas in the vault panel or from the command palette; it is saved as a .canvas file in the JSON Canvas format, so Obsidian opens it too.",
+        "Added: On a canvas, double-click (or press N) to add a card written in Markdown, drag a note from the vault panel or pick one from the toolbar to show it, add a web page, and drag from the dot on the side of a card to another card to join them. Double-click a card, a group or an arrow to write in it; drop an arrow on an empty spot to start a new card there.",
+        "Added: Move, resize, group, align and color cards; select several with a drag or with Shift; undo and redo every change. Zoom with Ctrl and the wheel, pan by dragging with Space or the middle button, and fit the whole board with 0.",
+        "Added: Canvases work from the keyboard: Tab moves between cards and then the arrows that join them, the arrow keys move the selected cards and Shift with the arrow keys resizes one, C joins the two selected cards, Enter edits or opens and Delete removes.",
+        "Added: A note that is shown or linked on a canvas lists the canvas among its backlinks, and renaming or moving the note updates the canvas. A canvas is renamed like a note, and the notes that show it follow.",
+        "Added: ![[Board.canvas]] in a note shows the canvas as a picture, in the preview and in PDF exports.",
+        "Added: Save a canvas as a PNG or SVG image.",
+        "Added: A canvas file that cannot be read is kept aside as a .bak copy before anything is written over it.",
+        "Changed: Canvases are on for everyone; they can be turned off in Preferences → Preview features.",
+        "Added: Guide: new section \"Canvas\", shown when canvases are on."
+      ]
+    },
+    {
+      "version": "0.3.14",
+      "date": "Fri, 18 Dec 2026 22:00:00 +0100",
+      "distribution": "unstable",
+      "urgency": "medium",
+      "maintainer": "Lorenzo DM <commercial.lorenzodm@gmail.com>",
+      "entries": [
+        "Added: Flashcards. Add #card to a list item and it becomes a card: its text is the question, the items under it are the answer. Write {{cloze words}} to hide those words until the answer is shown.",
+        "Added: Review flashcards, full screen: one card at a time, Space shows the answer, then answer Forgot, Hard, Good or Easy (keys 1 to 4). Each button shows in how many days the card comes back, and the session ends with a summary.",
+        "Added: Spaced repetition with the SM-2 method. Progress is kept in .doku/cards.json in the vault, never in your notes; a card only gets a block id (^id) the first time you review it, so it keeps its progress when the note is moved or renamed.",
+        "Added: Cards, a new section of the vault panel: cards due today, new cards and all of them, also for each tag, with a button to review them.",
+        "Added: {{cards query}} in a note shows how many of the cards the query finds are due, with a button to review only those.",
+        "Added: PDF exports print cards as ordinary blocks, with the hidden words in place.",
+        "Changed: Flashcards are on for everyone; they can be turned off in Preferences → Preview features.",
+        "Added: Guide: new section \"Flashcards\", shown when flashcards are on."
+      ]
+    },
+    {
+      "version": "0.3.13",
+      "date": "Fri, 18 Dec 2026 20:00:00 +0100",
+      "distribution": "unstable",
+      "urgency": "medium",
+      "maintainer": "Lorenzo DM <commercial.lorenzodm@gmail.com>",
+      "entries": [
+        "Added: Graph. Open Graph in the vault panel, or from the command palette, to see every note of the vault as a dot and every link between two notes as a line. A dot grows with the notes that link to it and takes the color of its folder or of its first tag; point at it to see how many notes link to it and from it, click it to open the note.",
+        "Added: Graph filters: keep one folder or one tag, hide notes without links or daily notes, and show tags as nodes joined to their notes. Color by folder or by tag. The choices stay while the app is open.",
+        "Added: Find in the graph: type to highlight the matching notes, press Enter to open the first one. The graph moves with the arrow keys, zooms with plus and minus, and fits the view with 0.",
+        "Added: Save the graph as a PNG or an SVG image.",
+        "Added: Local graph, a new tab of the right panel: the notes within one, two or three links of the note you are reading, with a button to open the full graph.",
+        "Changed: The vault panel keeps its Journal, Views and Tags sections readable in short windows; only the file list shrinks and scrolls.",
+        "Changed: The graph is on for everyone; it can be turned off in Preferences → Preview features.",
+        "Added: Guide: new section \"Graph\", shown when the graph is on."
+      ]
+    },
+    {
+      "version": "0.3.12",
+      "date": "Fri, 18 Dec 2026 18:00:00 +0100",
+      "distribution": "unstable",
+      "urgency": "medium",
+      "maintainer": "Lorenzo DM <commercial.lorenzodm@gmail.com>",
+      "entries": [
+        "Added: Templates. Any note in the vault's `templates` (or `Templates`) folder is a template. Type `/template` in a note, or choose Insert template in the command palette, to pick one with a live preview; it goes where the caret is, in place of any selected text, after the note's own front matter, and its properties join that front matter (the note's values win). One undo takes it out.",
+        "Added: Template variables, filled in when a template is used: `{{title}}`, `{{date}}` and `{{time}}` with an optional format such as `{{date:dddd D MMMM}}` (month and day names in the app's language), `{{today}}`, `{{yesterday}}` and `{{tomorrow}}` as links to those days, `{{vault}}`, `{{folder}}`, `{{selection}}`, `{{prop:key}}` for a property of the note, `{{uuid}}`, and `{{cursor}}` for where the caret lands. Logseq's `<% today %>`, `<% time %>` and `<% current page %>` work too.",
+        "Added: New note from template, in the command palette: give the note a name, pick a template, and the note is created filled in and opened.",
+        "Added: A template for daily notes and one for each folder, set in the vault's `.doku/config.json` under `templates` (`journal` and `byFolder`). A new daily note, or a new note in that folder, starts from it with its variables filled in.",
+        "Added: Snippets, in Preferences → Snippets: short pieces of text with a name, an optional keyboard shortcut and the same variables as templates. Run one with its shortcut or from the command palette; Preferences warns when a shortcut is already taken, and keeps the editing keys (copy, paste, undo, word moves…) for the editor.",
+        "Changed: The daily note template now fills in its variables instead of being copied as it is (when templates are turned off it is still copied as it is).",
+        "Changed: Templates and snippets are on for everyone; they can be turned off in Preferences → Preview features.",
+        "Added: Guide: new section \"Templates and snippets\", shown when templates are on."
+      ]
+    },
+    {
+      "version": "0.3.11",
+      "date": "Fri, 18 Dec 2026 12:00:00 +0100",
+      "distribution": "unstable",
+      "urgency": "medium",
+      "maintainer": "Lorenzo DM <commercial.lorenzodm@gmail.com>",
+      "entries": [
+        "Added: Queries. In a vault note, `{{query …}}` lists the blocks or notes that match, with the filters Logseq uses: `and`, `or`, `not`, `[[Page]]`, `#tag`, text in quotes, `page`, `namespace`, `task`, `priority`, `property`, `page-property`, `page-tags`, `all-page-tags`, `between`, `sort-by` and `sample`. The results appear in the preview in place of the query, under the note they come from, with the path of parent blocks.",
+        "Added: `doku-query` blocks. A fenced block in YAML chooses what to find (`from: notes`, `blocks`, `tasks` or `cards`), the conditions (`where:` with `=`, `!=`, `<`, `<=`, `>`, `>=`, `contains`, `startswith`, `exists`, `between` and `in`, and dates such as `today`, `+7d` or `start-of-month`), the order, the grouping, the columns and the view.",
+        "Added: Table view. Click a column title to sort by it, drag its edge to resize it, and switch to compact rows. Editing a cell, by double click or with Enter, writes that property into the note of the row, as text, number, date, checkbox or list; the arrow keys move between cells. Long results stay smooth: only the rows on screen are drawn.",
+        "Added: Kanban view. One column for each value of the grouped property, plus one for notes without it, each with its count. Dragging a card to another column, or Alt+← and Alt+→ on it, changes that property in its note.",
+        "Added: Calendar view, by month or by week. Notes and tasks sit on their date; dragging an item to another day, or Alt with the arrow keys, writes the new date, and a click on a day opens its daily note.",
+        "Added: Gallery view. Cards with the first image of each note, its title and a few properties.",
+        "Added: Mistakes in a query are explained in the preview, with the line and column of the note where they are.",
+        "Added: Saved views. Open as note, in the header of a query, saves it as a note of its own in the `Views` folder. A note made of one query is listed under Views in the vault panel.",
+        "Added: PDF exports print every query as its result: a table for table, kanban and gallery views, a list for list and calendar views.",
+        "Changed: Logseq advanced queries (`#+BEGIN_QUERY`) are not run: the preview shows them as code with a note on how to rewrite them.",
+        "Changed: Queries are on for everyone; they can be turned off in Preferences → Preview features.",
+        "Added: Guide: new section \"Queries and views\", shown when queries are on."
+      ]
+    },
+    {
+      "version": "0.3.10",
+      "date": "Thu, 17 Dec 2026 23:00:00 +0100",
+      "distribution": "unstable",
+      "urgency": "medium",
+      "maintainer": "Lorenzo DM <commercial.lorenzodm@gmail.com>",
+      "entries": [
+        "Added: Daily notes. In a vault, Ctrl+Shift+D (⌘⇧D on Mac), or Today in the vault panel, opens today's note in the `journals` folder and creates it when it does not exist yet, from `templates/Journal.md` if the vault has one. The file name follows `\"journal\": { \"format\": \"yyyy-MM-dd\" }` in the vault's `.doku/config.json`; notes named the Logseq way (`yyyy_MM_dd`) are recognised too.",
+        "Added: Journal view. The daily notes one under the other, newest first, read as previews: tasks can be ticked in place, a click on a day's title opens its note, and older days load as you scroll.",
+        "Added: Calendar. The right panel has a Calendar tab with the month: a dot marks days with a daily note and another days with tasks due, red when they are overdue. A click opens that day's note, and the tasks due on the selected day are listed below. The arrow keys, Page Up and Page Down move through days and months.",
+        "Added: Tasks. A block that starts with TODO, DOING, LATER, NOW, WAITING, DONE or CANCELED, or a `- [ ]` checkbox, is a task. Ctrl+Enter (⌘↩ on Mac) cycles the task under the caret: TODO, DOING, DONE, then no marker; with `\"tasks\": { \"workflow\": \"now\" }` in `.doku/config.json` it goes LATER, NOW, DONE. In the editor markers, priorities and dates get a quiet colour.",
+        "Added: In the preview, tasks have a checkbox that marks them done or open again in the file, and priorities (`[#A]`, `[#B]`, `[#C]`) and `SCHEDULED:` / `DEADLINE:` dates are shown as labels, with how far away the date is; a past date of an open task is shown in red with a warning icon.",
+        "Added: Typing `/scheduled` or `/deadline` opens a calendar under the caret; picking a day writes the date under the block, in the format Logseq uses, and Remove the date takes it away.",
+        "Added: Agenda. Every open task of the vault in five groups: overdue, today, the next 7 days, later and without a date, each sorted by date and priority, optionally grouped by note, tag or priority. A click on a task opens its note at that line; the checkbox marks it done in its file. When that note has unsaved changes Doku opens it instead of writing over them.",
+        "Added: Today's daily note ends with \"Deadlines and scheduled\": the open tasks of other notes that are due by today, shown under the note and never written into it.",
+        "Fixed: A note that starts with a list item followed by an empty item no longer gets the first item as its tab title.",
+        "Fixed: Text typed while a note is being saved automatically is no longer lost, and the caret no longer jumps to the start of the line.",
+        "Changed: Journal and tasks are on for everyone; they can be turned off in Preferences → Preview features.",
+        "Added: Guide: new section \"Journal, tasks and agenda\", shown when journal and tasks are on."
+      ]
+    },
+    {
+      "version": "0.3.9",
+      "date": "Thu, 17 Dec 2026 21:00:00 +0100",
+      "distribution": "unstable",
+      "urgency": "medium",
+      "maintainer": "Lorenzo DM <commercial.lorenzodm@gmail.com>",
+      "entries": [
+        "Added: Outline mode. A vault note can be edited as a tree of blocks, as in Logseq: each list item is a block, and the items indented under it are its children. The file stays a plain Markdown list. Notes in the `journals` folder open as outlines; `doku-mode: outline` in the front matter, or `\"defaultMode\": \"outline\"` in the vault's `.doku/config.json`, does the same for other notes. The list button in the toolbar switches mode for the session without changing the file.",
+        "Added: In outline mode, Enter starts a new block, Tab and Shift+Tab indent and outdent a block with its children, Alt+↑/↓ move it among its siblings, and Ctrl+↑/↓ (⌘ on Mac) fold and unfold it. Escape selects the whole block and the arrow keys move the selection. Every change can be undone with Ctrl+Z.",
+        "Added: Each block has a bullet: click it to zoom into the block, with a path above the editor to go back, or drag it to move the block with its children. Blocks that Logseq saved as `collapsed:: true` open folded.",
+        "Added: Copy block reference, in the command palette, gives the block under the caret an id and copies its `((id))` reference. In outline mode, text outside the list stays as written, and a notice offers to convert it into blocks.",
+        "Added: Insert menus. In a vault note, typing `/` at the start of a line or after a space lists tasks (TODO, DOING, LATER, NOW, DONE), the date of today, tomorrow or yesterday, the current time, scheduled and deadline dates, links and embeds, tables, queries, flashcards and every block of the formatting bar, filtered as you type. `<` at the start of a line inserts quotes, code blocks and callouts. The menus also work in document mode and stay closed inside code.",
+        "Added: Block references and embeds in the preview. `((id))` shows the text of the block it points to. `{{embed ((id))}}` and `![[Note#^id]]` show a block with its children, `![[Note]]` and `![[Note#Heading]]` a whole note or a section, framed and headed by the note they come from; a click on the header opens that note. An embed that would contain itself is shown only once.",
+        "Added: Callouts. In the preview of a vault note, quotes that start with `[!NOTE]`, `[!TIP]`, `[!IMPORTANT]`, `[!WARNING]` or `[!CAUTION]`, optionally followed by a title, are drawn as coloured boxes with an icon.",
+        "Added: In PDF exports of a vault note, embeds are printed in full as quotes headed by their note, block references become the block's text with a footnote naming the note, and callouts are printed as quotes headed by their title.",
+        "Fixed: The text shown after a block reference in the editor no longer includes the list marker and the block id.",
+        "Fixed: The rows of the editor's suggestion menus, such as the one that opens after `[[`, are no longer underlined like links.",
+        "Fixed: In windows narrower than 640 pixels the toolbar buttons are slightly narrower, so the More menu always stays inside the window.",
+        "Changed: The outliner is on for everyone; it can be turned off in Preferences → Preview features.",
+        "Added: Guide: new section \"Outline and blocks\" with the outline shortcuts, shown when the outliner is on."
+      ]
+    },
+    {
+      "version": "0.3.8",
+      "date": "Thu, 17 Dec 2026 15:00:00 +0100",
+      "distribution": "unstable",
+      "urgency": "medium",
+      "maintainer": "Lorenzo DM <commercial.lorenzodm@gmail.com>",
+      "entries": [
+        "Added: Properties pane. In a vault, the right panel has a Properties tab that shows the front matter of the open note as rows of names and values, each with an editor for its type: text, number, checkbox, date, date and time, list, link and list of links. Names and values already used in the vault are suggested as you type.",
+        "Added: Editing a property rewrites only that line: the order of the other properties, comments, quotes and list style stay as you wrote them. Add property creates the front matter when the note has none, the bin removes a property, and Ctrl+Z undoes any change from the editor.",
+        "Added: Block properties. With the caret in a block, the pane shows its `key:: value` lines, as Logseq writes them, and lets you edit them. In the preview they appear as a compact row under the block, and `id::` lines are hidden.",
+        "Added: Optional property types for a vault in `.doku/config.json`, under \"properties\": a type for each name and, if you want, a list of allowed values. A value that does not fit gets a warning icon that says why; mistakes in the file itself are shown in the pane.",
+        "Added: Tags. `#tag` in the text and `tags:` in the front matter are the same tag, and `#area/sub` is a child of `#area`. The vault panel has a Tags section with the tree of tags and how many notes carry each one; searching `tag:area` also finds its children.",
+        "Added: Tag page. Clicking a tag, in the tree, in the preview or in the Properties pane, opens a page over the editor with every note and block that carries it, the tagged words highlighted. Parent and child tags are one click away, a block opens its note at that line, and Escape goes back to the editor. No file is created.",
+        "Added: Namespaces. For a note inside folders, the pane shows the folders above it, linked when a note with the same name exists, and the notes in the folder named after the note.",
+        "Changed: In the preview of a vault note, the front matter is shown as a card of names and values instead of raw text, and tags appear as chips.",
+        "Added: The \"Notes with warnings\" count in the vault card opens a list of the notes whose front matter Doku cannot read, with the line; a click opens the note there.",
+        "Changed: Properties and tags are on for everyone; they can be turned off in Preferences → Preview features.",
+        "Added: Guide: new section \"Properties, tags and namespaces\", shown when properties are on."
+      ]
+    },
+    {
+      "version": "0.3.7",
+      "date": "Wed, 16 Dec 2026 15:00:00 +0100",
+      "distribution": "unstable",
+      "urgency": "medium",
+      "maintainer": "Lorenzo DM <commercial.lorenzodm@gmail.com>",
+      "entries": [
+        "Added: Command palette. Ctrl+K (⌘K on Mac), or the magnifier in the toolbar, lists every action of Doku by name with its shortcut: saving, exporting, views, panels, Markdown formatting, vault actions, Guide and Preferences. A few letters are enough, even scattered, and the commands you used last come first.",
+        "Added: Quick switcher. Ctrl+O jumps to any note of the vault by title or alias; when no note has that name, the last row creates it.",
+        "Added: Full-text search of the vault with Ctrl+Shift+F: words in any order, \"exact phrases\" in quotes, `-word` to leave notes out, and the operators `tag:`, `path:`, `prop:key=value`, `task:todo`/`task:done` and `has:link`/`has:image`/…, each of which can be negated. Results show the matching lines with the words highlighted, and Enter opens the note at that line. With an empty field the list of operators appears and a click inserts one.",
+        "Added: Replace across the vault with Ctrl+Shift+H: a preview shows, note by note, the lines before and after; you can leave out single notes, and nothing is written before you confirm. Only whole words are replaced; front matter and links are left untouched (to rename a note, use Rename or move…, which updates its links); a copy of every changed note is kept in `.doku/history` first.",
+        "Added: The palette is driven entirely from the keyboard: arrows and Page Up/Down move through the rows, Tab switches between Commands, Notes and Search, Escape closes it and returns the focus where it was. The shortcuts of each tab also work while the palette is open.",
+        "Changed: Search and the command palette are on for everyone; they can be turned off in Preferences → Preview features.",
+        "Changed: The Guide opens over the whole window, with a centred reading column and a larger text size, and it fades out smoothly when closed (no animation when the system asks for reduced motion). In narrow windows the section list sits above the text.",
+        "Added: Guide: new section \"Search and command palette\" with every shortcut of the palette, shown when search is on."
+      ]
+    },
+    {
       "version": "0.3.6",
       "date": "Mon, 07 Dec 2026 14:24:37 +0100",
       "distribution": "unstable",

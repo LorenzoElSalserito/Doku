@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Link } from '../vault/types';
 import {
+  matchTag,
   normalizeTag,
   parseMarkdownDestination,
   parseWikiInner,
@@ -175,3 +176,17 @@ describe('tags', () => {
     expect(normalizeTag('Cafe\u0301')).toBe('café');
   });
 });
+
+describe('matchTag', () => {
+  it('reads one tag the way the scanner does', () => {
+    expect(matchTag('#Area/Sub rest', 0)).toEqual({ tag: 'area/sub', end: 9 });
+    expect(matchTag('x #[[Two Words]] y', 2)).toEqual({ tag: 'two words', end: 16 });
+    expect(matchTag('#città.', 0)).toEqual({ tag: 'città', end: 6 });
+    expect(matchTag('#123', 0)).toBeNull();
+    expect(matchTag('#a1b2c3', 0)).toBeNull();
+    expect(matchTag('# Heading', 0)).toBeNull();
+    expect(matchTag('#[[unclosed', 0)).toBeNull();
+    expect(matchTag('no hash', 0)).toBeNull();
+  });
+});
+

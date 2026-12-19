@@ -4,16 +4,27 @@ import { RELEASED_FEATURE_FLAGS, applyFeatureReleases } from './features.js';
 import { vaultErrorCodeOf } from './vault.js';
 
 describe('feature releases', () => {
-  it('ships the vault flag with Sprint K1 and the links flag with Sprint K2', () => {
-    expect(RELEASED_FEATURE_FLAGS).toEqual(['vault', 'links']);
+  it('ships the vault, links, search, properties, outline, journal, queries, templates, graph, cards, canvas, pdf and history flags, in that order', () => {
+    expect(RELEASED_FEATURE_FLAGS).toEqual(['vault', 'links', 'search', 'properties', 'outline', 'journal', 'queries', 'templates', 'graph', 'cards', 'canvas', 'pdf', 'history']);
   });
 
   it('turns a released flag on once and records it', () => {
     const next = applyFeatureReleases(DEFAULT_SETTINGS);
     expect(next?.features.vault).toBe(true);
     expect(next?.features.links).toBe(true);
-    expect(next?.featureReleasesApplied).toEqual(['vault', 'links']);
-    expect(next?.features.search).toBe(false);
+    expect(next?.features.search).toBe(true);
+    expect(next?.features.properties).toBe(true);
+    expect(next?.features.outline).toBe(true);
+    expect(next?.features.journal).toBe(true);
+    expect(next?.features.queries).toBe(true);
+    expect(next?.features.templates).toBe(true);
+    expect(next?.features.graph).toBe(true);
+    expect(next?.features.cards).toBe(true);
+    expect(next?.features.canvas).toBe(true);
+    expect(next?.features.pdf).toBe(true);
+    expect(next?.features.history).toBe(true);
+    expect(next?.featureReleasesApplied).toEqual(['vault', 'links', 'search', 'properties', 'outline', 'journal', 'queries', 'templates', 'graph', 'cards', 'canvas', 'pdf', 'history']);
+    expect(next?.features.scripts).toBe(false);
   });
 
   it('applies only the releases a profile has not seen yet', () => {
@@ -25,14 +36,44 @@ describe('feature releases', () => {
     const next = applyFeatureReleases(k1Profile);
     expect(next?.features.vault).toBe(false);
     expect(next?.features.links).toBe(true);
-    expect(next?.featureReleasesApplied).toEqual(['vault', 'links']);
+    expect(next?.features.search).toBe(true);
+    expect(next?.featureReleasesApplied).toEqual(['vault', 'links', 'search', 'properties', 'outline', 'journal', 'queries', 'templates', 'graph', 'cards', 'canvas', 'pdf', 'history']);
   });
 
   it('never overrides a user who later turned the flag off', () => {
     const userChoice = {
       ...DEFAULT_SETTINGS,
-      features: { ...DEFAULT_SETTINGS.features, vault: false, links: false },
-      featureReleasesApplied: ['vault' as const, 'links' as const],
+      features: {
+        ...DEFAULT_SETTINGS.features,
+        vault: false,
+        links: false,
+        search: false,
+        properties: false,
+        outline: false,
+        journal: false,
+        queries: false,
+        templates: false,
+        graph: false,
+        cards: false,
+        canvas: false,
+        pdf: false,
+        history: false,
+      },
+      featureReleasesApplied: [
+        'vault' as const,
+        'links' as const,
+        'search' as const,
+        'properties' as const,
+        'outline' as const,
+        'journal' as const,
+        'queries' as const,
+        'templates' as const,
+        'graph' as const,
+        'cards' as const,
+        'canvas' as const,
+        'pdf' as const,
+        'history' as const,
+      ],
     };
     expect(applyFeatureReleases(userChoice)).toBeNull();
   });

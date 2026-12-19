@@ -67,12 +67,14 @@ function writeOpen(id: string, open: boolean) {
 export function RailSection({ id, title, count, grow = false, className, children }: RailSectionProps) {
   const [open, setOpen] = useState(() => readOpen(id));
   const bodyId = useId();
+  const titleId = useId();
 
   return (
     <section
       className={['doku-rail-section', grow && open && 'doku-rail-section--grow', className]
         .filter(Boolean)
         .join(' ')}
+      aria-labelledby={titleId}
     >
       <div className="doku-rail-section__header">
         <h3 className="doku-rail-section__heading">
@@ -95,7 +97,9 @@ export function RailSection({ id, title, count, grow = false, className, childre
                   : 'doku-rail-section__chevron'
               }
             />
-            <span className="doku-rail-section__title">{title}</span>
+            <span id={titleId} className="doku-rail-section__title">
+              {title}
+            </span>
             {count !== undefined && <span className="doku-rail-section__count">{count}</span>}
           </button>
         </h3>

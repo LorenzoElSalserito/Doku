@@ -6,8 +6,9 @@ import {
   type KeyboardEvent,
   type ReactNode,
 } from 'react';
-import { Icon } from '@doku/ui';
+import { Icon, isMac } from '@doku/ui';
 import type { WorkspaceNode } from '@doku/application';
+import { isCanvasPath, isPdfPath } from '@doku/domain';
 import { useDict } from '../../i18n/I18nProvider.js';
 
 interface WorkspaceExplorerProps {
@@ -21,6 +22,12 @@ interface WorkspaceExplorerProps {
    * present, notes can be dragged; the caller confirms the move (PLAN K2.5).
    */
   onMoveNote?: (filePath: string, folderPath: string | null) => void;
+  /** Canvases on (PRD V2.14): `.canvas` files open, and a button creates one. */
+  onCreateCanvas?: () => void;
+  /** PDFs on (PRD V2.15): `.pdf` files open in the viewer. */
+  onOpenPdf?: (path: string) => void;
+  /** Delete on a focused file or folder moves it to the trash; true once it is there. */
+  onTrash?: (path: string) => Promise<boolean>;
 }
 
 const NOTE_DRAG_TYPE = 'application/x-doku-note';
@@ -32,7 +39,11 @@ export function WorkspaceExplorer({
   onCreateFile,
   onCreateFolder,
   onMoveNote,
+  onCreateCanvas,
+  onOpenPdf,
+  onTrash,
 }: WorkspaceExplorerProps) {
+  const canvases = onCreateCanvas !== undefined;
   const dict = useDict();
   const [expandedPaths, setExpandedPaths] = useState<Record<string, boolean>>({});
   const [focusedPath, setFocusedPath] = useState<string | null>(null);
@@ -66,6 +77,12 @@ export function WorkspaceExplorer({
           <Icon name="folder-plus" size={14} />
           <span>{dict.workspace.workspaceExplorer.newFolder}</span>
         </button>
+        {onCreateCanvas ? (
+          <button type="button" className="workspace-explorer__action" onClick={onCreateCanvas}>
+            <Icon name="easel2" size={14} />
+            <span>{dict.canvas.newCanvas}</span>
+          </button>
+        ) : null}
       </div>
 
       {nodes.length === 0 ? (
@@ -90,6 +107,9 @@ export function WorkspaceExplorer({
               onToggle={toggle}
               onOpenFile={onOpenFile}
               onMoveNote={onMoveNote}
+              canvases={canvases}
+              onOpenPdf={onOpenPdf}
+              onTrash={onTrash}
             />
           ))}
         </div>
@@ -108,6 +128,10 @@ interface WorkspaceExplorerNodeProps {
   onToggle: (path: string) => void;
   onOpenFile: (path: string) => void;
   onMoveNote?: (filePath: string, folderPath: string | null) => void;
+  canvases: boolean;
+  onOpenPdf?: (path: string) => void;
+  /** Delete on a focused file or folder moves it to the trash; true once it is there. */
+  onTrash?: (path: string) => Promise<boolean>;
 }
 
 function WorkspaceExplorerNode({
@@ -120,12 +144,21 @@ function WorkspaceExplorerNode({
   onToggle,
   onOpenFile,
   onMoveNote,
+  canvases,
+  onOpenPdf,
+  onTrash,
 }: WorkspaceExplorerNodeProps) {
   const dict = useDict();
   const isDirectory = node.kind === 'directory';
+  const isCanvas = canvases && node.kind === 'other' && isCanvasPath(node.path);
+  const isPdf = onOpenPdf !== undefined && node.kind === 'other' && isPdfPath(node.path);
   const isExpanded = isDirectory ? (expandedPaths[node.path] ?? true) : false;
   const isActive = activePath === node.path;
-  const label = resolveNodeLabel(node.kind, dict.workspace.workspaceExplorer);
+  const label = isCanvas
+    ? dict.canvas.fileLabel
+    : isPdf
+      ? dict.pdf.fileLabel
+      : resolveNodeLabel(node.kind, dict.workspace.workspaceExplorer);
 
   return (
     <div className="workspace-explorer__node">
@@ -137,6 +170,20 @@ function WorkspaceExplorerNode({
         tabIndex={node.path === tabStop ? 0 : -1}
         data-path={node.path}
         onFocus={() => onFocusPath(node.path)}
+        onKeyDown={
+          onTrash
+            ? (event) => {
+                if (!isTrashKey(event)) return;
+                event.preventDefault();
+                event.stopPropagation();
+                const neighbour = neighbourOf(event.currentTarget);
+                void onTrash(node.path).then((moved) => {
+                  if (moved) neighbour?.focus();
+                });
+              }
+            : undefined
+        }
+        aria-keyshortcuts={onTrash ? (isMac() ? 'Meta+Backspace Delete' : 'Delete') : undefined}
         className={`workspace-explorer__item${isActive ? ' workspace-explorer__item--active' : ''}`}
         style={{ '--explorer-depth': depth } as CSSProperties}
         onClick={() => {
@@ -145,8 +192,10 @@ function WorkspaceExplorerNode({
             return;
           }
 
-          if (node.kind === 'markdown') {
+          if (node.kind === 'markdown' || isCanvas) {
             onOpenFile(node.path);
+          } else if (isPdf) {
+            onOpenPdf(node.path);
           }
         }}
         title={`${label}: ${node.name}`}
@@ -155,7 +204,8 @@ function WorkspaceExplorerNode({
           onMoveNote && node.kind === 'markdown'
             ? (event) => {
                 event.dataTransfer.setData(NOTE_DRAG_TYPE, node.path);
-                event.dataTransfer.effectAllowed = 'move';
+                // Moved onto a folder, or copied onto a canvas.
+                event.dataTransfer.effectAllowed = 'copyMove';
               }
             : undefined
         }
@@ -168,7 +218,13 @@ function WorkspaceExplorerNode({
           {isDirectory ? <Icon name="chevron-right" size={10} /> : null}
         </span>
         <span className="workspace-explorer__icon" aria-hidden="true">
-          {iconForNode(node.kind, isExpanded)}
+          {isCanvas ? (
+            <Icon name="easel2" size={14} />
+          ) : isPdf ? (
+            <Icon name="file-earmark-pdf" size={14} />
+          ) : (
+            iconForNode(node.kind, isExpanded)
+          )}
         </span>
         <span className="workspace-explorer__name">{node.name}</span>
       </button>
@@ -187,6 +243,9 @@ function WorkspaceExplorerNode({
               onToggle={onToggle}
               onOpenFile={onOpenFile}
               onMoveNote={onMoveNote}
+              canvases={canvases}
+              onOpenPdf={onOpenPdf}
+              onTrash={onTrash}
             />
           ))}
         </div>
@@ -269,8 +328,9 @@ function visiblePaths(nodes: WorkspaceNode[], expanded: Record<string, boolean>)
 /**
  * WAI-ARIA tree keys: ↑ ↓ Home End move, → opens a folder or enters it,
  * ← closes it or goes to the parent. Enter and Space stay native (click).
+ * Works on any tree whose rows carry `data-path` (the tag tree too).
  */
-function handleTreeKeyDown(event: KeyboardEvent<HTMLElement>, toggle: (path: string) => void): void {
+export function handleTreeKeyDown(event: KeyboardEvent<HTMLElement>, toggle: (path: string) => void): void {
   const current = (event.target as HTMLElement).closest<HTMLElement>('[role="treeitem"]');
   if (!current) return;
   const items = [...event.currentTarget.querySelectorAll<HTMLElement>('[role="treeitem"]')];
@@ -309,4 +369,21 @@ function handleTreeKeyDown(event: KeyboardEvent<HTMLElement>, toggle: (path: str
   }
   event.preventDefault();
   next?.focus();
+}
+
+/** Delete moves a tree item to the trash; on macOS, whose laptops have no Delete key, Cmd+Backspace too. */
+function isTrashKey(event: KeyboardEvent): boolean {
+  if (event.altKey || event.shiftKey || event.ctrlKey) return false;
+  if (event.key === 'Delete') return !event.metaKey;
+  return event.key === 'Backspace' && event.metaKey && isMac();
+}
+
+/** Keeps the keyboard in the tree: the item after the one leaving it (or the one before), to focus once it has gone. */
+function neighbourOf(item: HTMLElement): HTMLElement | undefined {
+  const tree = item.closest('[role="tree"]');
+  if (!tree) return undefined;
+  const items = [...tree.querySelectorAll<HTMLElement>('[role="treeitem"]')];
+  const index = items.indexOf(item);
+  const below = items.slice(index + 1).find((candidate) => !item.parentElement?.contains(candidate));
+  return below ?? items[index - 1];
 }

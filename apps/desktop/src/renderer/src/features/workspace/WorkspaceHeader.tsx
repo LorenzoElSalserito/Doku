@@ -1,4 +1,5 @@
-import { Icon, IconButton, Menu, SegmentedControl, type SegmentedOption } from '@doku/ui';
+import { commandShortcut } from '@doku/application';
+import { Icon, IconButton, Menu, SegmentedControl, type MenuEntry, type SegmentedOption } from '@doku/ui';
 import type { DocumentSummary, Settings } from '@doku/application';
 import { useDict } from '../../i18n/I18nProvider.js';
 import { DocumentTabs } from './DocumentTabs.js';
@@ -39,10 +40,17 @@ interface WorkspaceHeaderProps {
   onViewModeChange: (mode: ViewMode) => void;
   onSave: () => void;
   onSaveAs: () => void;
-  onExport: () => void;
+  /** Extra entries for the open note (history, trash), after Save as. */
+  noteMenuEntries?: MenuEntry[];
+  /** PDF export; absent for a canvas, which saves itself as an image from its own toolbar. */
+  onExport?: () => void;
   onOpenGuide: () => void;
+  /** Opens the command palette; absent while the `search` feature is off. */
+  onOpenPalette?: () => void;
   onOpenSettings: () => void;
   onOpenInfo: () => void;
+  /** Outline mode switch of the open note; absent outside a vault note. */
+  outlineToggle?: { on: boolean; label: string; onToggle: () => void };
 }
 
 /**
@@ -71,10 +79,13 @@ export function WorkspaceHeader({
   onViewModeChange,
   onSave,
   onSaveAs,
+  noteMenuEntries = [],
   onExport,
   onOpenGuide,
+  onOpenPalette,
   onOpenSettings,
   onOpenInfo,
+  outlineToggle,
 }: WorkspaceHeaderProps) {
   const dict = useDict();
 
@@ -168,12 +179,34 @@ export function WorkspaceHeader({
               ariaLabel={dict.workspace.previewEyebrow}
               idPrefix="workspace-mode"
             />
+            {outlineToggle ? (
+              <IconButton
+                label={outlineToggle.label}
+                shortcut={commandShortcut('view.outline')}
+                aria-pressed={outlineToggle.on}
+                className="workspace__outline-toggle"
+                onClick={outlineToggle.onToggle}
+              >
+                <Icon name="list-nested" size={16} />
+              </IconButton>
+            ) : null}
           </div>
 
           <div className="workspace__action-group workspace__action-group--primary">
-            <IconButton label={dict.workspace.export} onClick={onExport}>
-              <ExportIcon />
-            </IconButton>
+            {onOpenPalette ? (
+              <IconButton
+                label={dict.commands.labels['search.commands']}
+                shortcut={commandShortcut('search.commands')}
+                onClick={onOpenPalette}
+              >
+                <Icon name="search" size={16} />
+              </IconButton>
+            ) : null}
+            {onExport ? (
+              <IconButton label={dict.workspace.export} onClick={onExport}>
+                <ExportIcon />
+              </IconButton>
+            ) : null}
           </div>
         </div>
 
@@ -193,23 +226,24 @@ export function WorkspaceHeader({
           align="end"
           className="workspace__more"
           entries={[
-            { kind: 'item', key: 'save', label: dict.workspace.save, icon: 'floppy', shortcut: 'Mod+S', onSelect: onSave },
+            { kind: 'item', key: 'save', label: dict.workspace.save, icon: 'floppy', shortcut: commandShortcut('file.save'), onSelect: onSave },
             {
               kind: 'item',
               key: 'save-as',
               label: dict.workspace.saveAs,
               icon: 'copy',
-              shortcut: 'Mod+Shift+S',
+              shortcut: commandShortcut('file.saveAs'),
               onSelect: onSaveAs,
             },
+            ...(noteMenuEntries.length > 0 ? [{ kind: 'separator' as const, key: 'sep-note' }, ...noteMenuEntries] : []),
             { kind: 'separator', key: 'sep' },
-            { kind: 'item', key: 'guide', label: dict.workspace.guide, icon: 'book', shortcut: 'F1', onSelect: onOpenGuide },
+            { kind: 'item', key: 'guide', label: dict.workspace.guide, icon: 'book', shortcut: commandShortcut('app.guide'), onSelect: onOpenGuide },
             {
               kind: 'item',
               key: 'settings',
               label: dict.workspace.settings,
               icon: 'gear',
-              shortcut: 'Mod+,',
+              shortcut: commandShortcut('app.settings'),
               onSelect: onOpenSettings,
             },
             { kind: 'item', key: 'info', label: dict.workspace.info, icon: 'info-circle', onSelect: onOpenInfo },

@@ -175,13 +175,13 @@ export const DocumentOperationResultSchema = z.object({
 export type DocumentOperationResult = z.infer<typeof DocumentOperationResultSchema>;
 
 /**
- * A visual block (Mermaid, Markmap, chart) rendered by the app, captured so
+ * A visual block (Mermaid, Markmap, chart, canvas) rendered by the app, captured so
  * the PDF shows the same picture as the preview. `index` is the position of
  * the block among the document's visual code fences, in source order.
  */
 export const PdfExportVisualAssetSchema = z.object({
   index: z.number().int().nonnegative(),
-  kind: z.enum(['mermaid', 'markmap', 'chart']),
+  kind: z.enum(['mermaid', 'markmap', 'chart', 'canvas']),
   /** Standalone SVG markup. */
   svg: z.string().min(1).optional(),
   /** Base64 PNG (no data-URL prefix), rasterised at 2× for print. */
@@ -215,6 +215,21 @@ export const PdfExportResultSchema = z.object({
   exportedAt: z.string().min(1),
 });
 export type PdfExportResult = z.infer<typeof PdfExportResultSchema>;
+
+/** An image saved through a save dialog (the graph view: PRD V2.13). */
+export const ImageExportRequestSchema = z.object({
+  format: z.enum(['png', 'svg']),
+  /** Suggested file name, without extension. */
+  name: z.string().min(1).max(200),
+  /** SVG markup, or base64 PNG without the data-URL prefix (at most 64 MB). */
+  data: z.string().min(1).max(64 * 1024 * 1024),
+});
+export type ImageExportRequest = z.infer<typeof ImageExportRequestSchema>;
+
+/** Where the image went; null when the dialog was cancelled. */
+export interface ImageExportResult {
+  outputPath: string | null;
+}
 
 export const WorkspaceLayoutSchema = z.object({
   leftPanelWidth: z.number().min(220).max(420),
@@ -291,6 +306,16 @@ export const SupportPromptStateSchema = z.object({
 });
 export type SupportPromptState = z.infer<typeof SupportPromptStateSchema>;
 
+/** A text the user inserts often (PRD V2.11): a name in the palette, an optional shortcut, a body with template variables. */
+export const SnippetSchema = z.object({
+  id: z.string().min(1).max(64),
+  name: z.string().trim().min(1).max(120),
+  /** Canonical shortcut ("Mod+Alt+1"), or null. */
+  shortcut: z.string().min(1).max(64).nullable(),
+  body: z.string().max(20_000),
+});
+export type Snippet = z.infer<typeof SnippetSchema>;
+
 export const SettingsSchema = z.object({
   language: LanguageSchema,
   theme: ThemePreferenceSchema,
@@ -316,6 +341,7 @@ export const SettingsSchema = z.object({
   featureReleasesApplied: z.array(FeatureFlagIdSchema).default([]),
   vault: VaultSettingsSchema.default(DEFAULT_VAULT_SETTINGS),
   supportPrompt: SupportPromptStateSchema.default({ lastShownMonth: null }),
+  snippets: z.array(SnippetSchema).max(200).default([]),
 });
 export type Settings = z.infer<typeof SettingsSchema>;
 
@@ -345,6 +371,7 @@ export const DEFAULT_SETTINGS: Settings = {
   featureReleasesApplied: [],
   vault: DEFAULT_VAULT_SETTINGS,
   supportPrompt: { lastShownMonth: null },
+  snippets: [],
 };
 
 export const SettingsPatchSchema = SettingsSchema.partial();

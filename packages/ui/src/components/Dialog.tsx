@@ -29,6 +29,9 @@ export function Dialog({
   useEffect(() => {
     const node = ref.current;
     if (!node) return;
+    // A dialog that animates out stays on screen for a moment after closing:
+    // out of reach of keyboard, pointer and assistive technology meanwhile.
+    node.inert = !open;
     if (open && !node.open) {
       lastFocusedElementRef.current =
         document.activeElement instanceof HTMLElement ? document.activeElement : null;
@@ -66,6 +69,7 @@ export function Dialog({
       className={className ? `doku-dialog ${className}` : 'doku-dialog'}
       role="dialog"
       aria-modal="true"
+      aria-hidden={open ? undefined : true}
       aria-label={ariaLabel}
       aria-labelledby={ariaLabel ? undefined : titleId}
       aria-describedby={subtitle ? subtitleId : undefined}

@@ -598,6 +598,35 @@
   --color-warning: #8a5a00;
   --color-success: #3a7554;
 
+  /* Graph groups (folders or tags): >= 3:1 on every surface (WCAG 1.4.11). */
+  --color-graph-1: #0070a4;
+  --color-graph-2: #b3541e;
+  --color-graph-3: #2f7d4f;
+  --color-graph-4: #8a4fb3;
+  --color-graph-5: #a8326e;
+  --color-graph-6: #1f7f86;
+  --color-graph-7: #8a6a00;
+  --color-graph-8: #5b6bbf;
+
+  /* Canvas preset colours (JSON Canvas "1"-"6": red, orange, yellow, green, cyan, purple):
+     borders, edges and 8% tints; >= 3:1 on every surface (WCAG 1.4.11). */
+  --color-canvas-1: #ac4536;
+  --color-canvas-2: #b3541e;
+  --color-canvas-3: #8a6a00;
+  --color-canvas-4: #2f7d4f;
+  --color-canvas-5: #1f7f86;
+  --color-canvas-6: #8a4fb3;
+
+  /* PDF highlight marks: drawn on the PDF's paper (light in both themes, inverted on request),
+     so one set serves both themes; swatches carry a strong border for >= 3:1 (WCAG 1.4.11). */
+  --pdf-mark-yellow: #ffd23f;
+  --pdf-mark-green: #7bd88f;
+  --pdf-mark-blue: #6cb8ff;
+  --pdf-mark-red: #ff8a80;
+  --pdf-mark-purple: #c49bff;
+  --pdf-paper: #ffffff;
+  --pdf-paper-inverted: #141414;
+
   /* Neutral interaction fills ("paper and ink": accent only marks state).
      Secondary text stays >= 4.5:1 on them; muted text never sits on a hover
      over base. */
@@ -646,6 +675,22 @@
   --color-danger-soft: rgba(216, 122, 106, 0.15);
   --color-warning: #e0b25c;
   --color-success: #6ea382;
+
+  --color-graph-1: #66cfff;
+  --color-graph-2: #f4a261;
+  --color-graph-3: #6fcf97;
+  --color-graph-4: #c39bea;
+  --color-graph-5: #f28cbb;
+  --color-graph-6: #5fd3d6;
+  --color-graph-7: #e0c35a;
+  --color-graph-8: #9fb0ff;
+
+  --color-canvas-1: #e8907f;
+  --color-canvas-2: #f4a261;
+  --color-canvas-3: #e0c35a;
+  --color-canvas-4: #6fcf97;
+  --color-canvas-5: #5fd3d6;
+  --color-canvas-6: #c39bea;
 
   --color-fill-hover: rgba(255, 255, 255, 0.05);
   --color-fill-pressed: rgba(255, 255, 255, 0.09);

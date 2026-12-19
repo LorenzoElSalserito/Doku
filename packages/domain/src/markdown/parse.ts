@@ -40,7 +40,7 @@ const PRIORITY_RE = /\[#([ABC])\]/;
 const PLANNING_RE = /\b(SCHEDULED|DEADLINE):[ \t]*<(\d{4})-(\d{2})-(\d{2})[^>\n]*>/g;
 const BLOCK_ID_TAIL_RE = /(?:^|[ \t])\^([A-Za-z0-9-]+)[ \t]*$/;
 const NEEDS_COLLAPSE_RE = /\s\s|[^\S ]/;
-const CARD_TAG_RE = /(^|[ \t])#card(?![\p{L}\p{N}\p{M}_\-/])/giu;
+const CARD_TAG_RE = /(^|[ \t])#(?:card(?![\p{L}\p{N}\p{M}_\-/])|\[\[card\]\])/giu;
 
 /**
  * GitHub-style slug: lower case, characters other than letters, marks,
@@ -259,6 +259,17 @@ function stringsOf(value: unknown, splitSpaces: boolean): string[] {
   return [];
 }
 
+/** Normalized tags written in front matter `tags:` or `tag:` (list, or words split on commas and spaces). */
+export function frontmatterTags(properties: readonly Property[]): string[] {
+  return properties
+    .filter((p) => {
+      const key = normalizePropertyKey(p.key);
+      return key === 'tags' || key === 'tag';
+    })
+    .flatMap((p) => stringsOf(p.value, true).map(normalizeTag))
+    .filter((t) => t !== '');
+}
+
 /**
  * Parses a note. `path` is vault-relative (`\` is accepted and turned into
  * `/`); the title is the file name without extension. Never throws.
@@ -273,13 +284,11 @@ export function parseNote(path: string, source: string): Note {
     headings: [],
     slugs: new Map(),
   };
-  const tags: string[] = [];
+  const tags = frontmatterTags(fm.properties);
   const aliases: string[] = [];
   for (let k = 0; k < fm.properties.length; k++) {
     const p = fm.properties[k]!;
     const key = normalizePropertyKey(p.key);
-    if (key === 'tags' || key === 'tag')
-      for (const t of stringsOf(p.value, true)) tags.push(normalizeTag(t));
     if (key === 'aliases' || key === 'alias')
       for (const a of stringsOf(p.value, false)) aliases.push(a);
     if (p.type === 'link' || p.type === 'linkList' || p.type === 'list') {

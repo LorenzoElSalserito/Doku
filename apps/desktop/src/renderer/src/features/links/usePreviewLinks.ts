@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { LinkResolution } from '@doku/application';
+import { blockRefText } from '@doku/domain';
 import { useDict } from '../../i18n/I18nProvider.js';
 import { extractLinkTargets, linkKey, type WrittenLink } from './linkSyntax.js';
 import type { LinkStatus, PreviewLinks } from './previewLinks.js';
@@ -20,6 +21,8 @@ interface PreviewLinksInput {
   openNote: (path: string) => void;
   createNote: (name: string) => Promise<void>;
   notify: (message: string | null) => void;
+  /** Opens a resolved link to a PDF at its page (`#page=3&hl=id`); false when PDFs do not open. */
+  openPdf?: (path: string, fragment: string | null) => boolean;
 }
 
 const RESOLVE_DELAY_MS = 250;
@@ -29,13 +32,14 @@ const RESOLVE_DELAY_MS = 250;
  * short pause in typing, and again when the vault changes), what a click on
  * a link does, and which link is hovered (PLAN K2.3).
  */
-export function usePreviewLinks({ notePath, content, openNote, createNote, notify }: PreviewLinksInput): {
+export function usePreviewLinks({ notePath, content, openNote, createNote, notify, openPdf }: PreviewLinksInput): {
   links: PreviewLinks | undefined;
   editorLinks: EditorLinkSource | null;
   hovered: HoveredLink | null;
   resolutions: ReadonlyMap<string, LinkResolution>;
 } {
-  const copy = useDict().links;
+  const dict = useDict();
+  const copy = dict.links;
   const [resolutions, setResolutions] = useState<ReadonlyMap<string, LinkResolution>>(new Map());
   const [hovered, setHovered] = useState<HoveredLink | null>(null);
   const [vaultRevision, setVaultRevision] = useState(0);
@@ -88,7 +92,7 @@ export function usePreviewLinks({ notePath, content, openNote, createNote, notif
       missing.map(([key, resolution]) =>
         window.doku.index
           .excerpt({ path: (resolution as { path: string }).path, blockId: key.slice(9) })
-          .then((excerpt) => [key.slice(9), excerpt.text.replace(/\s+/g, ' ').trim()] as const)
+          .then((excerpt) => [key.slice(9), blockRefText(excerpt.text).replace(/\s+/g, ' ')] as const)
           .catch(() => [key.slice(9), ''] as const),
       ),
     ).then((entries) => {
@@ -110,14 +114,18 @@ export function usePreviewLinks({ notePath, content, openNote, createNote, notif
       const resolution = resolutionOf(link);
       if (!resolution) return;
       if (resolution.status === 'resolved') {
+        if (/\.pdf$/i.test(resolution.path) && openPdf?.(resolution.path, link.heading)) return;
         openNote(resolution.path);
       } else if (resolution.status === 'ambiguous') {
         notify(copy.ambiguous.replace('{{list}}', resolution.candidates.map(vaultTitleWithFolder).join(', ')));
+      } else if (/\.pdf$/i.test(link.target)) {
+        // A missing PDF is not a note to create.
+        notify(dict.pdf.missing.replace('{{name}}', link.target));
       } else if (link.kind !== 'blockRef' && !link.target.startsWith('..')) {
         void createNote(link.target);
       }
     },
-    [copy.ambiguous, createNote, notify, openNote, resolutionOf],
+    [copy.ambiguous, createNote, dict.pdf.missing, notify, openNote, openPdf, resolutionOf],
   );
 
   const hover = useCallback(
@@ -139,10 +147,10 @@ export function usePreviewLinks({ notePath, content, openNote, createNote, notif
             statusOf: (link): LinkStatus => resolutionOf(link)?.status ?? 'pending',
             activate,
             hover,
-            labels: { missing: copy.missingNote },
+            labels: { missing: copy.missingNote, pdfPage: dict.pdf.pageAria },
           }
         : undefined,
-    [activate, copy.missingNote, hover, notePath, resolutionOf],
+    [activate, copy.missingNote, dict.pdf.pageAria, hover, notePath, resolutionOf],
   );
 
   const editorLinks = useMemo<EditorLinkSource | null>(

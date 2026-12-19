@@ -3,6 +3,7 @@ import { vaultErrorCodeOf, type RenamePlan, type UnlinkedHit } from '@doku/appli
 import type { ConfirmOptions } from '@doku/ui';
 import { useDict } from '../../i18n/I18nProvider.js';
 import { useFeatureFlag } from '../featureFlags/FeatureFlags.js';
+import { useTemplateLocale } from '../templates/useTemplateLocale.js';
 import { useLinkRewrites } from './useLinkRewrites.js';
 import { useNoteLinks, type NoteLinksState } from './useNoteLinks.js';
 import { toHostPath, toVaultPath, vaultFolder } from './vaultPaths.js';
@@ -51,6 +52,7 @@ export function useLinkActions({
   const dict = useDict();
   const copy = dict.links;
   const flag = useFeatureFlag('links');
+  const templateLocale = useTemplateLocale();
   const root = flag ? rootPath : null;
   const notePath = toVaultPath(documentPath, root);
   const references = useNoteLinks(notePath, revision);
@@ -114,8 +116,8 @@ export function useLinkActions({
       const ok = await confirm({
         title: copy.createConfirmTitle,
         message: copy.createConfirmBody
-          .replace('{{name}}', clean)
-          .replace('{{folder}}', folder === '' ? copy.rootFolder : folder),
+          .replace('{{name}}', () => clean)
+          .replace('{{folder}}', () => (folder === '' ? copy.rootFolder : folder)),
         confirmLabel: copy.create,
         cancelLabel: copy.cancel,
       });
@@ -137,13 +139,13 @@ export function useLinkActions({
             current = current ? `${current}/${part}` : part;
           }
         }
-        const created = await window.doku.vault.createEntry({ parent, name: fileName, kind: 'markdown' });
+        const created = await window.doku.vault.createEntry({ parent, name: fileName, kind: 'markdown', locale: templateLocale });
         openHostFile(created.path);
       } catch (error) {
         notify(errorMessage(error, clean));
       }
     },
-    [confirm, copy, errorMessage, notePath, notify, openHostFile, root],
+    [confirm, copy, errorMessage, notePath, notify, openHostFile, root, templateLocale],
   );
 
   const renameNote = useCallback(

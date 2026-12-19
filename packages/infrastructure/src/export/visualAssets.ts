@@ -2,19 +2,25 @@ import { writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { PdfExportVisualAsset } from '@doku/schemas';
 
-const VISUAL_LANGUAGES = new Set(['mermaid', 'markmap', 'chart']);
+/** Fence language → kind of picture; `doku-canvas` holds a canvas embedded by a note, written for print. */
+const VISUAL_LANGUAGES: ReadonlyMap<string, VisualFence['kind']> = new Map([
+  ['mermaid', 'mermaid'],
+  ['markmap', 'markmap'],
+  ['chart', 'chart'],
+  ['doku-canvas', 'canvas'],
+]);
 
 export interface VisualFence {
   /** 0-based line index of the opening fence. */
   start: number;
   /** 0-based line index of the closing fence (inclusive). */
   end: number;
-  kind: 'mermaid' | 'markmap' | 'chart';
+  kind: 'mermaid' | 'markmap' | 'chart' | 'canvas';
   index: number;
 }
 
 /**
- * Finds the visual code fences (```mermaid / ```markmap / ```chart) of a
+ * Finds the visual code fences (```mermaid / ```markmap / ```chart / ```doku-canvas) of a
  * markdown document, in source order. Mirrors the renderer's classification:
  * the language is the first token after the fence, case-insensitive.
  */
@@ -38,8 +44,9 @@ export function findVisualFences(markdown: string): VisualFence[] {
       line += 1;
     }
     const end = Math.min(line, lines.length - 1);
-    if (VISUAL_LANGUAGES.has(language)) {
-      fences.push({ start, end, kind: language as VisualFence['kind'], index });
+    const kind = VISUAL_LANGUAGES.get(language);
+    if (kind) {
+      fences.push({ start, end, kind, index });
       index += 1;
     }
     line += 1;

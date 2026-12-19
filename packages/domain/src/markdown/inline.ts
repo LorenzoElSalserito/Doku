@@ -29,6 +29,27 @@ export function normalizeTag(tag: string): string {
   return t.normalize('NFC').toLowerCase().replace(/\/+$/, '').trim();
 }
 
+/**
+ * The tag written at `s[at]` (which must be `#`), read as `scanInline` reads
+ * it: `#tag`, `#a/b`, `#[[two words]]`; null for `#123`, hex colours and a
+ * lone `#`. What comes before `#` is the caller's check. `end` is the index
+ * after the tag.
+ */
+export function matchTag(s: string, at: number): { tag: string; end: number } | null {
+  if (s[at] !== '#') return null;
+  if (s.startsWith('[[', at + 1)) {
+    const close = s.indexOf(']]', at + 3);
+    if (close < 0) return null;
+    const tag = normalizeTag(s.slice(at + 3, close));
+    return tag !== '' && !tag.includes('[') ? { tag, end: close + 2 } : null;
+  }
+  TAG_RE.lastIndex = at + 1;
+  const m = TAG_RE.exec(s);
+  if (!m || HEX_COLOUR_RE.test(m[0])) return null;
+  const tag = normalizeTag(m[0]);
+  return tag !== '' ? { tag, end: at + 1 + m[0].length } : null;
+}
+
 /** Splits the inside of `[[...]]` into target, heading, block id and alias. */
 export function parseWikiInner(inner: string): {
   target: string;
