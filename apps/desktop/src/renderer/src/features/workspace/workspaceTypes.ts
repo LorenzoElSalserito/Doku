@@ -1,4 +1,5 @@
-import type { DocumentSession, DocumentSummary, Settings, SettingsPatch } from '@doku/application';
+import type { DocumentSession, DocumentSummary, PdfExportRequest, Settings, SettingsPatch } from '@doku/application';
+import type { PreviewQueries } from './MarkdownPreview.js';
 
 /** Types and limits shared by the workspace components, hooks and store. */
 
@@ -10,9 +11,20 @@ export interface WorkspaceProps {
   onOpenSettings: () => void;
   onOpenInfo: () => void;
   onOpenGuide: () => void;
-  /** `noteLinks`: the preview draws `[[links]]` (a vault note), so the PDF does too. */
-  onOpenExport: (document: { title: string; content: string; path?: string; noteLinks?: boolean }) => void;
+  onOpenExport: (document: ExportDraft) => void;
   onReady?: (context?: Record<string, unknown>) => void;
+  /** Hears the query blocks of the open vault (undefined without one): the guide runs its examples with them. */
+  onLiveQueries?: (queries: PreviewQueries | undefined) => void;
+}
+
+/** What the export dialog prints: one note, or several notes as a book. */
+export interface ExportDraft {
+  title?: string;
+  content: string;
+  path?: string;
+  /** The preview draws `[[links]]` (a vault note), so the PDF does too. */
+  noteLinks?: boolean;
+  book?: PdfExportRequest['book'];
 }
 
 export type ResizeSide = 'left' | 'right';

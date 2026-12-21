@@ -7,6 +7,7 @@ import { WorkspaceExplorer } from '../workspace/WorkspaceExplorer.js';
 import { ExplorerSections } from '../workspace/WorkspaceSidePanels.js';
 import type { VaultFailure, VaultState } from './useVault.js';
 import { WarningsDialog } from './WarningsDialog.js';
+import { NameDialog } from './NameDialog.js';
 
 interface VaultSidebarProps {
   style: CSSProperties | undefined;
@@ -213,16 +214,20 @@ function VaultRail({
   const { counts } = vault.status;
   const info = vault.vault!;
 
-  const createIn = async (kind: 'markdown' | 'directory') => {
-    const labels = dict.workspace.workspaceExplorer;
-    const name = window.prompt(kind === 'markdown' ? labels.newFilePrompt : labels.newFolderPrompt);
-    if (!name?.trim()) return;
-    try {
-      const path = await vault.createEntry(name, kind);
-      if (kind === 'markdown') onOpenFile(path);
-    } catch {
-      window.alert(kind === 'markdown' ? labels.createFileError : labels.createFolderError);
-    }
+  // New file / New folder ask the name in a dialog (Electron has no window.prompt).
+  // The kind stays while the dialog closes, so its title does not change on the way out.
+  const [creating, setCreating] = useState(false);
+  const [createKind, setCreateKind] = useState<'markdown' | 'directory'>('markdown');
+  const startCreating = (kind: 'markdown' | 'directory') => {
+    setCreateKind(kind);
+    setCreating(true);
+  };
+  const explorerLabels = dict.workspace.workspaceExplorer;
+  const folder = createKind === 'directory';
+  const createEntry = async (name: string) => {
+    const path = await vault.createEntry(name, createKind);
+    setCreating(false);
+    if (!folder) onOpenFile(path);
   };
 
   return (
@@ -293,8 +298,8 @@ function VaultRail({
           nodes={vault.tree}
           activePath={document?.path}
           onOpenFile={onOpenFile}
-          onCreateFile={() => void createIn('markdown')}
-          onCreateFolder={() => void createIn('directory')}
+          onCreateFile={() => startCreating('markdown')}
+          onCreateFolder={() => startCreating('directory')}
           onMoveNote={onMoveNote}
           onCreateCanvas={onCreateCanvas}
           onOpenPdf={onOpenPdf}
@@ -315,6 +320,18 @@ function VaultRail({
       {onOpenNoteAt ? (
         <WarningsDialog open={warningsOpen} onClose={() => setWarningsOpen(false)} onOpenNote={onOpenNoteAt} />
       ) : null}
+      <NameDialog
+        open={creating}
+        copy={{
+          title: folder ? explorerLabels.newFolder : explorerLabels.newFile,
+          label: folder ? explorerLabels.newFolderPrompt : explorerLabels.newFilePrompt,
+          error: folder ? explorerLabels.createFolderError : explorerLabels.createFileError,
+          cancel: explorerLabels.cancel,
+          create: explorerLabels.create,
+        }}
+        onClose={() => setCreating(false)}
+        onCreate={createEntry}
+      />
     </Rail>
   );
 }

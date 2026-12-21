@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { PdfExportRequestSchema, type PdfExportRequest, type PdfExportResult } from '@doku/schemas';
 import { shouldInjectPandocTitle } from './markdownTitle.js';
+import { BOOK_LATEX_PREAMBLE, bookPandocArgs } from './bookFormat.js';
 import { pandocFilterEnv, pandocInputFormat } from './pandocInput.js';
 import { buildLatexFontVariables, resolvePdfTypography } from './pdfTypography.js';
 import { materializeVisualAssets } from './visualAssets.js';
@@ -66,6 +67,8 @@ export class LatexPdfExportService {
         'png-only',
       );
       await writeFile(markdownPath, markdown, 'utf-8');
+      const bookPreamblePath = input.book ? join(tempDir, 'book.tex') : undefined;
+      if (bookPreamblePath) await writeFile(bookPreamblePath, BOOK_LATEX_PREAMBLE, 'utf-8');
       await mkdir(cacheDir, { recursive: true });
       await mkdir(dirname(outputPath), { recursive: true });
 
@@ -76,6 +79,7 @@ export class LatexPdfExportService {
         fontAssetsDir: this.fontAssetsDir,
         nativeLibraryDir: this.nativeLibraryDir,
         preamblePath: this.preamblePath,
+        bookPreamblePath,
         tableFilterPath: this.tableFilterPath,
       });
 
@@ -104,6 +108,7 @@ async function runPandoc(
     fontAssetsDir: string;
     nativeLibraryDir?: string;
     preamblePath: string;
+    bookPreamblePath?: string;
     tableFilterPath: string;
   },
 ): Promise<void> {
@@ -135,13 +140,17 @@ async function runPandoc(
       // (highlighted tokens would be unbreakable macro arguments).
       '--no-highlight',
       `--include-in-header=${runtime.preamblePath}`,
+      // A book: the title on a page of its own, then the contents.
+      ...(runtime.bookPreamblePath ? [`--include-in-header=${runtime.bookPreamblePath}`] : []),
       `--lua-filter=${runtime.tableFilterPath}`,
       ...buildLatexFontVariables(resolvePdfTypography(input.typography)),
       '--output',
       outputPath,
     ];
 
-    if (shouldInjectPandocTitle(input.content, input.title)) {
+    if (input.book) {
+      args.splice(args.length - 2, 0, ...bookPandocArgs(input));
+    } else if (shouldInjectPandocTitle(input.content, input.title)) {
       args.splice(args.length - 2, 0, '--metadata', `title=${input.title.trim()}`);
     }
 

@@ -1,11 +1,12 @@
 import { execFile } from 'node:child_process';
-import { copyFile, mkdir, mkdtemp, rm, stat, writeFile } from 'node:fs/promises';
+import { copyFile, mkdir, mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, isAbsolute, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { PdfExportRequestSchema, type PdfExportRequest, type PdfExportResult } from '@doku/schemas';
 import { shouldInjectPandocTitle } from './markdownTitle.js';
+import { BOOK_WEASY_CSS, bookPandocArgs } from './bookFormat.js';
 import { pandocFilterEnv, pandocInputFormat } from './pandocInput.js';
 import { buildWeasyTypographyCss, resolvePdfTypography } from './pdfTypography.js';
 import { materializeVisualAssets } from './visualAssets.js';
@@ -80,6 +81,7 @@ export class WeasyPdfExportService {
         ),
         { flag: 'a' },
       );
+      if (input.book) await writeFile(stylesheetPath, BOOK_WEASY_CSS, { flag: 'a' });
       await mkdir(dirname(outputPath), { recursive: true });
 
       await renderHtml(
@@ -132,7 +134,9 @@ async function renderHtml(
       htmlPath,
     ];
 
-    if (shouldInjectPandocTitle(input.content, input.title)) {
+    if (input.book) {
+      args.splice(args.length - 2, 0, ...bookPandocArgs(input));
+    } else if (shouldInjectPandocTitle(input.content, input.title)) {
       args.splice(args.length - 2, 0, '--metadata', `title=${input.title.trim()}`);
     }
 
@@ -140,6 +144,17 @@ async function renderHtml(
   } catch (error: unknown) {
     throw humanizeWeasyError(error);
   }
+  const html = await readFile(htmlPath, 'utf-8');
+  const located = withDriveFileUrls(html);
+  if (located !== html) await writeFile(htmlPath, located, 'utf-8');
+}
+
+/**
+ * Pictures of a note arrive as absolute paths. A Windows one (`C:/…`) reads as a URL with the
+ * scheme `c:` to WeasyPrint, which then cannot load it: it becomes a `file:///C:/…` URL.
+ */
+export function withDriveFileUrls(html: string): string {
+  return html.replace(/(<img\b[^>]*?\ssrc=")([A-Za-z]):[\\/]/g, '$1file:///$2:/');
 }
 
 async function renderPdf(

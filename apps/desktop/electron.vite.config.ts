@@ -3,17 +3,26 @@ import { join, normalize, resolve } from 'node:path';
 import { defineConfig, externalizeDepsPlugin } from 'electron-vite';
 import type { Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
+import { dictionaries } from './src/renderer/src/i18n/dictionaries/index.js';
 
 const HERE = __dirname;
 const ROOT_PACKAGE = JSON.parse(readFileSync(resolve(HERE, '../../package.json'), 'utf8')) as {
   version: string;
 };
+/** The splash window shows the app icon from a data: page, so it is embedded in the main bundle. */
+const SPLASH_ICON_BASE64 = readFileSync(resolve(HERE, 'src/assets/icon.png')).toString('base64');
+/** The splash's one line of text, per language, taken from the app's dictionaries. */
+const SPLASH_LOADING_LABELS = Object.fromEntries(
+  Object.entries(dictionaries).map(([language, dictionary]) => [language, dictionary.app.loading]),
+);
 
 const aliases = {
   '@doku/schemas': resolve(HERE, '../../packages/schemas/src/index.ts'),
   '@doku/application': resolve(HERE, '../../packages/application/src/index.ts'),
   '@doku/domain': resolve(HERE, '../../packages/domain/src/index.ts'),
   '@doku/infrastructure': resolve(HERE, '../../packages/infrastructure/src/index.ts'),
+  // Before the package itself: the token sheet the exported website wears (`?raw`).
+  '@doku/ui/tokens.css?raw': `${resolve(HERE, '../../packages/ui/src/tokens/tokens.css')}?raw`,
   '@doku/ui': resolve(HERE, '../../packages/ui/src/index.ts'),
 };
 
@@ -62,12 +71,17 @@ export default defineConfig({
   main: {
     root: HERE,
     plugins: [externalizeDepsPlugin({ exclude: WORKSPACE_PACKAGES })],
+    define: {
+      __DOKU_SPLASH_ICON_BASE64__: JSON.stringify(SPLASH_ICON_BASE64),
+      __DOKU_SPLASH_LOADING_LABELS__: JSON.stringify(SPLASH_LOADING_LABELS),
+    },
     build: {
       outDir: resolve(HERE, 'out/main'),
       rollupOptions: {
         input: {
           index: resolve(HERE, 'src/main/index.ts'),
           indexWorker: resolve(HERE, 'src/main/indexWorker.ts'),
+          scriptWorker: resolve(HERE, 'src/main/scriptWorker.ts'),
         },
       },
     },

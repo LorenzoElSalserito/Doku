@@ -180,6 +180,10 @@ export interface Dictionary {
       newFolderPrompt: string;
       createFileError: string;
       createFolderError: string;
+      openCreatedError: string;
+      /** The buttons of the dialog that asks the name of a new file or folder. */
+      cancel: string;
+      create: string;
       directory: string;
       markdown: string;
       asset: string;
@@ -433,6 +437,8 @@ export interface Dictionary {
     renameDone: string;
     planning: string;
     missingNote: string;
+    /** A picture embedded with `![[…]]` that the vault does not have; `{{name}}`. */
+    missingPicture: string;
     createConfirmTitle: string;
     createConfirmBody: string;
     create: string;
@@ -807,6 +813,216 @@ export interface Dictionary {
     failedDelete: string;
     unsaved: string;
   };
+  book: {
+    title: string;
+    subtitle: string;
+    sourceHeading: string;
+    modes: {
+      pick: string;
+      folder: string;
+      query: string;
+      contents: string;
+    };
+    modeHints: {
+      pick: string;
+      folder: string;
+      query: string;
+      contents: string;
+    };
+    searchLabel: string;
+    searchPlaceholder: string;
+    contentsLabel: string;
+    add: string;
+    addNamed: string;
+    added: string;
+    useLinks: string;
+    useLinksNamed: string;
+    moreMatches: string;
+    noMatches: string;
+    loading: string;
+    folderLabel: string;
+    vaultRoot: string;
+    addFolder: string;
+    queryLabel: string;
+    queryPlaceholder: string;
+    runQuery: string;
+    queryEmpty: string;
+    linksEmpty: string;
+    bookHeading: string;
+    titleLabel: string;
+    subtitleLabel: string;
+    authorLabel: string;
+    optional: string;
+    tocLabel: string;
+    tagIndexLabel: string;
+    chapters: string;
+    clear: string;
+    empty: string;
+    reorderHint: string;
+    moveUp: string;
+    moveDown: string;
+    remove: string;
+    moved: string;
+    cancel: string;
+    continue: string;
+    preparing: string;
+    contentsTitle: string;
+    tagIndexTitle: string;
+    errors: {
+      read: string;
+      generic: string;
+    };
+  };
+  vaultExport: {
+    title: string;
+    subtitle: string;
+    formatHeading: string;
+    formats: {
+      site: {
+        name: string;
+        hint: string;
+      };
+      markdown: {
+        name: string;
+        hint: string;
+      };
+    };
+    siteTitleLabel: string;
+    linksHeading: string;
+    linkStyles: {
+      wiki: {
+        name: string;
+        hint: string;
+      };
+      relative: {
+        name: string;
+        hint: string;
+      };
+    };
+    destinationHeading: string;
+    destinationHint: string;
+    chooseFolder: string;
+    noFolder: string;
+    cancel: string;
+    close: string;
+    export: string;
+    showFolder: string;
+    preparing: string;
+    writing: string;
+    progress: string;
+    doneSite: string;
+    doneMarkdown: string;
+    site: {
+      search: string;
+      searchPlaceholder: string;
+      noResults: string;
+      backlinks: string;
+      allNotes: string;
+      theme: string;
+      vaultRoot: string;
+      skipToContent: string;
+    };
+    errors: {
+      'no-vault': string;
+      'destination-not-empty': string;
+      'destination-in-vault': string;
+      'write-failed': string;
+      busy: string;
+      'runtime-missing': string;
+      empty: string;
+      read: string;
+    };
+  };
+  importer: {
+    title: string;
+    stepLabel: string;
+    steps: { source: string; report: string; destination: string };
+    sourceHeading: string;
+    kinds: Record<'obsidian' | 'logseq' | 'notion', { name: string; hint: string; empty: string }>;
+    chooseFolder: string;
+    chooseArchive: string;
+    archiveFilter: string;
+    readOnly: string;
+    reading: string;
+    next: string;
+    back: string;
+    cancel: string;
+    close: string;
+    reportHeading: string;
+    summary: { notes: string; attachments: string; journals: string; databases: string };
+    allClear: string;
+    warningsTitle: string;
+    skippedTitle: string;
+    issues: Record<
+      | 'renamed'
+      | 'org-not-supported'
+      | 'whiteboard-not-supported'
+      | 'advanced-query-kept'
+      | 'inline-field-kept'
+      | 'app-file-skipped'
+      | 'link-not-found'
+      | 'row-without-page'
+      | 'unreadable'
+      | 'link-skipped'
+      | 'too-large',
+      string
+    >;
+    issueDetail: string;
+    moreIssues: string;
+    destinationHeading: string;
+    destinationHint: string;
+    chooseDestination: string;
+    noDestination: string;
+    importAction: string;
+    writing: string;
+    progress: string;
+    done: string;
+    openVault: string;
+    bookmarksTitle: string;
+    errors: Record<
+      'source-not-found' | 'not-a-zip' | 'too-large' | 'corrupt' | 'destination-not-empty' | 'destination-in-source' | 'write-failed' | 'busy',
+      string
+    >;
+  };
+  scripts: {
+    title: string;
+    intro: string;
+    empty: string;
+    guide: string;
+    allowAria: string;
+    writes: string;
+    writesAsk: string;
+    writesAllow: string;
+    changedHint: string;
+    allowAgain: string;
+    startAgain: string;
+    limitHint: string;
+    limitWaiting: string;
+    tooLargeHint: string;
+    noDescription: string;
+    commands: string;
+    errorTimeout: string;
+    errorMemory: string;
+    errorStopped: string;
+    errorOwn: string;
+    activity: string;
+    activityEmpty: string;
+    activityRow: string;
+    close: string;
+    notice: string;
+    failedNotice: string;
+    promptTitle: string;
+    promptOk: string;
+    promptCancel: string;
+    writeTitle: string;
+    writeMessage: string;
+    createMessage: string;
+    writeAllow: string;
+    writeDeny: string;
+    commandCategory: string;
+    listAria: string;
+    status: Record<'off' | 'running' | 'changed' | 'failed' | 'too-large', string>;
+  };
   pdf: {
     fileLabel: string;
     title: string;
@@ -1045,6 +1261,18 @@ export interface Dictionary {
     copy: string;
     copied: string;
     livePreview: string;
+    /** Heading of the table of the palette's commands that have a shortcut. */
+    commandShortcutsTitle: string;
+    /** Under the live preview of the queries section, without an open vault. */
+    liveQueriesNeedVault: string;
+    /** Heading of a section's numbered tutorial. */
+    stepsTitle: string;
+    /** Quick start: the panel listing the features that are off. */
+    offTitle: string;
+    offBody: string;
+    /** The button that turns one of them on, and its accessible name (`{{name}}`). */
+    turnOn: string;
+    turnOnLabel: string;
     resultsCount: string;
     outlineTitle: string;
     outlineBody: string;
@@ -1111,6 +1339,7 @@ export interface Dictionary {
         summary: string;
         intro: string;
         bullets: string[];
+        steps: string[];
         snippetLabel: string;
         snippet: string;
       };
@@ -1119,6 +1348,7 @@ export interface Dictionary {
         summary: string;
         intro: string;
         bullets: string[];
+        steps: string[];
         items: { keys: string; action: string }[];
       };
       properties: {
@@ -1126,47 +1356,66 @@ export interface Dictionary {
         summary: string;
         intro: string;
         bullets: string[];
+        steps: string[];
+        snippetLabel: string;
+        snippet: string;
       };
       outline: {
         title: string;
         summary: string;
         intro: string;
         bullets: string[];
+        steps: string[];
         items: { keys: string; action: string }[];
+        snippetLabel: string;
+        snippet: string;
       };
       journal: {
         title: string;
         summary: string;
         intro: string;
         bullets: string[];
+        steps: string[];
         items: { keys: string; action: string }[];
+        snippetLabel: string;
+        snippet: string;
       };
       queries: {
         title: string;
         summary: string;
         intro: string;
         bullets: string[];
+        steps: string[];
         items: { keys: string; action: string }[];
+        snippetLabel: string;
+        snippet: string;
       };
       templates: {
         title: string;
         summary: string;
         intro: string;
         bullets: string[];
+        steps: string[];
         items: { keys: string; action: string }[];
+        snippetLabel: string;
+        snippet: string;
       };
       cards: {
         title: string;
         summary: string;
         intro: string;
         bullets: string[];
+        steps: string[];
         items: { keys: string; action: string }[];
+        snippetLabel: string;
+        snippet: string;
       };
       canvas: {
         title: string;
         summary: string;
         intro: string;
         bullets: string[];
+        steps: string[];
         items: { keys: string; action: string }[];
       };
       history: {
@@ -1174,6 +1423,25 @@ export interface Dictionary {
         summary: string;
         intro: string;
         bullets: string[];
+        steps: string[];
+        items: { keys: string; action: string }[];
+      };
+      scripts: {
+        title: string;
+        summary: string;
+        intro: string;
+        bullets: string[];
+        steps: string[];
+        items: { keys: string; action: string }[];
+        snippetLabel: string;
+        snippet: string;
+      };
+      importExport: {
+        title: string;
+        summary: string;
+        intro: string;
+        bullets: string[];
+        steps: string[];
         items: { keys: string; action: string }[];
       };
       pdf: {
@@ -1181,13 +1449,17 @@ export interface Dictionary {
         summary: string;
         intro: string;
         bullets: string[];
+        steps: string[];
         items: { keys: string; action: string }[];
+        snippetLabel: string;
+        snippet: string;
       };
       graph: {
         title: string;
         summary: string;
         intro: string;
         bullets: string[];
+        steps: string[];
         items: { keys: string; action: string }[];
       };
       manual: {

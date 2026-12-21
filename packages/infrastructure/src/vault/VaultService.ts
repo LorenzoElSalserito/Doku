@@ -55,6 +55,7 @@ import {
   setPlanning,
   type QueryContext,
   type QueryNoteData,
+  type QueryNoteSummary,
   type Query,
   assignBlockId,
   newBlockId,
@@ -70,6 +71,7 @@ import {
   planCanvasLinkRewrites,
   resolveFileTarget,
   isPdfPath,
+  isPicturePath,
   annotationsNotePath,
   appendHighlightBlock,
   highlightBlock,
@@ -122,9 +124,12 @@ import { CanvasLinks } from '../index/canvasLinks.js';
 import { MAX_HIGHLIGHTS_PER_PDF, PdfAnnotationsStore } from '../index/pdfAnnotationsStore.js';
 import { VaultHistory } from '../history/VaultHistory.js';
 import { isDokuPath, trashedVersionsKey } from '../history/TrashStore.js';
+import { assertOwnDokuFolder } from '../history/dokuFolder.js';
+import { MAX_SCRIPT_BYTES, MAX_SCRIPT_WRITE_LENGTH, MAX_SCRIPTS } from '../scripts/limits.js';
 import { VaultFileList } from '../index/vaultFileList.js';
 import {
   readCanvasFile,
+  ScriptFileSchema,
   type PdfHighlightAddRequest,
   type PdfHighlightRemoveRequest,
   type PdfHighlightsResponse,
@@ -135,10 +140,12 @@ import {
 } from '@doku/schemas';
 import { IndexBuilder } from '../index/IndexBuilder.js';
 import { IndexStore } from '../index/IndexStore.js';
+import type { NoteRecord } from '../index/noteRecord.js';
 import { toSummary } from '../index/VaultIndex.js';
 import { isMarkdownFile } from '../index/vaultScanner.js';
 import { VaultWatcher } from '../watcher/VaultWatcher.js';
 import { readWorkspaceDirectory } from '../ipc/documentsChannel.js';
+import { mapLimited } from '../concurrency.js';
 
 export class VaultError extends Error {
   constructor(readonly code: VaultErrorCode) {
@@ -160,16 +167,36 @@ export interface VaultServiceOptions {
   watch?: boolean;
 }
 
+/** Control and text-direction characters: a note named with them could read as another in a question. */
+// eslint-disable-next-line no-control-regex
+const SCRIPT_UNSAFE_PATH = /[\u0000-\u001f\u007f\u200e\u200f\u202a-\u202e\u2066-\u2069]/;
+
+/** The nearest folder at or above `folder` that exists. */
+async function nearestExisting(folder: string): Promise<string> {
+  let current = folder;
+  while (!(await fs.lstat(current).then(() => true, () => false))) {
+    const parent = dirname(current);
+    if (parent === current) break;
+    current = parent;
+  }
+  return current;
+}
+
 export class VaultService {
   private vault: OpenedVault | null = null;
   private builder: IndexBuilder | null = null;
   private watcher: VaultWatcher | null = null;
   /** Notes parsed for queries, by path, valid while their hash is unchanged. */
-  private readonly queryNotes = new Map<string, { hash: string; data: QueryNoteData; taskLines: Map<number, string> }>();
+  private readonly queryNotes = new Map<string, QueryNoteEntry>();
+  /** What the index says of each note for a query's first pass, while the record stands. */
+  private readonly querySummaries = new WeakMap<NoteRecord, QueryNoteSummary>();
+  /** Notes being parsed for queries right now: queries asked together read each one once. */
+  private readonly queryLoads = new Map<string, Promise<QueryNoteEntry | null>>();
   /** Cards of each note, while its content is unchanged. */
   private readonly cardNotes = new Map<string, { hash: string; cards: NoteCard[] }>();
   private canvasLinks: CanvasLinks | null = null;
   private pdfFiles: VaultFileList | null = null;
+  private pictureFiles: VaultFileList | null = null;
   private pdfAnnotations: PdfAnnotationsStore | null = null;
   private annotationsQueue: Promise<unknown> = Promise.resolve();
   private cardsStore: CardsStore | null = null;
@@ -232,6 +259,7 @@ export class VaultService {
     this.builder = builder;
     this.canvasLinks = new CanvasLinks(real);
     this.pdfFiles = new VaultFileList(real, isPdfPath);
+    this.pictureFiles = new VaultFileList(real, isPicturePath);
     // This vault's config, even when the call comes after another vault opened.
     this.historyState = new VaultHistory(real, () => fs.readFile(join(real, '.doku', 'config.json'), 'utf-8').catch(() => null));
     this.historyRoot = real;
@@ -281,6 +309,8 @@ export class VaultService {
     this.cardsStore = null;
     this.canvasLinks = null;
     this.pdfFiles = null;
+    this.pictureFiles = null;
+    this.queryLoads.clear();
     this.pdfAnnotations = null;
     const history = this.historyState;
     this.historyState = null;
@@ -686,10 +716,41 @@ export class VaultService {
         return found;
       },
     };
+    // Notes parsed already are taken as they are; the others are read a few at a time.
+    const entries: (QueryNoteEntry | null)[] = [];
+    const missing: { at: number; record: NoteRecord }[] = [];
+    for (const record of index.values()) {
+      if (!mayMatch(query, this.querySummary(record), ctx)) continue;
+      const cached = this.queryNotes.get(record.path);
+      const fresh = cached?.hash === record.hash ? cached : null;
+      if (!fresh) missing.push({ at: entries.length, record });
+      entries.push(fresh);
+    }
+    const loaded = await mapLimited(missing, QUERY_READS, ({ record }) =>
+      this.queryNote(record.path, record.hash, record.mtimeMs, format),
+    );
+    missing.forEach(({ at }, index) => {
+      entries[at] = loaded[index]!;
+    });
     const notes: QueryNoteData[] = [];
     const taskLines = new Map<string, Map<number, string>>();
-    for (const record of index.values()) {
-      const summary = {
+    for (const entry of entries) {
+      if (!entry) continue;
+      notes.push(entry.data);
+      taskLines.set(entry.data.path, entry.taskLines);
+    }
+    return { result: evaluateQuery(query, notes, ctx, Math.random, maxRows), taskLines };
+  }
+
+  views(): SavedView[] {
+    return this.requireBuilder().index.savedViews();
+  }
+
+  /** What a query's first pass reads of a note without opening it. */
+  private querySummary(record: NoteRecord): QueryNoteSummary {
+    let summary = this.querySummaries.get(record);
+    if (!summary) {
+      summary = {
         path: record.path,
         title: record.title,
         aliases: record.aliases,
@@ -699,28 +760,25 @@ export class VaultService {
         tasks: record.openTasks + record.doneTasks,
         cards: record.cards,
       };
-      if (!mayMatch(query, summary, ctx)) continue;
-      const entry = await this.queryNote(record.path, record.hash, record.mtimeMs, format);
-      if (!entry) continue;
-      notes.push(entry.data);
-      taskLines.set(record.path, entry.taskLines);
+      this.querySummaries.set(record, summary);
     }
-    return { result: evaluateQuery(query, notes, ctx, Math.random, maxRows), taskLines };
-  }
-
-  views(): SavedView[] {
-    return this.requireBuilder().index.savedViews();
+    return summary;
   }
 
   /** A note parsed for queries, from the cache while its content is unchanged. */
-  private async queryNote(
-    path: string,
-    hash: string,
-    mtimeMs: number,
-    format: string,
-  ): Promise<{ data: QueryNoteData; taskLines: Map<number, string> } | null> {
+  private queryNote(path: string, hash: string, mtimeMs: number, format: string): Promise<QueryNoteEntry | null> {
     const cached = this.queryNotes.get(path);
-    if (cached && cached.hash === hash) return cached;
+    if (cached && cached.hash === hash) return Promise.resolve(cached);
+    const key = `${path}\0${hash}\0${format}`;
+    let loading = this.queryLoads.get(key);
+    if (!loading) {
+      loading = this.parseQueryNote(path, hash, mtimeMs, format).finally(() => this.queryLoads.delete(key));
+      this.queryLoads.set(key, loading);
+    }
+    return loading;
+  }
+
+  private async parseQueryNote(path: string, hash: string, mtimeMs: number, format: string): Promise<QueryNoteEntry | null> {
     let source: string;
     let birth: number;
     try {
@@ -830,20 +888,27 @@ export class VaultService {
 
   /**
    * As `resolveLinks`, with links to canvases (`![[Board.canvas]]`) and PDFs (`[[Paper.pdf#page=3]]`)
-   * resolved among the vault's canvases and PDFs.
+   * resolved among the vault's canvases and PDFs, and pictures embedded with `![[map.png]]` among
+   * its pictures.
    */
   async resolveLinksWithCanvases(from: string, links: { kind: string; target: string }[]): Promise<LinkResolution[]> {
     const resolved = this.resolveLinks(from, links);
-    const kindOf = (link: { kind: string; target: string }) =>
-      link.kind === 'blockRef' ? null : isCanvasPath(link.target) ? 'canvas' : isPdfPath(link.target) ? 'pdf' : null;
+    const kindOf = (link: { kind: string; target: string }) => {
+      if (link.kind === 'blockRef') return null;
+      if (isCanvasPath(link.target)) return 'canvas';
+      if (isPdfPath(link.target)) return 'pdf';
+      return link.kind === 'embed' && isPicturePath(link.target) ? 'picture' : null;
+    };
     const kinds = links.map(kindOf);
     if (kinds.every((kind) => kind === null)) return resolved;
     const fromPath = this.checkPath(from);
     const canvases = kinds.includes('canvas') && this.canvasLinks ? await this.canvasLinks.canvases() : [];
     const pdfs = kinds.includes('pdf') && this.pdfFiles ? await this.pdfFiles.list() : [];
+    const pictures = kinds.includes('picture') && this.pictureFiles ? await this.pictureFiles.list() : [];
     return links.map((link, index) => {
       if (kinds[index] === 'canvas') return resolveCanvasTarget(link.target, fromPath, canvases);
       if (kinds[index] === 'pdf') return resolveFileTarget(link.target, fromPath, pdfs, isPdfPath);
+      if (kinds[index] === 'picture') return resolveFileTarget(link.target, fromPath, pictures, isPicturePath);
       return resolved[index]!;
     });
   }
@@ -1476,6 +1541,107 @@ export class VaultService {
     }
   }
 
+  /**
+   * The scripts in `.doku/scripts/` (PRD V2.17): regular files named `*.js`, by name, at most
+   * `MAX_SCRIPTS`; the text of one over `MAX_SCRIPT_BYTES` is not read. A `.doku` or `scripts`
+   * folder that is a link is refused, like the rest of `.doku`.
+   */
+  async scripts(): Promise<{ file: string; source: string | null; size: number }[]> {
+    const vault = this.requireVault();
+    await assertOwnDokuFolder(vault.rootPath, 'scripts');
+    const folder = join(vault.rootPath, '.doku', 'scripts');
+    const names = await fs.readdir(folder).catch(() => [] as string[]);
+    const found: { file: string; source: string | null; size: number }[] = [];
+    for (const file of names.filter((name) => ScriptFileSchema.safeParse(name).success).sort()) {
+      if (found.length >= MAX_SCRIPTS) break;
+      const stat = await fs.lstat(join(folder, file)).catch(() => null);
+      if (!stat?.isFile()) continue;
+      const source = stat.size > MAX_SCRIPT_BYTES ? null : await fs.readFile(join(folder, file), 'utf-8').catch(() => null);
+      found.push({ file, source, size: stat.size });
+    }
+    return found;
+  }
+
+  /**
+   * The note a script's write to `path` would change, normalized (`a/../b.md` is `b.md`), and
+   * whether it exists; refuses what `scriptWrite` refuses, writing nothing.
+   */
+  async scriptTarget(path: string): Promise<{ path: string; exists: boolean }> {
+    const vault = this.requireVault();
+    const notePath = this.scriptNotePath(path);
+    const target = this.hostPath(notePath);
+    await this.assertScriptFolder(vault.rootPath, await nearestExisting(dirname(target)));
+    const existing = await fs.lstat(target).catch(() => null);
+    if (existing && !existing.isFile()) throw new VaultError('invalid-request');
+    return { path: notePath, exists: existing !== null };
+  }
+
+  /**
+   * A script's write to a note (PRD V2.17): Markdown only, never in `.doku`, never through a
+   * folder that leads out of the vault; the text before and after is kept in the history.
+   * Returns whether the note was created.
+   */
+  async scriptWrite(path: string, content: string): Promise<{ created: boolean }> {
+    const vault = this.requireVault();
+    const notePath = this.scriptNotePath(path);
+    if (content.length > MAX_SCRIPT_WRITE_LENGTH) throw new VaultError('invalid-request');
+    const target = this.hostPath(notePath);
+    // The nearest folder that exists must be the vault's before any folder is made under it.
+    await this.assertScriptFolder(vault.rootPath, await nearestExisting(dirname(target)));
+    await fs.mkdir(dirname(target), { recursive: true });
+    await this.assertScriptFolder(vault.rootPath, dirname(target));
+    const existing = await fs.lstat(target).catch(() => null);
+    if (existing && !existing.isFile()) throw new VaultError('invalid-request');
+    if (existing) {
+      if (this.historyOn) await this.history().record(notePath).catch(() => null);
+      await writeAtomic(target, content);
+    } else {
+      await fs.writeFile(target, content, { encoding: 'utf-8', flag: 'wx' });
+    }
+    if (this.historyOn) await this.history().record(notePath).catch(() => null);
+    await this.notifyChanged([notePath]);
+    return { created: !existing };
+  }
+
+  /** A Markdown note of the vault, outside `.doku`, with no control or direction characters in its name. */
+  private scriptNotePath(path: string): string {
+    if (SCRIPT_UNSAFE_PATH.test(path)) throw new VaultError('invalid-request');
+    const notePath = this.checkPath(path);
+    if (!isMarkdownFile(notePath) || isDokuPath(notePath)) throw new VaultError('invalid-request');
+    return notePath;
+  }
+
+  /** `folder` is, by its real path, inside the vault and outside its `.doku` (a link may not lead there). */
+  private async assertScriptFolder(root: string, folder: string): Promise<void> {
+    const rel = relative(await fs.realpath(root), await fs.realpath(folder));
+    if (rel.startsWith('..') || isAbsolute(rel)) throw new VaultError('outside-vault');
+    if (rel !== '' && isDokuPath(rel.split(sep).join('/'))) throw new VaultError('invalid-request');
+  }
+
+  /**
+   * A template's text with its variables filled in, for a script (PRD V2.17): `name` is a template
+   * in `templates/` (`Meeting` or `Meeting.md`) or a vault path; `vars` fill `{{title}}` and
+   * `{{prop:key}}`.
+   */
+  async templateRender(name: string, vars: Record<string, string | number | boolean>, locale: string): Promise<string> {
+    const path = name.includes('/') ? name : `templates/${name}`;
+    const templatePath = this.checkPath(/\.md$/i.test(path) ? path : `${path}.md`);
+    const source = await this.readTemplate(templatePath);
+    if (source === null) throw new VaultError('not-found');
+    const properties: Record<string, unknown> = frontmatterValues(source);
+    for (const [key, value] of Object.entries(vars)) properties[normalizePropertyKey(key)] = value;
+    return renderTemplate(source, {
+      title: typeof vars.title === 'string' ? vars.title : noteTitleFromPath(templatePath),
+      now: new Date(),
+      vault: this.requireVault().name,
+      folder: '',
+      selection: '',
+      properties,
+      locale,
+      uuid: randomUUID,
+    }).text;
+  }
+
   /** Host path of a vault-relative path, after the path policy. */
   hostPath(path: string): string {
     const vault = this.requireVault();
@@ -1508,6 +1674,7 @@ export class VaultService {
   private enqueueChanges(generation: number, paths: string[]): void {
     this.canvasLinks?.changed(paths);
     this.pdfFiles?.changed(paths);
+    this.pictureFiles?.changed(paths);
     this.changeQueue = this.changeQueue.then(async () => {
       const builder = this.builder;
       if (!builder || generation !== this.generation) return;
@@ -1577,6 +1744,14 @@ const MAX_READ_LENGTH = 2_000_000;
 const MAX_PDF_BYTES = 200 * 1024 * 1024;
 /** Notes kept parsed for queries; the oldest is dropped past this. */
 const MAX_QUERY_CACHE = 5_000;
+/** Notes read and parsed at once by a query that is not cached yet. */
+const QUERY_READS = 32;
+
+interface QueryNoteEntry {
+  hash: string;
+  data: QueryNoteData;
+  taskLines: Map<number, string>;
+}
 
 const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 

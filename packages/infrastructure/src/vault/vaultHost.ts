@@ -117,6 +117,10 @@ export interface VaultMethods {
   views: { args: []; result: SavedView[] };
   tree: { args: []; result: WorkspaceNode[] };
   config: { args: []; result: VaultConfig };
+  scripts: { args: []; result: { file: string; source: string | null; size: number }[] };
+  scriptTarget: { args: [path: string]; result: { path: string; exists: boolean } };
+  scriptWrite: { args: [path: string, content: string]; result: { created: boolean } };
+  templateRender: { args: [name: string, vars: Record<string, string | number | boolean>, locale: string]; result: string };
   createEntry: {
     args: [parent: string, name: string, kind: 'markdown' | 'canvas' | 'directory', content?: string, locale?: string];
     result: string;
@@ -259,6 +263,14 @@ export async function dispatchVaultRequest(
       return service.tree();
     case 'config':
       return service.config();
+    case 'scripts':
+      return service.scripts();
+    case 'scriptTarget':
+      return service.scriptTarget(args[0] as string);
+    case 'scriptWrite':
+      return service.scriptWrite(args[0] as string, args[1] as string);
+    case 'templateRender':
+      return service.templateRender(args[0] as string, args[1] as Record<string, string | number | boolean>, args[2] as string);
     case 'createEntry':
       return service.createEntry(
         args[0] as string,

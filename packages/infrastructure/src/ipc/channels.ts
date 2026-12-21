@@ -79,6 +79,22 @@ export const IPC_CHANNELS = {
   indexQuery: 'index:query',
   indexViews: 'index:views',
   indexStatusChanged: 'index:status-changed',
+  scriptsConfigure: 'scripts:configure',
+  scriptsEmit: 'scripts:emit',
+  scriptsRun: 'scripts:run',
+  scriptsAnswer: 'scripts:answer',
+  scriptsPush: 'scripts:push',
+  importPickSource: 'import:pick-source',
+  importPickDestination: 'import:pick-destination',
+  importPreview: 'import:preview',
+  importRun: 'import:run',
+  importProgress: 'import:progress',
+  vaultExportPickFolder: 'vault-export:pick-folder',
+  vaultExportFiles: 'vault-export:files',
+  vaultExportMarkdown: 'vault-export:markdown',
+  vaultExportSite: 'vault-export:site',
+  vaultExportReveal: 'vault-export:reveal',
+  vaultExportProgress: 'vault-export:progress',
 } as const;
 
 export type IpcChannel = (typeof IPC_CHANNELS)[keyof typeof IPC_CHANNELS];

@@ -392,3 +392,9 @@ export function parseFrontmatter(source: string): FrontmatterResult {
   const s = source.charCodeAt(0) === 0xfeff ? source.slice(1) : source;
   return parseFrontmatterLines(s.split(/\r\n|\r|\n/));
 }
+
+/** The text of a note without its front matter: what a printed page shows. */
+export function noteBody(source: string): string {
+  const frontmatter = parseFrontmatter(source);
+  return frontmatter.present ? source.split('\n').slice(frontmatter.bodyStart).join('\n') : source;
+}

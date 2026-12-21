@@ -21,6 +21,7 @@ test.describe('startup logging', () => {
     'startup:ipc-registration-finished',
     'startup:main-window-create-started',
     'startup:main-window-create-finished',
+    'startup:splash-window-created',
     'startup:bootstrap-completed',
     'window:created',
     'window:did-finish-load',
@@ -30,6 +31,7 @@ test.describe('startup logging', () => {
     'renderer:renderer-settings-resolved',
     'renderer:monaco-editor-ready',
     'renderer:app-ready',
+    'splash:closed',
     'startup:healthy',
   ];
 
@@ -89,18 +91,24 @@ test.describe('startup logging', () => {
     });
 
     const eventIndex = (event) => entries.findIndex((entry) => entry.event === event);
+    // The splash window shows while the main window loads hidden, and closes
+    // once the main window appears, when the app can be used.
+    expect(eventIndex('startup:splash-window-created')).toBeGreaterThan(eventIndex('startup:main-window-create-finished'));
     expect(eventIndex('renderer:splash-ready')).toBeGreaterThan(-1);
-    expect(eventIndex('window:show-requested')).toBeGreaterThan(eventIndex('renderer:splash-ready'));
-    expect(eventIndex('window:show')).toBeGreaterThan(eventIndex('window:show-requested'));
     expect(eventIndex('renderer:app-ready')).toBeGreaterThan(eventIndex('renderer:splash-ready'));
+    expect(eventIndex('window:show-requested')).toBeGreaterThan(eventIndex('renderer:app-ready'));
+    expect(eventIndex('window:show')).toBeGreaterThan(eventIndex('window:show-requested'));
+    expect(eventIndex('splash:closed')).toBeGreaterThan(eventIndex('window:show-requested'));
     expect(eventIndex('startup:healthy')).toBeGreaterThan(eventIndex('renderer:app-ready'));
-    expect(entries.some((entry) => entry.event.startsWith('splash:'))).toBe(false);
 
     const showRequested = entries.find((entry) => entry.event === 'window:show-requested');
     expect(showRequested).toMatchObject({
       context: {
-        reason: 'renderer-splash-ready',
+        reason: 'renderer-app-ready',
       },
+    });
+    expect(entries.find((entry) => entry.event === 'splash:closed')).toMatchObject({
+      context: { reason: 'renderer-app-ready' },
     });
 
     const appReady = entries.find((entry) => entry.event === 'renderer:app-ready');

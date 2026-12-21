@@ -13,6 +13,8 @@ interface AutosaveOptions {
   replaceActiveTabWithDocument: (document: DocumentSession, saveState?: SaveState, written?: DocumentSession) => void;
   setActiveTabSaveState: (state: SaveState) => void;
   setActiveTabErrorMessage: (message: string | null) => void;
+  /** A file was written to disk (`mode` tells a save from an autosave). */
+  onSaved?: (path: string, mode: SaveMode) => void;
 }
 
 /**
@@ -30,10 +32,14 @@ export function useAutosave({
   replaceActiveTabWithDocument,
   setActiveTabSaveState,
   setActiveTabErrorMessage,
+  onSaved,
 }: AutosaveOptions) {
   const [defaultAppPromptOpen, setDefaultAppPromptOpen] = useState(false);
   const defaultAppPromptRef = useRef(defaultMarkdownAppPrompt);
   const autosaveTimeoutRef = useRef<number | null>(null);
+  // Read when a save ends, so a new callback each render does not restart the autosave timer.
+  const onSavedRef = useRef(onSaved);
+  onSavedRef.current = onSaved;
 
   useEffect(() => {
     defaultAppPromptRef.current = defaultMarkdownAppPrompt;
@@ -68,6 +74,7 @@ export function useAutosave({
 
         // Text typed while the file was written stays, and is saved next.
         replaceActiveTabWithDocument(result.document, 'saved', document);
+        if (result.document.kind === 'file' && result.document.path) onSavedRef.current?.(result.document.path, mode);
         await onUpdate({ launcher: result.launcher });
         if (
           mode !== 'autosave' &&

@@ -205,6 +205,18 @@ export const PdfExportRequestSchema = z.object({
    * `[[...]]`, links to `.md` files and trailing `^id` are printed the same way.
    */
   noteLinks: z.boolean().optional(),
+  /**
+   * Several notes printed as one book (PRD V2.18): a title page, chapters that
+   * open on a new page, links between chapters that jump inside the PDF.
+   */
+  book: z
+    .object({
+      subtitle: z.string().max(300).optional(),
+      author: z.string().max(300).optional(),
+      /** Heading of the table of contents; absent leaves it out. */
+      contents: z.string().min(1).max(120).optional(),
+    })
+    .optional(),
 });
 export type PdfExportRequest = z.infer<typeof PdfExportRequestSchema>;
 

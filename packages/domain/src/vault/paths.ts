@@ -67,7 +67,12 @@ export function noteTitleFromPath(path: string): string {
   return dot > 0 ? base.slice(0, dot) : base;
 }
 
-/** True for `.md` and `.markdown` files, case-insensitive. */
+/** True for the pictures a note can show (`.png`, `.jpg`, `.svg`…), case-insensitive. */
+export function isPicturePath(path: string): boolean {
+  return /\.(png|jpe?g|gif|webp|svg|avif|bmp)$/i.test(path);
+}
+
+/** True for `.md`, `.markdown` and `.mdown` files, case-insensitive. */
 export function isMarkdownPath(path: string): boolean {
-  return /\.(md|markdown)$/i.test(path);
+  return /\.(md|markdown|mdown)$/i.test(path);
 }

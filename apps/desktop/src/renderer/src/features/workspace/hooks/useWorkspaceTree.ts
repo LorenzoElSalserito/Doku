@@ -1,33 +1,31 @@
 import { useCallback, useEffect, useState } from 'react';
 import type { WorkspaceNode } from '@doku/application';
-import type { Dictionary } from '../../../i18n/keys.js';
-import type { SaveState } from '../workspaceTypes.js';
 import { logWorkspaceEvent } from '../workspaceDocuments.js';
 
 interface WorkspaceTreeOptions {
   documentPath: string | undefined;
   lastSavedAt: string | null | undefined;
-  explorerLabels: Dictionary['workspace']['workspaceExplorer'];
   openWorkspaceFile: (filePath: string) => Promise<void>;
-  setActiveTabErrorMessage: (message: string | null) => void;
-  setActiveTabSaveState: (state: SaveState) => void;
+  /** The new file exists but did not open: the dialog has already closed, so the workspace says it. */
+  onOpenCreatedFailed: () => void;
+}
+
+/** What the explorer is asking a name for; `open` turns false first, so the dialog keeps its title while it closes. */
+export interface WorkspaceCreating {
+  open: boolean;
+  kind: 'file' | 'folder';
 }
 
 /**
  * Owns: the folder tree around the active file (refreshed on save and on
- * file-system changes) and creating files and folders in it.
- * Exposes: the tree and the create handlers.
- * Does not: render the explorer.
+ * file-system changes) and creating files and folders in it, after a name
+ * dialog (Electron has no `window.prompt`).
+ * Exposes: the tree, the dialog state and the create handlers.
+ * Does not: render the explorer or the dialog.
  */
-export function useWorkspaceTree({
-  documentPath,
-  lastSavedAt,
-  explorerLabels,
-  openWorkspaceFile,
-  setActiveTabErrorMessage,
-  setActiveTabSaveState,
-}: WorkspaceTreeOptions) {
+export function useWorkspaceTree({ documentPath, lastSavedAt, openWorkspaceFile, onOpenCreatedFailed }: WorkspaceTreeOptions) {
   const [workspaceTree, setWorkspaceTree] = useState<WorkspaceNode[]>([]);
+  const [creating, setCreating] = useState<WorkspaceCreating>({ open: false, kind: 'file' });
 
   const refreshWorkspaceTree = useCallback(async () => {
     if (!documentPath) {
@@ -57,61 +55,52 @@ export function useWorkspaceTree({
     });
   }, [documentPath, refreshWorkspaceTree]);
 
-  const handleCreateWorkspaceFile = useCallback(async () => {
-    if (!documentPath) {
-      return;
-    }
+  const handleCreateWorkspaceFile = useCallback(() => {
+    if (documentPath) setCreating({ open: true, kind: 'file' });
+  }, [documentPath]);
 
-    const name = window.prompt(explorerLabels.newFilePrompt);
-    if (!name?.trim()) {
-      return;
-    }
+  const handleCreateWorkspaceFolder = useCallback(() => {
+    if (documentPath) setCreating({ open: true, kind: 'folder' });
+  }, [documentPath]);
 
-    try {
-      const result = await window.doku.documents.createWorkspaceFile(documentPath, name);
+  const closeCreating = useCallback(() => setCreating((current) => ({ ...current, open: false })), []);
+
+  /** Creates the entry named in the dialog; a rejection keeps the dialog open with its error. */
+  const createWorkspaceEntry = useCallback(
+    async (name: string) => {
+      if (!documentPath) {
+        setCreating((current) => ({ ...current, open: false }));
+        return;
+      }
+      const folder = creating.kind === 'folder';
+      let filePath: string | null = null;
+      try {
+        if (folder) await window.doku.documents.createWorkspaceFolder(documentPath, name);
+        else filePath = (await window.doku.documents.createWorkspaceFile(documentPath, name)).path;
+      } catch (error) {
+        logWorkspaceEvent(folder ? 'workspace-folder-create-failed' : 'workspace-file-create-failed', { documentPath, name });
+        throw error;
+      }
+      logWorkspaceEvent(folder ? 'workspace-folder-created' : 'workspace-file-created', { documentPath, name, path: filePath });
+      setCreating((current) => ({ ...current, open: false }));
       await refreshWorkspaceTree();
-      await openWorkspaceFile(result.path);
-      logWorkspaceEvent('workspace-file-created', { path: result.path });
-    } catch {
-      setActiveTabErrorMessage(explorerLabels.createFileError);
-      setActiveTabSaveState('error');
-      logWorkspaceEvent('workspace-file-create-failed', { name });
-    }
-  }, [
-    explorerLabels,
-    documentPath,
-    openWorkspaceFile,
-    refreshWorkspaceTree,
-    setActiveTabErrorMessage,
-    setActiveTabSaveState,
-  ]);
+      if (!filePath) return;
+      try {
+        await openWorkspaceFile(filePath);
+      } catch {
+        logWorkspaceEvent('workspace-file-open-after-create-failed', { path: filePath });
+        onOpenCreatedFailed();
+      }
+    },
+    [creating.kind, documentPath, onOpenCreatedFailed, openWorkspaceFile, refreshWorkspaceTree],
+  );
 
-  const handleCreateWorkspaceFolder = useCallback(async () => {
-    if (!documentPath) {
-      return;
-    }
-
-    const name = window.prompt(explorerLabels.newFolderPrompt);
-    if (!name?.trim()) {
-      return;
-    }
-
-    try {
-      await window.doku.documents.createWorkspaceFolder(documentPath, name);
-      await refreshWorkspaceTree();
-      logWorkspaceEvent('workspace-folder-created', { documentPath, name });
-    } catch {
-      setActiveTabErrorMessage(explorerLabels.createFolderError);
-      setActiveTabSaveState('error');
-      logWorkspaceEvent('workspace-folder-create-failed', { documentPath, name });
-    }
-  }, [
-    explorerLabels,
-    documentPath,
-    refreshWorkspaceTree,
-    setActiveTabErrorMessage,
-    setActiveTabSaveState,
-  ]);
-
-  return { workspaceTree, handleCreateWorkspaceFile, handleCreateWorkspaceFolder };
+  return {
+    workspaceTree,
+    creating,
+    closeCreating,
+    createWorkspaceEntry,
+    handleCreateWorkspaceFile,
+    handleCreateWorkspaceFolder,
+  };
 }

@@ -39,6 +39,11 @@ for (const [name, pkg] of [['root', root], ['desktop', desktop]]) {
   if (pkg.dependencies?.['bootstrap-icons']) problems.push(`bootstrap-icons must not be a runtime dependency (${name})`)
 }
 if (!root.devDependencies?.['bootstrap-icons']) problems.push('bootstrap-icons devDependency missing (icon registry generator)')
+// The script sandbox (QuickJS compiled to WebAssembly) is bundled into the script worker at build time.
+for (const name of ['quickjs-emscripten-core', '@jitl/quickjs-singlefile-cjs-release-sync']) {
+  if (root.dependencies?.[name] || desktop.dependencies?.[name]) problems.push(`${name} must not be a runtime dependency`)
+  if (!desktop.devDependencies?.[name]) problems.push(`${name} devDependency missing (script sandbox)`)
+}
 if (!fs.existsSync(path.join(meta.paths.repoRoot, 'packages/ui/src/icons/bootstrapIcons.generated.ts'))) problems.push('embedded icon registry missing: run npm run icons:bootstrap')
 if (!meta.readHistory().releases.some((release) => release.version === root.version)) problems.push(`release-history.json has no ${root.version}`)
 if (!meta.readChangelog().includes(`## [${root.version}]`)) problems.push(`CHANGELOG.md has no ${root.version}`)
@@ -50,6 +55,14 @@ if (process.argv.includes('--require-build') && missing.length === 0) {
   const walk = (dir) => { for (const entry of fs.readdirSync(dir, { withFileTypes: true })) { const file = path.join(dir, entry.name); if (entry.isDirectory()) walk(file); else if (/\.(html|css)$/.test(entry.name)) { const text = fs.readFileSync(file, 'utf8'); for (const match of text.matchAll(/(?:src|href)=["'](https?:)?\/\/[^"']+["']|@import\s+(?:url\()?["']?https?:\/\/[^"')]+/g)) external.push(`${path.relative(meta.paths.repoRoot, file)}: ${match[0]}`) } } }
   walk(rendererDir)
   if (external.length) problems.push(`renderer references external resources: ${external.join('; ')}`)
+  // A main bundle that starts the script worker must ship it with the QuickJS engine and its WebAssembly inline.
+  const mainDir = path.join(meta.paths.repoRoot, 'apps/desktop/out/main')
+  if (fs.readFileSync(path.join(mainDir, 'index.js'), 'utf8').includes('scriptWorker.js')) {
+    const workerFile = path.join(mainDir, 'scriptWorker.js')
+    const worker = fs.existsSync(workerFile) ? fs.readFileSync(workerFile, 'utf8') : ''
+    if (!worker) problems.push('main is missing the script worker (out/main/scriptWorker.js)')
+    else if (!worker.includes('QuickJSRaw') || !['\\0asm', '\\x00asm', '\0asm'].some((magic) => worker.includes(magic))) problems.push('out/main/scriptWorker.js does not embed the QuickJS WebAssembly')
+  }
   // A bundle with the PDF viewer (its code asks for `pdfjs/<folder>/`) must carry the worker, fonts,
   // character maps and decoders it loads (never from a CDN).
   const assets = path.join(rendererDir, 'assets')

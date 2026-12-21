@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { convertToBlocks, isCanvasPath, isPdfPath } from '@doku/domain';
 import { useConfirm } from '@doku/ui';
 import { VaultSidebar } from '../vault/VaultSidebar.js';
+import { NameDialog } from '../vault/NameDialog.js';
 import { useVault, useVaultRevision } from '../vault/useVault.js';
 import { BacklinksPanel } from '../links/BacklinksPanel.js';
 import { useLinkActions } from '../links/useLinkActions.js';
@@ -31,7 +32,7 @@ import { useQueryTools } from '../queries/useQueryTools.js';
 import { useTemplateTools } from '../templates/useTemplateTools.js';
 import { TagsSection } from '../tags/TagsSection.js';
 import { useTagCounts } from '../tags/useTags.js';
-import { useDict } from '../../i18n/I18nProvider.js';
+import { useDict, useI18n } from '../../i18n/I18nProvider.js';
 import { availableCommands, useCommandShortcuts, type CommandHandlers } from '../../commands/registry.js';
 import { useFeatureFlag } from '../featureFlags/FeatureFlags.js';
 import { CommandPalette, type PaletteMode } from '../search/CommandPalette.js';
@@ -60,6 +61,11 @@ import { useSessionRestore } from './hooks/useSessionRestore.js';
 import { useViewMode } from './hooks/useViewMode.js';
 import { useWorkspaceTree } from './hooks/useWorkspaceTree.js';
 import { useWorkspaceStore } from './state/workspaceStore.js';
+import { useScriptTools, type ScriptTools } from '../scripts/useScriptTools.js';
+import { withNotePictures } from '../export/notePictures.js';
+import { useBookTools } from '../importexport/useBookTools.js';
+import { useVaultExportTools } from '../importexport/useVaultExportTools.js';
+import { useImportTools } from '../importexport/useImportTools.js';
 import { LEFT_MAX, LEFT_MIN, RIGHT_MAX, RIGHT_MIN, type WorkspaceProps } from './workspaceTypes.js';
 import {
   extractSnippet,
@@ -82,11 +88,15 @@ export function WorkspaceShell({
   onOpenGuide,
   onOpenExport,
   onReady,
+  onLiveQueries,
 }: WorkspaceProps) {
   const dict = useDict();
   const { tabs, activeTabId, sessionRestoreComplete, noticeMessage, setNoticeMessage } =
     useWorkspaceStore();
   const previewScrollRef = useRef<HTMLDivElement | null>(null);
+  const scriptLocale = useI18n().language;
+  // The vault scripts hear of saves and new journals; their hook comes after the ones that report them.
+  const scriptEvents = useRef<ScriptTools | null>(null);
   const monacoEditorRef = useRef<MonacoEditorHandle | null>(null);
   const launcherRef = useRef(settings.launcher);
 
@@ -122,10 +132,8 @@ export function WorkspaceShell({
   const tree = useWorkspaceTree({
     documentPath: document?.path,
     lastSavedAt: document?.lastSavedAt,
-    explorerLabels: dict.workspace.workspaceExplorer,
     openWorkspaceFile: opening.handleOpenWorkspaceFile,
-    setActiveTabErrorMessage: documentTabs.setActiveTabErrorMessage,
-    setActiveTabSaveState: documentTabs.setActiveTabSaveState,
+    onOpenCreatedFailed: () => documentTabs.setActiveTabErrorMessage(dict.workspace.workspaceExplorer.openCreatedError),
   });
   useSessionRestore({
     initialTabs,
@@ -145,6 +153,7 @@ export function WorkspaceShell({
     replaceActiveTabWithDocument: documentTabs.replaceActiveTabWithDocument,
     setActiveTabSaveState: documentTabs.setActiveTabSaveState,
     setActiveTabErrorMessage: documentTabs.setActiveTabErrorMessage,
+    onSaved: (path, mode) => scriptEvents.current?.noteSaved(path, mode === 'autosave'),
   });
   const imageDrop = useImageDrop({
     documentPath: document?.path,
@@ -246,6 +255,7 @@ export function WorkspaceShell({
     [canvasDocument, documentContent],
   );
   const previewLinks = usePreviewLinks({
+    vaultRoot,
     notePath: links.notePath,
     content: linkContent,
     openNote: links.openNote,
@@ -290,6 +300,7 @@ export function WorkspaceShell({
       }
     : undefined;
   const journal = useJournalTools({
+    onJournalCreated: (path, date) => scriptEvents.current?.journalCreated(path, date),
     root: vaultRoot,
     indexKey: `${vaultRoot}:${vault.status.state}`,
     notePath: vaultNotePath,
@@ -354,6 +365,17 @@ export function WorkspaceShell({
       pdf.closeView();
     },
   });
+  const imports = useImportTools({ openVault: (root) => void vault.openPath(root) });
+  const scripts = useScriptTools({
+    root: vaultRoot,
+    consents: settings.vault.scripts,
+    onConsentsChange: (next) => void onUpdate({ vault: { ...settings.vault, scripts: next } }),
+    locale: scriptLocale,
+    notify: setNoticeMessage,
+    openGuide: onOpenGuide,
+    openNote: links.openNote,
+  });
+  scriptEvents.current = scripts;
   const queries = useQueryTools({
     root: vaultRoot,
     indexKey: `${vaultRoot}:${vault.status.state}`,
@@ -367,6 +389,11 @@ export function WorkspaceShell({
     notify: setNoticeMessage,
     taskActions: journal.taskActions,
   });
+  useEffect(() => {
+    onLiveQueries?.(queries.previewQueries);
+  }, [onLiveQueries, queries.previewQueries]);
+  // Once the workspace is gone, the guide's examples run on nothing.
+  useEffect(() => () => onLiveQueries?.(undefined), [onLiveQueries]);
   const cards = useCardTools({
     root: vaultRoot,
     indexKey: `${vaultRoot}:${vault.status.state}`,
@@ -434,17 +461,38 @@ export function WorkspaceShell({
           labels: dict.embeds,
         }
       : undefined;
-  const handleExport = async () => {
-    const written = document?.content ?? '';
+  /** A note as the PDFs print it; `notePath` is null for a file outside the vault. */
+  const printableNote = async (written: string, notePath: string | null) => {
+    const active = notePath === vaultNotePath;
+    const loader = active ? canvasLoader : canvasOn && notePath ? createCanvasLoader(notePath) : null;
+    const resolver = active ? transclusions : outline.available && notePath ? createTransclusionResolver(notePath) : null;
     // Embedded canvases print as pictures, drawn by the export preview.
-    const content = canvasLoader ? await printableCanvases(written, canvasLoader) : written;
+    const content = loader ? await printableCanvases(written, loader) : written;
     // The PDFs print embeds in full, block references as their text, queries as their results and cards as plain blocks.
-    const withBlocks =
-      transclusions && vaultNotePath ? await printableBlocks(content, transclusions, dict.embeds, vaultNotePath) : content;
-    const withCards = cards.printable && vaultNotePath ? cards.printable(withBlocks) : withBlocks;
+    const withBlocks = resolver && notePath ? await printableBlocks(content, resolver, dict.embeds, notePath) : content;
+    const withCards = cards.printable && notePath ? cards.printable(withBlocks) : withBlocks;
+    return queries.printable && notePath ? await queries.printable(withCards) : withCards;
+  };
+  const book = useBookTools({
+    root: vault.vault?.rootPath ?? null,
+    vaultName: vault.vault?.name ?? null,
+    printable: printableNote,
+    onOpenExport,
+  });
+  const vaultExport = useVaultExportTools({
+    root: vault.vault?.rootPath ?? null,
+    vaultName: vault.vault?.name ?? null,
+    printable: printableNote,
+  });
+  const handleExport = async () => {
+    const printable = await printableNote(document?.content ?? '', vaultNotePath);
     onOpenExport({
       title: resolveDocumentExportTitle(document) ?? '',
-      content: queries.printable && vaultNotePath ? await queries.printable(withCards) : withCards,
+      content: await withNotePictures(
+        printable,
+        document?.path,
+        vaultRoot !== null && vaultNotePath !== null ? { root: vaultRoot, notePath: vaultNotePath } : null,
+      ),
       path: document?.path,
       noteLinks: links.notePath !== null,
     });
@@ -505,6 +553,10 @@ export function WorkspaceShell({
     ...canvas.handlers,
     ...history.handlers,
     ...templates.handlers,
+    ...scripts.handlers,
+    ...imports.handlers,
+    ...book.handlers,
+    ...vaultExport.handlers,
     'app.guide': onOpenGuide,
     'app.settings': onOpenSettings,
     'app.about': onOpenInfo,
@@ -521,6 +573,8 @@ export function WorkspaceShell({
     ...registryCommands.slice(0, lastInsert + 1),
     ...templates.snippetCommands,
     ...registryCommands.slice(lastInsert + 1),
+    // Commands of the vault's scripts come last.
+    ...scripts.commands,
   ];
   useCommandShortcuts(commands);
   const recentDocuments = useMemo(
@@ -612,8 +666,8 @@ export function WorkspaceShell({
                 document={document}
                 workspaceTree={tree.workspaceTree}
                 onOpenFile={openHostFile}
-                onCreateFile={() => void tree.handleCreateWorkspaceFile()}
-                onCreateFolder={() => void tree.handleCreateWorkspaceFolder()}
+                onCreateFile={tree.handleCreateWorkspaceFile}
+                onCreateFolder={tree.handleCreateWorkspaceFolder}
                 tagsSection={
                   vaultTools ? (
                     <TagsSection tags={tagCounts} activeTag={tagPage} onOpenTag={setTagPage} />
@@ -655,8 +709,8 @@ export function WorkspaceShell({
                 document={document}
                 workspaceTree={tree.workspaceTree}
                 onOpenFile={openHostFile}
-                onCreateFile={() => void tree.handleCreateWorkspaceFile()}
-                onCreateFolder={() => void tree.handleCreateWorkspaceFolder()}
+                onCreateFile={tree.handleCreateWorkspaceFile}
+                onCreateFolder={tree.handleCreateWorkspaceFolder}
               />
             )}
 
@@ -801,7 +855,33 @@ export function WorkspaceShell({
         onClose={(choice) => closeDefaultAppPrompt(choice, false)}
         onOpenPreferences={(choice) => closeDefaultAppPrompt(choice, true)}
       />
+      {scripts.overlay}
+      {imports.overlay}
+      {book.overlay}
+      {vaultExport.overlay}
       {confirmElement}
+      <NameDialog
+        open={tree.creating.open}
+        copy={
+          tree.creating.kind === 'folder'
+            ? {
+                title: dict.workspace.workspaceExplorer.newFolder,
+                label: dict.workspace.workspaceExplorer.newFolderPrompt,
+                error: dict.workspace.workspaceExplorer.createFolderError,
+                cancel: dict.workspace.workspaceExplorer.cancel,
+                create: dict.workspace.workspaceExplorer.create,
+              }
+            : {
+                title: dict.workspace.workspaceExplorer.newFile,
+                label: dict.workspace.workspaceExplorer.newFilePrompt,
+                error: dict.workspace.workspaceExplorer.createFileError,
+                cancel: dict.workspace.workspaceExplorer.cancel,
+                create: dict.workspace.workspaceExplorer.create,
+              }
+        }
+        onClose={tree.closeCreating}
+        onCreate={tree.createWorkspaceEntry}
+      />
       {renameTarget && links.root ? (
         <RenameDialog
           key={`${renameTarget.notePath}:${renameTarget.folder ?? ''}`}

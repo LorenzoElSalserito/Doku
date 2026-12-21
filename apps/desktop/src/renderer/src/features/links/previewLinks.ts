@@ -12,4 +12,9 @@ export interface PreviewLinks {
   hover: (link: WrittenLink | null, anchor: HTMLElement | null) => void;
   /** `pdfPage` ("Page {{page}}") names the page of a link to a PDF. */
   labels: { missing: string; pdfPage?: string };
+  /**
+   * Where the picture of `![[map.png]]` is, as a URL: undefined while the index looks,
+   * null when the vault has no such picture. Absent outside a vault.
+   */
+  picture?: (link: Pick<WrittenLink, 'kind' | 'target'>) => string | null | undefined;
 }

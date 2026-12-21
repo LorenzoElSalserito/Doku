@@ -4,8 +4,8 @@ import { RELEASED_FEATURE_FLAGS, applyFeatureReleases } from './features.js';
 import { vaultErrorCodeOf } from './vault.js';
 
 describe('feature releases', () => {
-  it('ships the vault, links, search, properties, outline, journal, queries, templates, graph, cards, canvas, pdf and history flags, in that order', () => {
-    expect(RELEASED_FEATURE_FLAGS).toEqual(['vault', 'links', 'search', 'properties', 'outline', 'journal', 'queries', 'templates', 'graph', 'cards', 'canvas', 'pdf', 'history']);
+  it('ships the vault, links, search, properties, outline, journal, queries, templates, graph, cards, canvas, pdf, history, scripts and import flags, in that order', () => {
+    expect(RELEASED_FEATURE_FLAGS).toEqual(['vault', 'links', 'search', 'properties', 'outline', 'journal', 'queries', 'templates', 'graph', 'cards', 'canvas', 'pdf', 'history', 'scripts', 'import']);
   });
 
   it('turns a released flag on once and records it', () => {
@@ -23,8 +23,9 @@ describe('feature releases', () => {
     expect(next?.features.canvas).toBe(true);
     expect(next?.features.pdf).toBe(true);
     expect(next?.features.history).toBe(true);
-    expect(next?.featureReleasesApplied).toEqual(['vault', 'links', 'search', 'properties', 'outline', 'journal', 'queries', 'templates', 'graph', 'cards', 'canvas', 'pdf', 'history']);
-    expect(next?.features.scripts).toBe(false);
+    expect(next?.features.scripts).toBe(true);
+    expect(next?.features.import).toBe(true);
+    expect(next?.featureReleasesApplied).toEqual(['vault', 'links', 'search', 'properties', 'outline', 'journal', 'queries', 'templates', 'graph', 'cards', 'canvas', 'pdf', 'history', 'scripts', 'import']);
   });
 
   it('applies only the releases a profile has not seen yet', () => {
@@ -37,7 +38,7 @@ describe('feature releases', () => {
     expect(next?.features.vault).toBe(false);
     expect(next?.features.links).toBe(true);
     expect(next?.features.search).toBe(true);
-    expect(next?.featureReleasesApplied).toEqual(['vault', 'links', 'search', 'properties', 'outline', 'journal', 'queries', 'templates', 'graph', 'cards', 'canvas', 'pdf', 'history']);
+    expect(next?.featureReleasesApplied).toEqual(['vault', 'links', 'search', 'properties', 'outline', 'journal', 'queries', 'templates', 'graph', 'cards', 'canvas', 'pdf', 'history', 'scripts', 'import']);
   });
 
   it('never overrides a user who later turned the flag off', () => {
@@ -58,6 +59,8 @@ describe('feature releases', () => {
         canvas: false,
         pdf: false,
         history: false,
+        scripts: false,
+        import: false,
       },
       featureReleasesApplied: [
         'vault' as const,
@@ -73,6 +76,8 @@ describe('feature releases', () => {
         'canvas' as const,
         'pdf' as const,
         'history' as const,
+        'scripts' as const,
+        'import' as const,
       ],
     };
     expect(applyFeatureReleases(userChoice)).toBeNull();

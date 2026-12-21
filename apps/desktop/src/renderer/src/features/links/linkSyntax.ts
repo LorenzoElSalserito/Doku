@@ -4,6 +4,8 @@
  * parser (`@doku/domain`) stays the reference; this mirrors its rules.
  */
 
+import { isPicturePath } from '@doku/domain';
+
 export type LinkKind = 'wiki' | 'markdown' | 'blockRef' | 'embed';
 
 export interface WrittenLink {
@@ -59,8 +61,14 @@ export function noteHrefTarget(href: string): { target: string; heading: string 
   return { target: path, heading: hash < 0 ? null : decode(value.slice(hash + 1)) || null };
 }
 
+/** A picture embedded with `![[map.png]]`: the index looks for it among the vault's pictures. */
+export function isPictureEmbed(kind: LinkKind, target: string): boolean {
+  return kind === 'embed' && isPicturePath(target);
+}
+
 /** Key of a link in a resolution map. */
 export function linkKey(kind: LinkKind, target: string): string {
+  if (isPictureEmbed(kind, target)) return `picture:${target}`;
   return `${kind === 'markdown' ? 'markdown' : kind === 'blockRef' ? 'blockRef' : 'wiki'}:${target}`;
 }
 
@@ -73,7 +81,7 @@ export function extractLinkTargets(content: string): { kind: LinkKind; target: s
   const add = (kind: LinkKind, target: string) => {
     if (target === '') return;
     const key = linkKey(kind, target);
-    if (!seen.has(key)) seen.set(key, { kind: kind === 'embed' ? 'wiki' : kind, target });
+    if (!seen.has(key)) seen.set(key, { kind: kind === 'embed' && !isPicturePath(target) ? 'wiki' : kind, target });
   };
   let fence: string | null = null;
   for (const raw of content.split('\n')) {
@@ -87,7 +95,7 @@ export function extractLinkTargets(content: string): { kind: LinkKind; target: s
       continue;
     }
     const line = raw.replace(/`+[^`]*`+/g, (m) => ' '.repeat(m.length));
-    for (const match of line.matchAll(/\[\[([^\]\n]+)\]\]/g)) add('wiki', parseWikiInner(match[1]!).target);
+    for (const match of line.matchAll(/(!?)\[\[([^\]\n]+)\]\]/g)) add(match[1] ? 'embed' : 'wiki', parseWikiInner(match[2]!).target);
     for (const match of line.matchAll(/\(\(([^)\s]+)\)\)/g)) if (isBlockId(match[1]!)) add('blockRef', match[1]!);
     for (const match of line.matchAll(/\]\(\s*(<[^>]+>|[^)\s]+)/g)) {
       const href = match[1]!.startsWith('<') ? match[1]!.slice(1, -1) : match[1]!;

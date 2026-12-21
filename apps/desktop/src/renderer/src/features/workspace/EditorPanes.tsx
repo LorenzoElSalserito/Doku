@@ -169,13 +169,13 @@ export function EditorPanes({
           </div>
         ) : replacement ? (
           <div className="workspace__editor-shell workspace__editor-shell--replaced">
-            {noticeMessage ? <div className="workspace__editor-notice">{noticeMessage}</div> : null}
+            {noticeMessage ? <div className="workspace__editor-notice" role="status">{noticeMessage}</div> : null}
             {replacement}
           </div>
         ) : (
           <div className={`workspace__editor-shell workspace__editor-shell--${viewMode}`}>
             {toolbar}
-            {noticeMessage ? <div className="workspace__editor-notice">{noticeMessage}</div> : null}
+            {noticeMessage ? <div className="workspace__editor-notice" role="status">{noticeMessage}</div> : null}
             <div className={`workspace__editor-panels workspace__editor-panels--${viewMode}`}>
               {(viewMode === 'write' || viewMode === 'split') && (
                 <section

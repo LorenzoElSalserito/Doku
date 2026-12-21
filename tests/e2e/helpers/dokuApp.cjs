@@ -1,4 +1,4 @@
-const { _electron: electron } = require('@playwright/test');
+const { _electron: electron, expect } = require('@playwright/test');
 const { spawn } = require('node:child_process');
 const { promises: fs, mkdtempSync } = require('node:fs');
 const { tmpdir } = require('node:os');
@@ -58,9 +58,41 @@ async function launchDokuAppWithEnv(context, env, filePath, options = {}) {
       ELECTRON_DISABLE_SECURITY_WARNINGS: 'true',
     },
   });
-  const page = await app.firstWindow();
-  if (!options.skipReady) await waitForWorkspaceReady(page, options.readyLabel);
+  const page = await appWindow(app);
+  if (!options.skipReady) {
+    await waitForWorkspaceReady(page, options.readyLabel);
+    await waitForRevealed(app, page);
+  }
   return { app, page };
+}
+
+/**
+ * The app's own window. The splash is a second, small window that cannot take
+ * the focus and closes once the app is ready; it may reach Playwright first.
+ */
+async function appWindow(app, timeoutMs = 30_000) {
+  await app.firstWindow();
+  const deadline = Date.now() + timeoutMs;
+  const running = () => app.process().exitCode === null && app.process().signalCode === null;
+  while (Date.now() < deadline && running()) {
+    for (const page of app.windows()) {
+      if (page.isClosed()) continue;
+      const focusable = await app
+        .browserWindow(page)
+        .then((window) => window.evaluate((win) => win.isFocusable()))
+        .catch(() => false);
+      if (focusable) return page;
+    }
+    await app.waitForEvent('window', { timeout: 1000 }).catch(() => undefined);
+  }
+  await app.close().catch(() => undefined);
+  throw new Error('Doku opened no app window (only the splash, or it quit).');
+}
+
+/** The window is shown (the splash gave way): until then its page does not animate. */
+async function waitForRevealed(app, page) {
+  const window = await app.browserWindow(page);
+  await expect.poll(() => window.evaluate((win) => win.isVisible())).toBe(true);
 }
 
 async function openMarkdownFileInRunningApp(context, filePath) {

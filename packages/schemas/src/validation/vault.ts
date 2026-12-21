@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { ScriptConsentSchema } from './scriptConsent.js';
 
 /**
  * Vault and index payloads (PRD V2.3, V2.4, V2.23; PLAN K1.3). Every request
@@ -30,6 +31,11 @@ export const VaultSettingsSchema = z.object({
    * computer allows (PRD V2.16): a vault's own config never runs Git by itself.
    */
   autoCommit: z.array(z.string().min(1).max(MAX_PATH_LENGTH)).max(64).default([]),
+  /**
+   * The vault scripts this computer lets run (PRD V2.17), each bound to its vault and to the exact
+   * text it was allowed with: a script that changes waits for a new yes.
+   */
+  scripts: z.array(ScriptConsentSchema).max(512).default([]),
 });
 export type VaultSettings = z.infer<typeof VaultSettingsSchema>;
 
@@ -38,6 +44,7 @@ export const DEFAULT_VAULT_SETTINGS: VaultSettings = {
   lastOpenedPath: null,
   reopenLastOnStartup: true,
   autoCommit: [],
+  scripts: [],
 };
 
 /** Absolute host path of a folder to open as vault. */

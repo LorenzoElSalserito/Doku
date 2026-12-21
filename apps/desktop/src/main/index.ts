@@ -14,11 +14,15 @@ import {
   registerVaultChannel,
   SessionLogger,
   serializeErrorForLog,
+  registerScriptsChannel,
+  registerImportChannel,
+  registerVaultExportChannel,
 } from '@doku/infrastructure';
 import { PRODUCT_NAME, RELEASED_FEATURE_FLAGS } from '@doku/application';
 import { createVaultHost } from './utilityVaultHost.js';
 import { findMissingExportRuntimeEntries, resolveExportRuntimePaths } from './exportRuntime.js';
 import { createMainWindow, showMainWindow } from './window.js';
+import { createSplashWindow } from './splash.js';
 import { CrashStateManager } from './crashState.js';
 import { resolvePortableDataPaths } from './portableData.js';
 
@@ -38,6 +42,13 @@ const crashState = new CrashStateManager(DOCUMENTS_DATA_DIR);
 const LOG_RETENTION_MS = 7 * 24 * 60 * 60 * 1000;
 const pendingOpenFilePaths = new Set<string>();
 let mainWindow: BrowserWindow | null = null;
+/** Shown while the main window loads hidden; closed when it appears. */
+let splashWindow: BrowserWindow | null = null;
+/** Every splash ever made, so no lookup takes one for the app's window, even while it closes. */
+const splashWindows = new WeakSet<BrowserWindow>();
+/** Reveals the main window if nothing else did: the splash never stays on screen for good. */
+let splashTimeoutTimer: NodeJS.Timeout | null = null;
+const SPLASH_MAX_MS = 30_000;
 let healthyBootstrapTimer: NodeJS.Timeout | null = null;
 let mainWindowShowTimer: NodeJS.Timeout | null = null;
 let bootstrapMarkedHealthy = false;
@@ -113,7 +124,7 @@ async function bootstrap(): Promise<void> {
   });
   // Ensure defaults exist on disk (idempotent).
   logStartup('settings-read-started');
-  await repo.read();
+  const startupSettings = await repo.read();
   logStartup('settings-read-finished');
 
   logStartup('ipc-registration-started');
@@ -129,11 +140,18 @@ async function bootstrap(): Promise<void> {
       if (event === 'first-frame-ready') {
         logger.info('window:first-frame-ready-ignored-until-bootstrap');
       }
-      if (event === 'splash-ready') {
-        revealMainWindow('renderer-splash-ready');
-      }
+      // The splash window stays until the app can be used; a startup error
+      // shows at once, so it is not hidden behind the splash.
       if (event === 'app-ready') {
         revealMainWindow('renderer-app-ready');
+      }
+      if (
+        event === 'renderer-settings-timeout' ||
+        event === 'renderer-settings-rejected' ||
+        event === 'renderer-app-render-failed' ||
+        event === 'renderer-app-error'
+      ) {
+        revealMainWindow(event);
       }
     },
   });
@@ -143,6 +161,8 @@ async function bootstrap(): Promise<void> {
   });
   const vaultHost = createVaultHost(join(__dirname, 'indexWorker.js'), logger);
   const disposeVault = registerVaultChannel(repo, vaultHost, logger);
+  const disposeScripts = registerScriptsChannel(vaultHost, join(__dirname, 'scriptWorker.js'), logger);
+  const disposeImport = registerImportChannel({ tempDir: join(app.getPath('userData'), 'import-scratch'), logger });
   logStartup('ipc-registration-finished');
   logStartup('export-runtime-resolve-started');
   const exportRuntime = resolveExportRuntimePaths(__dirname);
@@ -180,6 +200,15 @@ async function bootstrap(): Promise<void> {
     },
     logger,
   );
+  const disposeVaultExport = registerVaultExportChannel(
+    vaultHost,
+    {
+      pandocPath: exportRuntime.pandocPath,
+      tableFilterPath: exportRuntime.tableFilterPath,
+      fontsDir: join(dirname(exportRuntime.tableFilterPath), 'fonts'),
+    },
+    logger,
+  );
 
   const preloadPath = join(__dirname, '../preload/index.js');
   const rendererDevUrl = process.env.ELECTRON_RENDERER_URL;
@@ -195,6 +224,16 @@ async function bootstrap(): Promise<void> {
   dispatchPendingOpenFiles(mainWindow);
   scheduleHealthyBootstrap();
   logStartup('main-window-create-finished', { safeMode });
+  // After the main window, which stays the app's first window.
+  splashWindow = createSplashWindow(startupSettings.language);
+  splashWindows.add(splashWindow);
+  bindSplashToMainWindow(mainWindow);
+  splashTimeoutTimer = setTimeout(() => {
+    logger.warn('splash:timeout', { elapsedSinceProcessStartMs: Date.now() - bootstrapStartedAtMs });
+    revealMainWindow('splash-timeout');
+    closeSplash('splash-timeout');
+  }, SPLASH_MAX_MS);
+  logStartup('splash-window-created', { id: splashWindow.id, bounds: splashWindow.getBounds() });
 
   app.on('activate', () => {
     logger.info('app:activate', { windowCount: BrowserWindow.getAllWindows().length });
@@ -223,6 +262,9 @@ async function bootstrap(): Promise<void> {
     disposeDocuments();
     disposeExport();
     disposeVault();
+    void disposeScripts();
+    disposeImport();
+    disposeVaultExport();
     void vaultHost.dispose();
     if (process.platform !== 'darwin') app.quit();
   });
@@ -250,6 +292,7 @@ function armMainWindowRevealFallback(window: BrowserWindow): void {
 function revealMainWindow(reason: string): void {
   const window = resolveMainWindow();
   if (!window || window.isDestroyed() || window.isVisible()) {
+    closeSplash(reason);
     return;
   }
 
@@ -268,6 +311,37 @@ function revealMainWindow(reason: string): void {
   logger.writeSync('info', 'window:reveal-begin', { id: window.id, reason });
   showMainWindow(window);
   logger.writeSync('info', 'window:reveal-end', { id: window.id, reason });
+  closeSplash(reason);
+}
+
+/**
+ * The splash goes as soon as the main window shows, whoever shows it, or
+ * closes; if the main page dies or fails to load, the window is revealed
+ * rather than left hidden behind a splash nobody can close.
+ */
+function bindSplashToMainWindow(window: BrowserWindow): void {
+  // On the next turn: when `revealMainWindow` shows it, it closes the splash itself, with its reason.
+  window.once('show', () => setImmediate(() => closeSplash('main-window-shown')));
+  window.once('closed', () => closeSplash('main-window-closed'));
+  // Only while the splash is up: later, a crash must not bring back a minimized window.
+  window.webContents.once('render-process-gone', () => {
+    if (splashWindow) revealMainWindow('renderer-gone');
+  });
+  window.webContents.on('did-fail-load', (_event, _code, _description, _url, isMainFrame) => {
+    if (isMainFrame && splashWindow) revealMainWindow('main-frame-load-failed');
+  });
+}
+
+function closeSplash(reason: string): void {
+  if (splashTimeoutTimer) {
+    clearTimeout(splashTimeoutTimer);
+    splashTimeoutTimer = null;
+  }
+  const splash = splashWindow;
+  splashWindow = null;
+  if (!splash || splash.isDestroyed()) return;
+  logger.info('splash:closed', { id: splash.id, reason, elapsedSinceProcessStartMs: Date.now() - bootstrapStartedAtMs });
+  splash.close();
 }
 
 function scheduleHealthyBootstrap(): void {
@@ -337,7 +411,7 @@ function resolveMainWindow(): BrowserWindow | null {
     return mainWindow;
   }
 
-  const [firstWindow] = BrowserWindow.getAllWindows();
+  const [firstWindow] = BrowserWindow.getAllWindows().filter((window) => !splashWindows.has(window));
   mainWindow = firstWindow ?? null;
   return mainWindow;
 }
@@ -351,7 +425,8 @@ function dispatchPendingOpenFiles(window: BrowserWindow | null): void {
   if (window.isMinimized()) {
     window.restore();
   }
-  window.focus();
+  // A hidden window is still behind the splash: focusing it could show it early.
+  if (window.isVisible()) window.focus();
 
   const sendOpenRequests = () => {
     for (const filePath of pendingOpenFilePaths) {

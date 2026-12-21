@@ -6,3 +6,6 @@ export * from './validation/cards.js';
 export * from './validation/canvas.js';
 export * from './validation/pdf.js';
 export * from './validation/history.js';
+export * from './validation/scripts.js';
+export * from './validation/import.js';
+export * from './validation/vaultExport.js';

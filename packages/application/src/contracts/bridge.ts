@@ -15,6 +15,9 @@ import type {
   SettingsPatch,
 } from '@doku/schemas';
 import type { IndexBridge, VaultBridge } from './vault.js';
+import type { ScriptsBridge } from './scripts.js';
+import type { ImportsBridge } from './imports.js';
+import type { VaultExportBridge } from './vaultExport.js';
 
 export type Platform =
   | 'aix'
@@ -83,6 +86,12 @@ export interface DokuBridge {
   exports: ExportsBridge;
   vault: VaultBridge;
   index: IndexBridge;
+  /** The vault's automations; absent in a window without them (tests, older preloads). */
+  scripts?: ScriptsBridge;
+  /** Import from other apps; absent in a window without it (tests, older preloads). */
+  imports?: ImportsBridge;
+  /** Export of the vault as Markdown or a website; absent in a window without it. */
+  vaultExport?: VaultExportBridge;
 }
 
 declare global {

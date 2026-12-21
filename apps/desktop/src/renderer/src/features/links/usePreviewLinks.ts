@@ -2,10 +2,11 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { LinkResolution } from '@doku/application';
 import { blockRefText } from '@doku/domain';
 import { useDict } from '../../i18n/I18nProvider.js';
-import { extractLinkTargets, linkKey, type WrittenLink } from './linkSyntax.js';
+import { extractLinkTargets, isPictureEmbed, linkKey, type WrittenLink } from './linkSyntax.js';
 import type { LinkStatus, PreviewLinks } from './previewLinks.js';
 import { invalidateLinkCompletion, type EditorLinkSource } from './monacoLinks.js';
 import { vaultTitle } from './vaultPaths.js';
+import { toFileUrl } from '../workspace/fileUrl.js';
 
 export interface HoveredLink {
   link: WrittenLink;
@@ -15,6 +16,8 @@ export interface HoveredLink {
 }
 
 interface PreviewLinksInput {
+  /** Folder of the open vault on disk: embedded pictures are drawn from it. */
+  vaultRoot?: string | null;
   /** Vault path of the open note; null turns everything off. */
   notePath: string | null;
   content: string;
@@ -32,7 +35,7 @@ const RESOLVE_DELAY_MS = 250;
  * short pause in typing, and again when the vault changes), what a click on
  * a link does, and which link is hovered (PLAN K2.3).
  */
-export function usePreviewLinks({ notePath, content, openNote, createNote, notify, openPdf }: PreviewLinksInput): {
+export function usePreviewLinks({ vaultRoot, notePath, content, openNote, createNote, notify, openPdf }: PreviewLinksInput): {
   links: PreviewLinks | undefined;
   editorLinks: EditorLinkSource | null;
   hovered: HoveredLink | null;
@@ -121,11 +124,14 @@ export function usePreviewLinks({ notePath, content, openNote, createNote, notif
       } else if (/\.pdf$/i.test(link.target)) {
         // A missing PDF is not a note to create.
         notify(dict.pdf.missing.replace('{{name}}', link.target));
+      } else if (isPictureEmbed(link.kind, link.target)) {
+        // Nor is a missing picture.
+        notify(copy.missingPicture.replace('{{name}}', link.target));
       } else if (link.kind !== 'blockRef' && !link.target.startsWith('..')) {
         void createNote(link.target);
       }
     },
-    [copy.ambiguous, createNote, dict.pdf.missing, notify, openNote, openPdf, resolutionOf],
+    [copy.ambiguous, copy.missingPicture, createNote, dict.pdf.missing, notify, openNote, openPdf, resolutionOf],
   );
 
   const hover = useCallback(
@@ -148,9 +154,20 @@ export function usePreviewLinks({ notePath, content, openNote, createNote, notif
             activate,
             hover,
             labels: { missing: copy.missingNote, pdfPage: dict.pdf.pageAria },
+            ...(vaultRoot
+              ? {
+                  picture: (link: Pick<WrittenLink, 'kind' | 'target'>) => {
+                    const resolution = resolutionOf(link);
+                    if (!resolution) return undefined;
+                    return resolution.status === 'resolved'
+                      ? toFileUrl(`${vaultRoot.replace(/[\\/]+$/, '')}/${resolution.path}`)
+                      : null;
+                  },
+                }
+              : {}),
           }
         : undefined,
-    [activate, copy.missingNote, dict.pdf.pageAria, hover, notePath, resolutionOf],
+    [activate, copy.missingNote, dict.pdf.pageAria, hover, notePath, resolutionOf, vaultRoot],
   );
 
   const editorLinks = useMemo<EditorLinkSource | null>(

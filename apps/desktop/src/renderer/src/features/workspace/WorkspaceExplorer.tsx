@@ -1,10 +1,14 @@
 import {
+  Fragment,
+  useLayoutEffect,
   useMemo,
+  useRef,
   useState,
   type CSSProperties,
   type DragEvent,
   type KeyboardEvent,
   type ReactNode,
+  type RefObject,
 } from 'react';
 import { Icon, isMac } from '@doku/ui';
 import type { WorkspaceNode } from '@doku/application';
@@ -47,28 +51,111 @@ export function WorkspaceExplorer({
   const dict = useDict();
   const [expandedPaths, setExpandedPaths] = useState<Record<string, boolean>>({});
   const [focusedPath, setFocusedPath] = useState<string | null>(null);
-
-  const normalizedExpanded = useMemo(() => {
-    const initial: Record<string, boolean> = {};
-    for (const node of nodes) {
-      if (node.kind === 'directory') {
-        initial[node.path] = expandedPaths[node.path] ?? true;
-      }
-    }
-    return initial;
-  }, [expandedPaths, nodes]);
+  const treeRef = useRef<HTMLDivElement | null>(null);
+  const pendingFocus = useRef<string | null>(null);
 
   const toggle = (path: string) =>
     setExpandedPaths((current) => ({ ...current, [path]: !(current[path] ?? true) }));
 
+  const rows = useMemo(() => treeRows(nodes, expandedPaths), [nodes, expandedPaths]);
+  const indexOf = useMemo(() => new Map(rows.map((row, index) => [row.node.path, index])), [rows]);
+  const { first, last, pitch } = useRowWindow(treeRef, rows.length);
+
   // Roving tabindex (WAI-ARIA tree): one Tab stop, arrows move inside.
-  const visible = useMemo(() => visiblePaths(nodes, expandedPaths), [nodes, expandedPaths]);
   const tabStop =
-    [focusedPath, activePath].find((path) => path && visible.includes(path)) ?? visible[0] ?? null;
+    [focusedPath, activePath].find((path) => path && indexOf.has(path)) ??
+    rows[0]?.node.path ??
+    null;
+  // The rows drawn: the window, plus the Tab stop wherever it is, so Tab always enters the tree
+  // and the focused row is never unmounted while it scrolls away.
+  const tabIndex = tabStop === null ? undefined : indexOf.get(tabStop);
+  const drawn = Array.from({ length: last - first }, (_, offset) => first + offset);
+  if (tabIndex !== undefined && (tabIndex < first || tabIndex >= last)) drawn.push(tabIndex);
+  drawn.sort((a, b) => a - b);
+  const drawnEnd = (drawn.at(-1) ?? -1) + 1;
+
+  const rowElement = (path: string) =>
+    treeRef.current?.querySelector<HTMLElement>(`[data-path="${CSS.escape(path)}"]`);
+
+  /** Focuses a row, scrolling it into the drawn window first when it is not there yet. */
+  const focusRow = (path: string) => {
+    setFocusedPath(path);
+    const tree = treeRef.current;
+    const item = rowElement(path);
+    if (item) {
+      item.focus();
+      return;
+    }
+    const index = indexOf.get(path);
+    if (!tree || index === undefined) return;
+    pendingFocus.current = path;
+    tree.scrollTop = Math.max(0, index * pitch - tree.clientHeight / 2);
+  };
+
+  useLayoutEffect(() => {
+    const path = pendingFocus.current;
+    if (!path) return;
+    const item = rowElement(path);
+    if (!item) return;
+    pendingFocus.current = null;
+    item.focus();
+  });
+
+  const onTreeKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+    const current = (event.target as HTMLElement).closest<HTMLElement>('[role="treeitem"]')?.dataset
+      .path;
+    const index = current === undefined ? undefined : indexOf.get(current);
+    if (index === undefined) return;
+    const row = rows[index]!;
+    const directory = row.node.kind === 'directory';
+    let next: TreeRow | undefined;
+    switch (event.key) {
+      case 'ArrowDown':
+        next = rows[index + 1];
+        break;
+      case 'ArrowUp':
+        next = rows[index - 1];
+        break;
+      case 'Home':
+        next = rows[0];
+        break;
+      case 'End':
+        next = rows.at(-1);
+        break;
+      case 'ArrowRight':
+        if (directory && !row.expanded) toggle(row.node.path);
+        else if (directory && rows[index + 1]?.parent === row.node.path) next = rows[index + 1];
+        break;
+      case 'ArrowLeft':
+        if (directory && row.expanded) toggle(row.node.path);
+        else if (row.parent !== null) next = rows[indexOf.get(row.parent) ?? -1];
+        break;
+      default:
+        return;
+    }
+    event.preventDefault();
+    if (next) focusRow(next.node.path);
+  };
+
+  /** Moves a row to the trash, then keeps the keyboard on the row below it (or above). */
+  const trash = onTrash
+    ? (path: string) => {
+        const index = indexOf.get(path) ?? -1;
+        const depth = rows[index]?.depth ?? 0;
+        const below = rows.slice(index + 1).find((row) => row.depth <= depth);
+        const neighbour = (below ?? rows[index - 1])?.node.path;
+        void onTrash(path).then((moved) => {
+          if (moved && neighbour) focusRow(neighbour);
+        });
+      }
+    : undefined;
 
   return (
     <>
-      <div className="workspace-explorer__actions" aria-label={dict.workspace.workspaceExplorer.openFolder}>
+      <div
+        className="workspace-explorer__actions"
+        aria-label={dict.workspace.workspaceExplorer.openFolder}
+      >
         <button type="button" className="workspace-explorer__action" onClick={onCreateFile}>
           <Icon name="file-earmark-plus" size={14} />
           <span>{dict.workspace.workspaceExplorer.newFile}</span>
@@ -89,56 +176,137 @@ export function WorkspaceExplorer({
         <p className="workspace-explorer__empty">{dict.workspace.workspaceExplorer.empty}</p>
       ) : (
         <div
+          ref={treeRef}
           className="workspace-explorer"
           role="tree"
           aria-label={dict.workspace.workspaceExplorer.title}
-          onKeyDown={(event) => handleTreeKeyDown(event, toggle)}
+          onKeyDown={onTreeKeyDown}
           {...(onMoveNote ? dropTarget(null, onMoveNote) : {})}
         >
-          {nodes.map((node) => (
-            <WorkspaceExplorerNode
-              key={node.path}
-              node={node}
-              depth={0}
-              activePath={activePath}
-              expandedPaths={normalizedExpanded}
-              tabStop={tabStop}
-              onFocusPath={setFocusedPath}
-              onToggle={toggle}
-              onOpenFile={onOpenFile}
-              onMoveNote={onMoveNote}
-              canvases={canvases}
-              onOpenPdf={onOpenPdf}
-              onTrash={onTrash}
-            />
-          ))}
+          {drawn.map((index, position) => {
+            const row = rows[index]!;
+            const gap = index - (position === 0 ? 0 : drawn[position - 1]! + 1);
+            return (
+              <Fragment key={row.node.path}>
+                {gap > 0 ? <div aria-hidden="true" style={{ height: gap * pitch }} /> : null}
+                <WorkspaceExplorerRow
+                  row={row}
+                  active={activePath === row.node.path}
+                  tabStop={tabStop === row.node.path}
+                  onFocusPath={setFocusedPath}
+                  onToggle={toggle}
+                  onOpenFile={onOpenFile}
+                  onMoveNote={onMoveNote}
+                  canvases={canvases}
+                  onOpenPdf={onOpenPdf}
+                  onTrash={trash}
+                />
+              </Fragment>
+            );
+          })}
+          {drawnEnd < rows.length ? (
+            <div aria-hidden="true" style={{ height: (rows.length - drawnEnd) * pitch }} />
+          ) : null}
         </div>
       )}
     </>
   );
 }
 
-interface WorkspaceExplorerNodeProps {
+/** One shown row of the tree, flattened: its depth and its place among its siblings. */
+interface TreeRow {
   node: WorkspaceNode;
   depth: number;
-  activePath?: string;
-  expandedPaths: Record<string, boolean>;
-  tabStop: string | null;
+  /** Path of the folder it sits in; null at the root. */
+  parent: string | null;
+  expanded: boolean;
+  setSize: number;
+  position: number;
+}
+
+/** The rows shown, in display order: folders are open unless closed by hand. */
+function treeRows(nodes: WorkspaceNode[], expanded: Record<string, boolean>): TreeRow[] {
+  const out: TreeRow[] = [];
+  const walk = (list: WorkspaceNode[], depth: number, parent: string | null) => {
+    list.forEach((node, index) => {
+      const open = node.kind === 'directory' && (expanded[node.path] ?? true);
+      out.push({ node, depth, parent, expanded: open, setSize: list.length, position: index + 1 });
+      if (open && node.children) walk(node.children, depth + 1, node.path);
+    });
+  };
+  walk(nodes, 0, null);
+  return out;
+}
+
+/** Trees shorter than this draw every row; longer ones only the rows in view. */
+const WINDOW_FROM = 200;
+const OVERSCAN = 20;
+const DEFAULT_PITCH = 30;
+
+/**
+ * The rows of a long tree to draw: those in the scrolled view plus a margin,
+ * measured from the tree's own scroll box and the height of a drawn row (which
+ * follows the app zoom). Short trees, and trees not laid out yet, draw all.
+ */
+function useRowWindow(treeRef: RefObject<HTMLDivElement | null>, count: number) {
+  const [view, setView] = useState({ top: 0, height: 0, pitch: DEFAULT_PITCH });
+  const windowed = count >= WINDOW_FROM;
+
+  useLayoutEffect(() => {
+    const tree = treeRef.current;
+    if (!windowed || !tree) return undefined;
+    let frame = 0;
+    const measure = () => {
+      frame = 0;
+      const row = tree.querySelector<HTMLElement>('[role="treeitem"]');
+      const pitch = row?.offsetHeight || DEFAULT_PITCH;
+      setView((current) =>
+        current.top === tree.scrollTop &&
+        current.height === tree.clientHeight &&
+        current.pitch === pitch
+          ? current
+          : { top: tree.scrollTop, height: tree.clientHeight, pitch },
+      );
+    };
+    const schedule = () => {
+      if (!frame) frame = requestAnimationFrame(measure);
+    };
+    measure();
+    tree.addEventListener('scroll', schedule, { passive: true });
+    const resize = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(schedule);
+    resize?.observe(tree);
+    return () => {
+      if (frame) cancelAnimationFrame(frame);
+      tree.removeEventListener('scroll', schedule);
+      resize?.disconnect();
+    };
+  }, [treeRef, windowed]);
+
+  if (!windowed) return { first: 0, last: count, pitch: view.pitch };
+  // Before the first measure (or while the panel is hidden) the window's height stands in for the tree's.
+  const height = view.height || window.innerHeight;
+  const first = Math.max(0, Math.floor(view.top / view.pitch) - OVERSCAN);
+  const last = Math.min(count, Math.ceil((view.top + height) / view.pitch) + OVERSCAN);
+  return { first, last, pitch: view.pitch };
+}
+
+interface WorkspaceExplorerRowProps {
+  row: TreeRow;
+  active: boolean;
+  tabStop: boolean;
   onFocusPath: (path: string) => void;
   onToggle: (path: string) => void;
   onOpenFile: (path: string) => void;
   onMoveNote?: (filePath: string, folderPath: string | null) => void;
   canvases: boolean;
   onOpenPdf?: (path: string) => void;
-  /** Delete on a focused file or folder moves it to the trash; true once it is there. */
-  onTrash?: (path: string) => Promise<boolean>;
+  /** Delete on a focused file or folder moves it to the trash. */
+  onTrash?: (path: string) => void;
 }
 
-function WorkspaceExplorerNode({
-  node,
-  depth,
-  activePath,
-  expandedPaths,
+function WorkspaceExplorerRow({
+  row,
+  active,
   tabStop,
   onFocusPath,
   onToggle,
@@ -147,13 +315,12 @@ function WorkspaceExplorerNode({
   canvases,
   onOpenPdf,
   onTrash,
-}: WorkspaceExplorerNodeProps) {
+}: WorkspaceExplorerRowProps) {
   const dict = useDict();
+  const { node, depth, expanded } = row;
   const isDirectory = node.kind === 'directory';
   const isCanvas = canvases && node.kind === 'other' && isCanvasPath(node.path);
   const isPdf = onOpenPdf !== undefined && node.kind === 'other' && isPdfPath(node.path);
-  const isExpanded = isDirectory ? (expandedPaths[node.path] ?? true) : false;
-  const isActive = activePath === node.path;
   const label = isCanvas
     ? dict.canvas.fileLabel
     : isPdf
@@ -161,96 +328,72 @@ function WorkspaceExplorerNode({
       : resolveNodeLabel(node.kind, dict.workspace.workspaceExplorer);
 
   return (
-    <div className="workspace-explorer__node">
-      <button
-        type="button"
-        role="treeitem"
-        aria-expanded={isDirectory ? isExpanded : undefined}
-        aria-current={isActive ? 'page' : undefined}
-        tabIndex={node.path === tabStop ? 0 : -1}
-        data-path={node.path}
-        onFocus={() => onFocusPath(node.path)}
-        onKeyDown={
-          onTrash
-            ? (event) => {
-                if (!isTrashKey(event)) return;
-                event.preventDefault();
-                event.stopPropagation();
-                const neighbour = neighbourOf(event.currentTarget);
-                void onTrash(node.path).then((moved) => {
-                  if (moved) neighbour?.focus();
-                });
-              }
-            : undefined
+    <button
+      type="button"
+      role="treeitem"
+      aria-level={depth + 1}
+      aria-setsize={row.setSize}
+      aria-posinset={row.position}
+      aria-expanded={isDirectory ? expanded : undefined}
+      aria-current={active ? 'page' : undefined}
+      tabIndex={tabStop ? 0 : -1}
+      data-path={node.path}
+      onFocus={() => onFocusPath(node.path)}
+      onKeyDown={
+        onTrash
+          ? (event) => {
+              if (!isTrashKey(event)) return;
+              event.preventDefault();
+              event.stopPropagation();
+              onTrash(node.path);
+            }
+          : undefined
+      }
+      aria-keyshortcuts={onTrash ? (isMac() ? 'Meta+Backspace Delete' : 'Delete') : undefined}
+      className={`workspace-explorer__item${active ? ' workspace-explorer__item--active' : ''}`}
+      style={{ '--explorer-depth': depth } as CSSProperties}
+      onClick={() => {
+        if (isDirectory) {
+          onToggle(node.path);
+          return;
         }
-        aria-keyshortcuts={onTrash ? (isMac() ? 'Meta+Backspace Delete' : 'Delete') : undefined}
-        className={`workspace-explorer__item${isActive ? ' workspace-explorer__item--active' : ''}`}
-        style={{ '--explorer-depth': depth } as CSSProperties}
-        onClick={() => {
-          if (isDirectory) {
-            onToggle(node.path);
-            return;
-          }
 
-          if (node.kind === 'markdown' || isCanvas) {
-            onOpenFile(node.path);
-          } else if (isPdf) {
-            onOpenPdf(node.path);
-          }
-        }}
-        title={`${label}: ${node.name}`}
-        draggable={onMoveNote && node.kind === 'markdown' ? true : undefined}
-        onDragStart={
-          onMoveNote && node.kind === 'markdown'
-            ? (event) => {
-                event.dataTransfer.setData(NOTE_DRAG_TYPE, node.path);
-                // Moved onto a folder, or copied onto a canvas.
-                event.dataTransfer.effectAllowed = 'copyMove';
-              }
-            : undefined
+        if (node.kind === 'markdown' || isCanvas) {
+          onOpenFile(node.path);
+        } else if (isPdf) {
+          onOpenPdf(node.path);
         }
-        {...(onMoveNote && isDirectory ? dropTarget(node.path, onMoveNote) : {})}
+      }}
+      title={`${label}: ${node.name}`}
+      draggable={onMoveNote && node.kind === 'markdown' ? true : undefined}
+      onDragStart={
+        onMoveNote && node.kind === 'markdown'
+          ? (event) => {
+              event.dataTransfer.setData(NOTE_DRAG_TYPE, node.path);
+              // Moved onto a folder, or copied onto a canvas.
+              event.dataTransfer.effectAllowed = 'copyMove';
+            }
+          : undefined
+      }
+      {...(onMoveNote && isDirectory ? dropTarget(node.path, onMoveNote) : {})}
+    >
+      <span
+        className={`workspace-explorer__chevron${expanded ? ' workspace-explorer__chevron--open' : ''}`}
+        aria-hidden="true"
       >
-        <span
-          className={`workspace-explorer__chevron${isExpanded ? ' workspace-explorer__chevron--open' : ''}`}
-          aria-hidden="true"
-        >
-          {isDirectory ? <Icon name="chevron-right" size={10} /> : null}
-        </span>
-        <span className="workspace-explorer__icon" aria-hidden="true">
-          {isCanvas ? (
-            <Icon name="easel2" size={14} />
-          ) : isPdf ? (
-            <Icon name="file-earmark-pdf" size={14} />
-          ) : (
-            iconForNode(node.kind, isExpanded)
-          )}
-        </span>
-        <span className="workspace-explorer__name">{node.name}</span>
-      </button>
-
-      {isDirectory && isExpanded && node.children?.length ? (
-        <div role="group" className="workspace-explorer__children">
-          {node.children.map((child) => (
-            <WorkspaceExplorerNode
-              key={child.path}
-              node={child}
-              depth={depth + 1}
-              activePath={activePath}
-              expandedPaths={expandedPaths}
-              tabStop={tabStop}
-              onFocusPath={onFocusPath}
-              onToggle={onToggle}
-              onOpenFile={onOpenFile}
-              onMoveNote={onMoveNote}
-              canvases={canvases}
-              onOpenPdf={onOpenPdf}
-              onTrash={onTrash}
-            />
-          ))}
-        </div>
-      ) : null}
-    </div>
+        {isDirectory ? <Icon name="chevron-right" size={10} /> : null}
+      </span>
+      <span className="workspace-explorer__icon" aria-hidden="true">
+        {isCanvas ? (
+          <Icon name="easel2" size={14} />
+        ) : isPdf ? (
+          <Icon name="file-earmark-pdf" size={14} />
+        ) : (
+          iconForNode(node.kind, expanded)
+        )}
+      </span>
+      <span className="workspace-explorer__name">{node.name}</span>
+    </button>
   );
 }
 
@@ -312,25 +455,15 @@ function resolveNodeLabel(
   }
 }
 
-/** Paths of the tree items currently shown, in display order. */
-function visiblePaths(nodes: WorkspaceNode[], expanded: Record<string, boolean>): string[] {
-  const out: string[] = [];
-  const walk = (list: WorkspaceNode[]) => {
-    for (const node of list) {
-      out.push(node.path);
-      if (node.kind === 'directory' && (expanded[node.path] ?? true) && node.children) walk(node.children);
-    }
-  };
-  walk(nodes);
-  return out;
-}
-
 /**
- * WAI-ARIA tree keys: ↑ ↓ Home End move, → opens a folder or enters it,
- * ← closes it or goes to the parent. Enter and Space stay native (click).
- * Works on any tree whose rows carry `data-path` (the tag tree too).
+ * WAI-ARIA tree keys for a nested tree (the tag tree): ↑ ↓ Home End move, →
+ * opens a folder or enters it, ← closes it or goes to the parent. Enter and
+ * Space stay native (click). Rows carry `data-path`; children sit in a group.
  */
-export function handleTreeKeyDown(event: KeyboardEvent<HTMLElement>, toggle: (path: string) => void): void {
+export function handleTreeKeyDown(
+  event: KeyboardEvent<HTMLElement>,
+  toggle: (path: string) => void,
+): void {
   const current = (event.target as HTMLElement).closest<HTMLElement>('[role="treeitem"]');
   if (!current) return;
   const items = [...event.currentTarget.querySelectorAll<HTMLElement>('[role="treeitem"]')];
@@ -355,7 +488,9 @@ export function handleTreeKeyDown(event: KeyboardEvent<HTMLElement>, toggle: (pa
     case 'ArrowRight':
       if (expanded === 'false') toggle(path);
       else if (expanded === 'true')
-        next = current.parentElement?.querySelector<HTMLElement>(':scope > [role="group"] [role="treeitem"]');
+        next = current.parentElement?.querySelector<HTMLElement>(
+          ':scope > [role="group"] [role="treeitem"]',
+        );
       break;
     case 'ArrowLeft':
       if (expanded === 'true') toggle(path);
@@ -376,14 +511,4 @@ function isTrashKey(event: KeyboardEvent): boolean {
   if (event.altKey || event.shiftKey || event.ctrlKey) return false;
   if (event.key === 'Delete') return !event.metaKey;
   return event.key === 'Backspace' && event.metaKey && isMac();
-}
-
-/** Keeps the keyboard in the tree: the item after the one leaving it (or the one before), to focus once it has gone. */
-function neighbourOf(item: HTMLElement): HTMLElement | undefined {
-  const tree = item.closest('[role="tree"]');
-  if (!tree) return undefined;
-  const items = [...tree.querySelectorAll<HTMLElement>('[role="treeitem"]')];
-  const index = items.indexOf(item);
-  const below = items.slice(index + 1).find((candidate) => !item.parentElement?.contains(candidate));
-  return below ?? items[index - 1];
 }

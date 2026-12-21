@@ -1,12 +1,14 @@
 import {
   useEffect,
+  useId,
   useMemo,
   useRef,
   useState,
   type KeyboardEvent as ReactKeyboardEvent,
 } from 'react';
+import { COMMAND_DEFINITIONS, type FeatureFlagId } from '@doku/application';
 import { Button, Dialog, Icon, Input, type BootstrapIconName } from '@doku/ui';
-import { MarkdownPreview } from '../workspace/MarkdownPreview.js';
+import { MarkdownPreview, type PreviewQueries } from '../workspace/MarkdownPreview.js';
 import { useDict } from '../../i18n/I18nProvider.js';
 import { useFeatureFlag } from '../featureFlags/FeatureFlags.js';
 
@@ -30,12 +32,18 @@ type GuideSectionId =
   | 'canvas'
   | 'pdf'
   | 'history'
+  | 'scripts'
+  | 'importExport'
   | 'shortcuts'
   | 'manual';
 
 interface GuideDialogProps {
   open: boolean;
   onClose: () => void;
+  /** Query blocks of the open vault: the examples of the queries section run on it. */
+  liveQueries?: PreviewQueries;
+  /** Switches features on from the guide; without it the guide only says where they are. */
+  onTurnOn?: (flags: FeatureFlagId[]) => void;
 }
 
 interface GuideSection {
@@ -45,15 +53,37 @@ interface GuideSection {
   summary: string;
   intro: string;
   bullets: string[];
+  /** The tutorial: numbered steps to start using the feature. */
+  steps?: string[];
   snippetLabel?: string;
   snippet?: string;
   shortcuts?: { keys: string; action: string }[];
+  /** The other commands with a shortcut (shortcuts section, with the palette on). */
+  commands?: { keys: string; action: string }[];
 }
 
 /** `flag`: the section explains a v2 feature and shows only while it is on. */
-type SectionFlag = 'vault' | 'search' | 'properties' | 'outline' | 'journal' | 'queries' | 'templates' | 'graph' | 'cards' | 'canvas' | 'pdf' | 'history';
+type SectionFlag =
+  | 'vault'
+  | 'search'
+  | 'properties'
+  | 'outline'
+  | 'journal'
+  | 'queries'
+  | 'templates'
+  | 'graph'
+  | 'cards'
+  | 'canvas'
+  | 'pdf'
+  | 'history'
+  | 'scripts'
+  | 'import';
 
-const SECTION_ORDER: ReadonlyArray<{ id: GuideSectionId; icon: BootstrapIconName; flag?: SectionFlag }> = [
+const SECTION_ORDER: ReadonlyArray<{
+  id: GuideSectionId;
+  icon: BootstrapIconName;
+  flag?: SectionFlag;
+}> = [
   { id: 'quickStart', icon: 'lightning-charge' },
   { id: 'uiTour', icon: 'layout-sidebar' },
   { id: 'markdown', icon: 'markdown' },
@@ -73,14 +103,22 @@ const SECTION_ORDER: ReadonlyArray<{ id: GuideSectionId; icon: BootstrapIconName
   { id: 'canvas', icon: 'easel2', flag: 'canvas' },
   { id: 'pdf', icon: 'file-earmark-pdf', flag: 'pdf' },
   { id: 'history', icon: 'clock-history', flag: 'history' },
+  { id: 'scripts', icon: 'braces', flag: 'scripts' },
+  { id: 'importExport', icon: 'box-arrow-up-right', flag: 'import' },
   { id: 'shortcuts', icon: 'keyboard' },
   { id: 'manual', icon: 'book' },
 ];
 
 const SESSION_STORAGE_KEY = 'doku.guide.active-section';
 
-export function GuideDialog({ open, onClose }: GuideDialogProps) {
+/** Sections whose snippet is code, not Markdown: shown without the live preview. */
+const CODE_SNIPPETS: ReadonlySet<GuideSectionId> = new Set(['scripts', 'templates']);
+
+export function GuideDialog({ open, onClose, liveQueries, onTurnOn }: GuideDialogProps) {
   const dict = useDict();
+  const commandsHeadingId = useId();
+  const stepsHeadingId = useId();
+  const offHeadingId = useId();
   const vaultOn = useFeatureFlag('vault');
   const searchOn = useFeatureFlag('search');
   const propertiesOn = useFeatureFlag('properties');
@@ -93,12 +131,17 @@ export function GuideDialog({ open, onClose }: GuideDialogProps) {
   const canvasOn = useFeatureFlag('canvas');
   const pdfOn = useFeatureFlag('pdf');
   const historyOn = useFeatureFlag('history');
+  const scriptsOn = useFeatureFlag('scripts');
+  const importOn = useFeatureFlag('import');
   const [query, setQuery] = useState('');
   const [copiedSection, setCopiedSection] = useState<GuideSectionId | null>(null);
   const articlePreviewRef = useRef<HTMLDivElement | null>(null);
   const contentRef = useRef<HTMLElement | null>(null);
   const manualOutlineRef = useRef<Array<HTMLButtonElement | null>>([]);
   const searchInputRef = useRef<HTMLInputElement | null>(null);
+  const titleRef = useRef<HTMLHeadingElement | null>(null);
+  /** The section just turned on: its title takes the focus once it shows. */
+  const turnedOnRef = useRef<GuideSectionId | null>(null);
   const sectionNavRefs = useRef<Array<HTMLButtonElement | null>>([]);
   const [activeSectionId, setActiveSectionId] = useState<GuideSectionId>(() => {
     if (typeof window === 'undefined') {
@@ -108,8 +151,8 @@ export function GuideDialog({ open, onClose }: GuideDialogProps) {
     return isGuideSectionId(stored) ? stored : 'quickStart';
   });
 
-  const sections = useMemo<GuideSection[]>(() => {
-    const flagOn: Record<SectionFlag, boolean> = {
+  const flagOn = useMemo<Record<SectionFlag, boolean>>(
+    () => ({
       vault: vaultOn,
       search: searchOn,
       properties: propertiesOn,
@@ -122,22 +165,64 @@ export function GuideDialog({ open, onClose }: GuideDialogProps) {
       canvas: canvasOn,
       pdf: pdfOn,
       history: historyOn,
-    };
-    return SECTION_ORDER.filter((entry) => !entry.flag || flagOn[entry.flag]).map(({ id, icon }) => {
-      const copy = dict.guideCenter.sections[id];
-      return {
-        id,
-        icon,
-        title: copy.title,
-        summary: copy.summary,
-        intro: copy.intro,
-        bullets: copy.bullets,
-        snippetLabel: 'snippetLabel' in copy ? copy.snippetLabel : undefined,
-        snippet: 'snippet' in copy ? copy.snippet : undefined,
-        shortcuts: 'items' in copy ? copy.items : undefined,
-      };
-    });
-  }, [dict.guideCenter.sections, vaultOn, searchOn, propertiesOn, outlineOn, journalOn, queriesOn, templatesOn, graphOn, cardsOn, canvasOn, pdfOn, historyOn]);
+      scripts: scriptsOn,
+      import: importOn,
+    }),
+    [
+      vaultOn,
+      searchOn,
+      propertiesOn,
+      outlineOn,
+      journalOn,
+      queriesOn,
+      templatesOn,
+      graphOn,
+      cardsOn,
+      canvasOn,
+      pdfOn,
+      historyOn,
+      scriptsOn,
+      importOn,
+    ],
+  );
+
+  const sections = useMemo<GuideSection[]>(
+    () =>
+      SECTION_ORDER.filter((entry) => !entry.flag || flagOn[entry.flag]).map(({ id, icon }) => {
+        const copy = dict.guideCenter.sections[id];
+        return {
+          id,
+          icon,
+          title: copy.title,
+          summary: copy.summary,
+          intro: copy.intro,
+          bullets: copy.bullets,
+          steps: 'steps' in copy ? copy.steps : undefined,
+          snippetLabel: 'snippetLabel' in copy ? copy.snippetLabel : undefined,
+          snippet: 'snippet' in copy ? copy.snippet : undefined,
+          shortcuts: 'items' in copy ? copy.items : undefined,
+          commands:
+            id === 'shortcuts' && searchOn && 'items' in copy
+              ? commandShortcuts(copy.items, dict.commands.labels, {
+                  vault: vaultOn,
+                  journal: journalOn,
+                })
+              : undefined,
+        };
+      }),
+    [dict.commands.labels, dict.guideCenter.sections, flagOn, searchOn, vaultOn, journalOn],
+  );
+
+  /** Features that are off: the quick start says how to turn each one on. */
+  const offFeatures = useMemo(
+    () =>
+      SECTION_ORDER.flatMap(({ id, icon, flag }) =>
+        flag && !flagOn[flag]
+          ? [{ id, icon, title: dict.guideCenter.sections[id].title, summary: dict.guideCenter.sections[id].summary, flags: flagsToTurnOn(flag) }]
+          : [],
+      ),
+    [dict.guideCenter.sections, flagOn],
+  );
 
   const filteredSections = useMemo(() => {
     const normalizedQuery = query.trim().toLowerCase();
@@ -150,6 +235,7 @@ export function GuideDialog({ open, onClose }: GuideDialogProps) {
         section.summary,
         section.intro,
         ...section.bullets,
+        ...(section.steps ?? []),
         section.snippet ?? '',
         ...(section.shortcuts ?? []).flatMap((item) => [item.keys, item.action]),
       ]
@@ -160,7 +246,15 @@ export function GuideDialog({ open, onClose }: GuideDialogProps) {
   }, [query, sections]);
 
   const activeSection =
-    filteredSections.find((section) => section.id === activeSectionId) ?? filteredSections[0] ?? null;
+    filteredSections.find((section) => section.id === activeSectionId) ??
+    filteredSections[0] ??
+    null;
+  useEffect(() => {
+    if (activeSection && activeSection.id === turnedOnRef.current) {
+      turnedOnRef.current = null;
+      titleRef.current?.focus();
+    }
+  }, [activeSection]);
   const manualOutline = useMemo(
     () => (activeSection?.id === 'manual' ? extractManualOutline(activeSection.snippet ?? '') : []),
     [activeSection],
@@ -234,7 +328,9 @@ export function GuideDialog({ open, onClose }: GuideDialogProps) {
   };
 
   const handleJumpToHeading = (headingId: string) => {
-    const heading = articlePreviewRef.current?.querySelector<HTMLElement>(`#${CSS.escape(headingId)}`);
+    const heading = articlePreviewRef.current?.querySelector<HTMLElement>(
+      `#${CSS.escape(headingId)}`,
+    );
     if (!heading) {
       return;
     }
@@ -250,10 +346,7 @@ export function GuideDialog({ open, onClose }: GuideDialogProps) {
     sectionNavRefs.current[0]?.focus();
   };
 
-  const handleSectionNavKeyDown = (
-    event: ReactKeyboardEvent<HTMLButtonElement>,
-    index: number,
-  ) => {
+  const handleSectionNavKeyDown = (event: ReactKeyboardEvent<HTMLButtonElement>, index: number) => {
     if (event.key === 'Home') {
       event.preventDefault();
       sectionNavRefs.current[0]?.focus();
@@ -271,7 +364,9 @@ export function GuideDialog({ open, onClose }: GuideDialogProps) {
     }
     if (event.key === 'ArrowUp') {
       event.preventDefault();
-      sectionNavRefs.current[(index - 1 + filteredSections.length) % filteredSections.length]?.focus();
+      sectionNavRefs.current[
+        (index - 1 + filteredSections.length) % filteredSections.length
+      ]?.focus();
       return;
     }
     if (event.key === 'ArrowLeft') {
@@ -290,6 +385,29 @@ export function GuideDialog({ open, onClose }: GuideDialogProps) {
       <Icon name={copiedSection === section.id ? 'clipboard-check' : 'clipboard'} size={14} />
       <span>{copiedSection === section.id ? dict.guideCenter.copied : dict.guideCenter.copy}</span>
     </Button>
+  );
+
+  const renderShortcutTable = (
+    items: { keys: string; action: string }[],
+    className: string,
+    labelledBy?: string,
+  ) => (
+    <table className={className} aria-labelledby={labelledBy}>
+      <thead>
+        <tr>
+          <th scope="col">{dict.guideCenter.shortcutKeysHeader}</th>
+          <th scope="col">{dict.guideCenter.shortcutActionHeader}</th>
+        </tr>
+      </thead>
+      <tbody>
+        {items.map((item) => (
+          <tr key={item.keys}>
+            <td>{renderKeys(item.keys)}</td>
+            <td>{item.action}</td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
   );
 
   return (
@@ -374,10 +492,27 @@ export function GuideDialog({ open, onClose }: GuideDialogProps) {
                 </span>
                 <div className="guide-center__content-heading">
                   <span className="guide-center__eyebrow">{activeSection.summary}</span>
-                  <h3 className="guide-center__title">{activeSection.title}</h3>
+                  <h3 ref={titleRef} tabIndex={-1} className="guide-center__title">
+                    {activeSection.title}
+                  </h3>
                   <p className="guide-center__intro">{activeSection.intro}</p>
                 </div>
               </header>
+
+              {activeSection.steps?.length ? (
+                <section className="guide-center__steps" aria-labelledby={stepsHeadingId}>
+                  <h4 id={stepsHeadingId} className="guide-center__subhead">
+                    {dict.guideCenter.stepsTitle}
+                  </h4>
+                  <ol className="guide-center__steps-list">
+                    {activeSection.steps.map((step) => (
+                      <li key={step}>
+                        <span>{renderInlineCode(step)}</span>
+                      </li>
+                    ))}
+                  </ol>
+                </section>
+              ) : null}
 
               <ul className="guide-center__list">
                 {activeSection.bullets.map((bullet) => (
@@ -388,23 +523,57 @@ export function GuideDialog({ open, onClose }: GuideDialogProps) {
                 ))}
               </ul>
 
-              {activeSection.shortcuts ? (
-                <table className="guide-center__shortcuts">
-                  <thead>
-                    <tr>
-                      <th scope="col">{dict.guideCenter.shortcutKeysHeader}</th>
-                      <th scope="col">{dict.guideCenter.shortcutActionHeader}</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {activeSection.shortcuts.map((item) => (
-                      <tr key={item.keys}>
-                        <td>{renderKeys(item.keys)}</td>
-                        <td>{item.action}</td>
-                      </tr>
+              {activeSection.id === 'quickStart' && offFeatures.length > 0 ? (
+                <section className="guide-center__panel guide-center__off" aria-labelledby={offHeadingId}>
+                  <h4 id={offHeadingId} className="guide-center__panel-title">
+                    {dict.guideCenter.offTitle}
+                  </h4>
+                  <p className="guide-center__off-body">{dict.guideCenter.offBody}</p>
+                  <ul className="guide-center__off-list">
+                    {offFeatures.map((feature) => (
+                      <li key={feature.id} className="guide-center__off-item">
+                        <span className="guide-center__nav-icon" aria-hidden="true">
+                          <Icon name={feature.icon} size={16} />
+                        </span>
+                        <span className="guide-center__off-copy">
+                          <span className="guide-center__off-name">{feature.title}</span>
+                          <span className="guide-center__off-summary">{feature.summary}</span>
+                        </span>
+                        {onTurnOn ? (
+                          <Button
+                            variant="secondary"
+                            size="sm"
+                            aria-label={dict.guideCenter.turnOnLabel.replace('{{name}}', feature.title)}
+                            onClick={() => {
+                              onTurnOn(feature.flags);
+                              turnedOnRef.current = feature.id;
+                              setActiveSectionId(feature.id);
+                            }}
+                          >
+                            {dict.guideCenter.turnOn}
+                          </Button>
+                        ) : null}
+                      </li>
                     ))}
-                  </tbody>
-                </table>
+                  </ul>
+                </section>
+              ) : null}
+
+              {activeSection.shortcuts
+                ? renderShortcutTable(activeSection.shortcuts, 'guide-center__shortcuts')
+                : null}
+
+              {activeSection.commands?.length ? (
+                <>
+                  <h4 id={commandsHeadingId} className="guide-center__subhead">
+                    {dict.guideCenter.commandShortcutsTitle}
+                  </h4>
+                  {renderShortcutTable(
+                    activeSection.commands,
+                    'guide-center__commands',
+                    commandsHeadingId,
+                  )}
+                </>
               ) : null}
 
               {activeSection.snippet ? (
@@ -420,8 +589,13 @@ export function GuideDialog({ open, onClose }: GuideDialogProps) {
                             <h4 className="guide-center__panel-title">{activeSection.title}</h4>
                           </div>
                         </div>
-                        <p className="guide-center__article-index-body">{dict.guideCenter.outlineBody}</p>
-                        <nav className="guide-center__article-nav" aria-label={dict.guideCenter.outlineTitle}>
+                        <p className="guide-center__article-index-body">
+                          {dict.guideCenter.outlineBody}
+                        </p>
+                        <nav
+                          className="guide-center__article-nav"
+                          aria-label={dict.guideCenter.outlineTitle}
+                        >
                           {manualOutline.map((item, index) => (
                             <button
                               key={item.id}
@@ -443,7 +617,9 @@ export function GuideDialog({ open, onClose }: GuideDialogProps) {
                     <section className="guide-center__panel guide-center__panel--article">
                       <div className="guide-center__panel-head">
                         <div>
-                          <span className="guide-center__panel-eyebrow">{activeSection.snippetLabel}</span>
+                          <span className="guide-center__panel-eyebrow">
+                            {activeSection.snippetLabel}
+                          </span>
                           <h4 className="guide-center__panel-title">{activeSection.title}</h4>
                         </div>
                         {renderCopyButton(activeSection)}
@@ -458,11 +634,15 @@ export function GuideDialog({ open, onClose }: GuideDialogProps) {
                     </section>
                   </div>
                 ) : (
-                  <div className="guide-center__snippet-grid">
+                  <div
+                    className={`guide-center__snippet-grid${CODE_SNIPPETS.has(activeSection.id) ? ' guide-center__snippet-grid--code' : ''}`}
+                  >
                     <section className="guide-center__panel">
                       <div className="guide-center__panel-head">
                         <div>
-                          <span className="guide-center__panel-eyebrow">{activeSection.snippetLabel}</span>
+                          <span className="guide-center__panel-eyebrow">
+                            {activeSection.snippetLabel}
+                          </span>
                           <h4 className="guide-center__panel-title">{activeSection.title}</h4>
                         </div>
                         {renderCopyButton(activeSection)}
@@ -472,16 +652,26 @@ export function GuideDialog({ open, onClose }: GuideDialogProps) {
                       </pre>
                     </section>
 
-                    <section className="guide-center__panel guide-center__panel--preview">
-                      <span className="guide-center__panel-eyebrow">{dict.guideCenter.livePreview}</span>
-                      <div className="guide-center__preview-frame">
-                        <MarkdownPreview
-                          content={activeSection.snippet}
-                          emptyLabel={dict.workspace.previewEmpty}
-                          visualLabels={dict.workspace.visualBlocks}
-                        />
-                      </div>
-                    </section>
+                    {CODE_SNIPPETS.has(activeSection.id) ? null : (
+                      <section className="guide-center__panel guide-center__panel--preview">
+                        <span className="guide-center__panel-eyebrow">
+                          {dict.guideCenter.livePreview}
+                        </span>
+                        {activeSection.id === 'queries' && !liveQueries ? (
+                          <p className="guide-center__preview-note">
+                            {dict.guideCenter.liveQueriesNeedVault}
+                          </p>
+                        ) : null}
+                        <div className="guide-center__preview-frame">
+                          <MarkdownPreview
+                            content={activeSection.snippet}
+                            emptyLabel={dict.workspace.previewEmpty}
+                            visualLabels={dict.workspace.visualBlocks}
+                            queries={activeSection.id === 'queries' ? liveQueries : undefined}
+                          />
+                        </div>
+                      </section>
+                    )}
                   </div>
                 )
               ) : null}
@@ -511,6 +701,47 @@ function renderInlineCode(text: string) {
       <span key={index}>{part}</span>
     ),
   );
+}
+
+/** The flags a guide section needs: every feature works inside a vault, with its links. */
+function flagsToTurnOn(flag: SectionFlag): FeatureFlagId[] {
+  return flag === 'vault' ? ['vault', 'links'] : [flag, 'vault', 'links'];
+}
+
+/** Commands the journal feature brings (their keys do nothing with it off). */
+const JOURNAL_COMMANDS = new Set(['vault.today', 'insert.cycleTask']);
+
+/** `Mod+Shift+F` written as the guide writes keys: `Ctrl/Cmd + Shift + F`. */
+function guideKeys(shortcut: string): string {
+  return shortcut
+    .split('+')
+    .map((key) => (key === 'Mod' ? 'Ctrl/Cmd' : key))
+    .join(' + ');
+}
+
+/**
+ * Every command with a shortcut that `items` does not list already, read from the command
+ * registry with the palette's words, so the guide never lists a key the app lacks.
+ */
+function commandShortcuts(
+  items: ReadonlyArray<{ keys: string; action: string }>,
+  labels: Readonly<Record<string, string>>,
+  on: { vault: boolean; journal: boolean },
+): Array<{ keys: string; action: string }> {
+  const listed = new Set(items.map((item) => item.keys.replace(/\s+/g, '')));
+  return COMMAND_DEFINITIONS.flatMap((definition) => {
+    const shortcut = 'shortcut' in definition ? definition.shortcut : undefined;
+    const label = labels[definition.id];
+    if (!shortcut || !label) return [];
+    // A key whose feature is off does nothing: the guide leaves it out.
+    if (
+      ('requires' in definition && definition.requires === 'vault' && !on.vault) ||
+      (JOURNAL_COMMANDS.has(definition.id) && !on.journal)
+    )
+      return [];
+    const keys = guideKeys(shortcut);
+    return listed.has(keys.replace(/\s+/g, '')) ? [] : [{ keys, action: label.replace(/…$/, '') }];
+  });
 }
 
 /** "Ctrl/Cmd + Shift + S" → a row of <kbd> chips. */

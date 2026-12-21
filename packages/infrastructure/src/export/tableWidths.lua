@@ -18,6 +18,9 @@
 --    note to open (PRD V2.5.2). Pandoc must read `+wikilinks_title_after_pipe`.
 --    A block id that ends a paragraph or item (`testo ^id`) is hidden. Only
 --    when the preview does the same (DOKU_NOTE_LINKS=1, a vault note).
+-- 6. For LaTeX, a picture on disk that is missing, or in a format LuaLaTeX
+--    cannot place (only PNG, JPEG and PDF), prints its alternative text, or
+--    its file name, instead of stopping the whole export.
 --
 -- Only Lua API calls available since Pandoc 2.9 are used; the Table rules
 -- bail out on the legacy Table AST without column specs.
@@ -363,9 +366,65 @@ local function drop_block_id(inlines)
   return true
 end
 
+-- Formats \includegraphics reads with LuaLaTeX.
+local LATEX_PICTURES = { png = true, jpg = true, jpeg = true, pdf = true }
+
+local function decode_path(src)
+  return (src:gsub('%%(%x%x)', function(hex) return string.char(tonumber(hex, 16)) end))
+end
+
+local function exists(path)
+  local file = io.open(path, 'rb')
+  if file then
+    file:close()
+    return true
+  end
+  -- On Windows io.open reads the name in the ANSI code page: a name with other
+  -- characters is asked of pandoc, which reads it as Unicode.
+  return path:find('[\128-\255]') ~= nil and pcall(pandoc.mediabag.fetch, path)
+end
+
+-- Whether LuaLaTeX can place the picture at `src`: pictures on the web are
+-- left to pandoc; a picture on disk must be there, in a format it reads.
+local function latex_can_place(src)
+  if src:match('^%a[%w+.-]*:') and not src:match('^%a:[/\\]') then return true end
+  local path = decode_path(src:gsub('[?#].*$', ''))
+  local extension = (path:match('%.([%w]+)$') or ''):lower()
+  if not LATEX_PICTURES[extension] then return false end
+  -- A relative path is pandoc's to find in its resource path; an absolute one must exist.
+  local absolute = path:match('^/') or path:match('^%a:[/\\]') or path:match('^\\\\')
+  return not absolute or exists(path)
+end
+
+function Image(image)
+  if not is_latex() or latex_can_place(image.src) then return nil end
+  local alt = pandoc.utils.stringify(image.caption)
+  if alt == '' then alt = decode_path(image.src):match('([^/\\]+)$') or image.src end
+  return pandoc.Emph({ pandoc.Str(alt) })
+end
+
+-- A paragraph that is only a picture (a canvas, a diagram, an image) starts
+-- flush left in the book PDF: the paragraph indent would push a picture as
+-- wide as the text band past its right edge.
+local function only_picture(inlines)
+  local pictures = 0
+  for _, el in ipairs(inlines) do
+    if el.t == 'Image' then
+      pictures = pictures + 1
+    elseif el.t ~= 'Space' and el.t ~= 'SoftBreak' then
+      return false
+    end
+  end
+  return pictures == 1
+end
+
 function Para(para)
   local dropped = drop_block_id(para.content)
   if not is_latex() then return dropped and para or nil end
+  if only_picture(para.content) then
+    para.content:insert(1, pandoc.RawInline('latex', '\\noindent '))
+    return para
+  end
   para.content = map_inlines(para.content, split_in_prose)
   return para
 end
@@ -608,4 +667,44 @@ function Inlines(inlines)
   end
   if changed then return out end
   return nil
+end
+
+-- A book (PRD V2.18, DOKU_BOOK=1): every chapter (an H1) opens a new page in
+-- the book PDF (the web PDF breaks pages in CSS), and the chapters listed in
+-- the tag index carry their page number: `\pageref` in LaTeX, a
+-- `doku-page-ref` class that the book stylesheet completes with
+-- `target-counter` in WeasyPrint.
+local BOOK = os.getenv('DOKU_BOOK') == '1'
+
+local function with_page_refs(block)
+  return pandoc.walk_block(block, {
+    Link = function(link)
+      local id = link.target:match('^#(doku%-note%-%d+)$')
+      if not id then return nil end
+      if is_latex() then
+        return { link, pandoc.RawInline('latex', ', \\pageref{' .. id .. '}') }
+      end
+      link.classes:insert('doku-page-ref')
+      return link
+    end,
+  })
+end
+
+function Pandoc(doc)
+  if not BOOK then return nil end
+  local blocks = pandoc.List()
+  local in_index = false
+  for _, block in ipairs(doc.blocks) do
+    if block.t == 'Header' and block.level == 1 then
+      in_index = block.classes:includes('doku-book-index')
+      if is_latex() then blocks:insert(pandoc.RawBlock('latex', '\\clearpage')) end
+      blocks:insert(block)
+    elseif in_index then
+      blocks:insert(with_page_refs(block))
+    else
+      blocks:insert(block)
+    end
+  end
+  doc.blocks = blocks
+  return doc
 end

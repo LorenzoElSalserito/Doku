@@ -84,7 +84,6 @@ describe('Workspace files and tabs', () => {
 
   it('creates a markdown file from the workspace explorer and opens it', async () => {
     const user = userEvent.setup();
-    const promptSpy = vi.spyOn(window, 'prompt').mockReturnValue('chapter-2');
     const createWorkspaceFile = vi.fn().mockResolvedValue({
       path: '/workspace/chapter-2.md',
       kind: 'markdown',
@@ -136,12 +135,17 @@ describe('Workspace files and tabs', () => {
 
     await user.click(screen.getByRole('button', { name: 'New file' }));
 
-    expect(createWorkspaceFile).toHaveBeenCalledWith('/workspace/chapter-1.md', 'chapter-2');
+    // The name is asked in a dialog: Electron has no window.prompt.
+    const dialog = await screen.findByRole('dialog', { name: 'New file' });
+    await user.type(within(dialog).getByRole('textbox'), 'chapter-2');
+    await user.click(within(dialog).getByRole('button', { name: 'Create' }));
+
+    await waitFor(() => {
+      expect(createWorkspaceFile).toHaveBeenCalledWith('/workspace/chapter-1.md', 'chapter-2');
+    });
     await waitFor(() => {
       expect(openDocumentAtPath).toHaveBeenCalledWith('/workspace/chapter-2.md');
     });
-
-    promptSpy.mockRestore();
   });
 
   it('opens a markdown file requested by the operating system in a new tab', async () => {

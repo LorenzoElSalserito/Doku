@@ -156,6 +156,28 @@ const bridge: DokuBridge = {
     views: () => ipcRenderer.invoke(IPC_CHANNELS.indexViews),
     onStatus: (listener) => subscribe(IPC_CHANNELS.indexStatusChanged, listener),
   },
+  scripts: {
+    configure: (request) => ipcRenderer.invoke(IPC_CHANNELS.scriptsConfigure, request),
+    emit: (request) => ipcRenderer.invoke(IPC_CHANNELS.scriptsEmit, request),
+    run: (request) => ipcRenderer.invoke(IPC_CHANNELS.scriptsRun, request),
+    answer: (answer) => ipcRenderer.invoke(IPC_CHANNELS.scriptsAnswer, answer),
+    onPush: (listener) => subscribe(IPC_CHANNELS.scriptsPush, listener),
+  },
+  imports: {
+    pickSource: (request) => ipcRenderer.invoke(IPC_CHANNELS.importPickSource, request),
+    pickDestination: () => ipcRenderer.invoke(IPC_CHANNELS.importPickDestination),
+    preview: (request) => ipcRenderer.invoke(IPC_CHANNELS.importPreview, request),
+    run: (request) => ipcRenderer.invoke(IPC_CHANNELS.importRun, request),
+    onProgress: (listener) => subscribe(IPC_CHANNELS.importProgress, listener),
+  },
+  vaultExport: {
+    pickFolder: () => ipcRenderer.invoke(IPC_CHANNELS.vaultExportPickFolder),
+    files: () => ipcRenderer.invoke(IPC_CHANNELS.vaultExportFiles),
+    markdown: (request) => ipcRenderer.invoke(IPC_CHANNELS.vaultExportMarkdown, request),
+    site: (request) => ipcRenderer.invoke(IPC_CHANNELS.vaultExportSite, request),
+    reveal: () => ipcRenderer.invoke(IPC_CHANNELS.vaultExportReveal),
+    onProgress: (listener) => subscribe(IPC_CHANNELS.vaultExportProgress, listener),
+  },
 };
 
 /** Forwards one main -> renderer event channel to `listener`; returns the unsubscribe. */

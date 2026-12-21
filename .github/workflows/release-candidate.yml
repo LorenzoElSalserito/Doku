@@ -69,3 +69,74 @@ jobs:
             build/desktop/*.rpm
             build/desktop/*.AppImage
           if-no-files-found: error
+
+  e2e:
+    name: End-to-end tests and performance budgets (Linux)
+    runs-on: ubuntu-22.04
+    timeout-minutes: 120
+    env:
+      PANDOC_VERSION: '3.1.11.1'
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22.22.0'
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Install display, PDF tools and export dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y xvfb poppler-utils python3-venv libpango-1.0-0 libpangoft2-1.0-0 libharfbuzz0b texlive-luatex texlive-latex-recommended texlive-latex-extra texlive-fonts-recommended texlive-lang-italian texlive-lang-spanish texlive-lang-french texlive-lang-german texlive-lang-portuguese
+
+      - name: Install pinned Pandoc
+        run: |
+          curl -fsSL -o /tmp/pandoc.deb \
+            "https://github.com/jgm/pandoc/releases/download/${PANDOC_VERSION}/pandoc-${PANDOC_VERSION}-1-amd64.deb"
+          sudo dpkg -i /tmp/pandoc.deb
+          pandoc --version | head -1
+
+      - name: Bundle the PDF export runtimes
+        # The PDF specs export with the runtimes the app ships, not the system's.
+        run: npm run ensure:export-runtime
+
+      - name: Check the PDF specs will run
+        # Without the runtimes or poppler the PDF specs skip themselves: here that is a failure.
+        run: |
+          node -e "
+            const app = require('./tests/e2e/helpers/dokuApp.cjs');
+            const pdf = require('./tests/e2e/helpers/pdfAudit.cjs');
+            const missing = [['LaTeX runtime', app.hasLatexExportRuntime()], ['WeasyPrint runtime', app.hasWeasyExportRuntime()], ['poppler-utils', pdf.hasPdfTools()]]
+              .filter(([, ok]) => !ok).map(([name]) => name);
+            if (missing.length) { console.error('Missing for the PDF specs: ' + missing.join(', ')); process.exit(1); }
+          "
+
+      - name: End-to-end tests
+        # One worker, on a virtual display.
+        run: xvfb-run -a npm run test:e2e
+
+      - name: Interface budgets
+        # The app was built by the end-to-end step. Shared runners are slower
+        # than a desktop: time budgets get half again as much room; memory none.
+        env:
+          DOKU_BENCH_SLACK: '1.5'
+        run: xvfb-run -a npx playwright test -c playwright.bench.config.cjs
+
+      - name: Index budgets
+        run: npm run bench:index -- --runs 1
+
+      - name: Upload end-to-end report
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: doku-e2e-report
+          path: |
+            playwright-report/
+            test-results/
+          if-no-files-found: ignore

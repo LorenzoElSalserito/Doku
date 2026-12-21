@@ -6,4 +6,7 @@ export * from './contracts/branding.js';
 export * from './contracts/features.js';
 export * from './contracts/commands.js';
 export * from './contracts/vault.js';
+export * from './contracts/scripts.js';
+export * from './contracts/imports.js';
+export * from './contracts/vaultExport.js';
 export * from './support/supportPrompt.js';

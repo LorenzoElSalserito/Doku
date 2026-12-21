@@ -12,6 +12,8 @@ interface ExportDialogProps {
   documentPath?: string;
   /** The preview draws note links (a vault note): the PDF prints them the same way. */
   noteLinks: boolean;
+  /** Several notes printed as one book. */
+  book?: PdfExportRequest['book'];
   typography: DokuTypography;
   onClose: () => void;
 }
@@ -35,6 +37,7 @@ export function ExportDialog({
   documentContent,
   documentPath,
   noteLinks,
+  book,
   typography,
   onClose,
 }: ExportDialogProps) {
@@ -78,6 +81,7 @@ export function ExportDialog({
         visualAssets,
         language,
         noteLinks,
+        ...(book ? { book } : {}),
       });
       setState({ status: 'success', error: null, result });
     } catch (error: unknown) {

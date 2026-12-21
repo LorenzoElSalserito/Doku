@@ -1,10 +1,12 @@
 import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ThemeProvider } from '@doku/ui';
 import {
+  DEFAULT_FEATURE_FLAGS,
   isSupportPromptDue,
   monospaceFontFor,
   monthKey,
   type DokuTypography,
+  type FeatureFlagId,
   type Settings,
   type SettingsPatch,
   type ThemePreference,
@@ -13,6 +15,8 @@ import { useSettings } from '../hooks/useSettings.js';
 import { I18nProvider, useDict } from '../i18n/I18nProvider.js';
 import { SetupWizard } from '../features/wizard/SetupWizard.js';
 import { Workspace } from '../features/workspace/Workspace.js';
+import type { ExportDraft } from '../features/workspace/workspaceTypes.js';
+import type { PreviewQueries } from '../features/workspace/MarkdownPreview.js';
 import { FeatureFlagsProvider } from '../features/featureFlags/FeatureFlags.js';
 import { AppLoading } from './AppLoading.js';
 import { AppError } from './AppError.js';
@@ -54,12 +58,7 @@ export function App({ initialSettings }: AppProps) {
   const [infoOpen, setInfoOpen] = useState(false);
   const [guideOpen, setGuideOpen] = useState(false);
   const [exportOpen, setExportOpen] = useState(false);
-  const [exportDraft, setExportDraft] = useState<{
-    title?: string;
-    content: string;
-    path?: string;
-    noteLinks?: boolean;
-  } | null>(null);
+  const [exportDraft, setExportDraft] = useState<ExportDraft | null>(null);
   const appShellLoggedRef = useRef(false);
   const appReadyLoggedRef = useRef(false);
   const bootstrapLanguage = settings?.language ?? resolvePreferredLanguage();
@@ -70,6 +69,8 @@ export function App({ initialSettings }: AppProps) {
       logAppEvent('renderer-app-mounted');
       logAppEvent('app-shell-ready');
     }
+    // The error page must not wait behind the splash window.
+    if (status === 'error') logAppEvent('renderer-app-error');
   }, [status]);
 
   const handleOperationalReady = useCallback((context?: Record<string, unknown>) => {
@@ -166,7 +167,7 @@ interface AppShellProps {
   infoOpen: boolean;
   guideOpen: boolean;
   exportOpen: boolean;
-  exportDraft: { title?: string; content: string; path?: string; noteLinks?: boolean } | null;
+  exportDraft: ExportDraft | null;
   onUpdate: (patch: SettingsPatch) => Promise<void>;
   onOpenSettings: () => void;
   onCloseSettings: () => void;
@@ -174,7 +175,7 @@ interface AppShellProps {
   onCloseInfo: () => void;
   onOpenGuide: () => void;
   onCloseGuide: () => void;
-  onOpenExport: (document: { title?: string; content: string; path?: string; noteLinks?: boolean }) => void;
+  onOpenExport: (document: ExportDraft) => void;
   onCloseExport: () => void;
   onOperationalReady: (context?: Record<string, unknown>) => void;
 }
@@ -222,6 +223,7 @@ function AppShell({
   );
   const initialActiveTabId = settings.sessionTabs.length > 0 ? settings.activeSessionTabId : null;
   const [supportPromptOpen, setSupportPromptOpen] = useState(false);
+  const [liveQueries, setLiveQueries] = useState<PreviewQueries | undefined>(undefined);
   const supportPromptCheckedRef = useRef(false);
   const lastShownMonth = settings.supportPrompt.lastShownMonth;
 
@@ -256,6 +258,22 @@ function AppShell({
     settings.sessionTabs.length,
   ]);
 
+  // The guide turns features on in place, like Preferences → Preview features.
+  // Builds on the flags asked last, so two quick clicks both count before the
+  // settings come back; new settings replace them.
+  const features = settings.features;
+  const askedRef = useRef({ seen: features, asked: features });
+  if (askedRef.current.seen !== features) askedRef.current = { seen: features, asked: features };
+  const turnOnFeatures = useCallback(
+    (flags: FeatureFlagId[]) => {
+      const next = { ...(askedRef.current.asked ?? DEFAULT_FEATURE_FLAGS) };
+      for (const flag of flags) next[flag] = true;
+      askedRef.current.asked = next;
+      void onUpdate({ features: next });
+    },
+    [onUpdate],
+  );
+
   if (!settings.firstRunCompleted) {
     return <SetupWizardReady initialSettings={settings} onComplete={onUpdate} onReady={onOperationalReady} />;
   }
@@ -277,6 +295,7 @@ function AppShell({
           onOpenGuide={onOpenGuide}
           onOpenExport={onOpenExport}
           onReady={handleWorkspaceReady}
+          onLiveQueries={setLiveQueries}
         />
 
         <Suspense fallback={null}>
@@ -294,7 +313,9 @@ function AppShell({
           {infoOpen ? <InfoDialog open={infoOpen} onClose={onCloseInfo} /> : null}
         </Suspense>
         <Suspense fallback={null}>
-          {guideMounted ? <GuideDialog open={guideOpen} onClose={onCloseGuide} /> : null}
+          {guideMounted ? (
+            <GuideDialog open={guideOpen} onClose={onCloseGuide} liveQueries={liveQueries} onTurnOn={turnOnFeatures} />
+          ) : null}
         </Suspense>
         <Suspense fallback={null}>
           {supportPromptOpen ? (
@@ -310,6 +331,7 @@ function AppShell({
               documentContent={exportDraft?.content ?? ''}
               documentPath={exportDraft?.path}
               noteLinks={exportDraft?.noteLinks ?? false}
+              book={exportDraft?.book}
               typography={normalizeUnifiedTypography(settings.typography)}
             />
           ) : null}

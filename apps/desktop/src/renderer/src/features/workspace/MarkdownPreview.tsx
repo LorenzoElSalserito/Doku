@@ -5,13 +5,21 @@ import { classifyCodeFence } from './visualBlocks/visualBlockParser.js';
 import { VisualBlockView } from './visualBlocks/VisualBlockView.js';
 import { A4_TABLE_WIDTH_EM, layoutTableColumns } from './tableColumnLayout.js';
 import { markdownItWikilinks } from '../links/markdownItWikilinks.js';
-import { noteHrefTarget, type WrittenLink } from '../links/linkSyntax.js';
+import { isPictureEmbed, noteHrefTarget, type WrittenLink } from '../links/linkSyntax.js';
 import { NoteLink } from '../links/NoteLink.js';
 import { writtenLinkLabel } from '../links/linkLabel.js';
 import type { PreviewLinks } from '../links/previewLinks.js';
 import { markdownItProperties, type PreviewBlockProperty } from '../properties/markdownItProperties.js';
 import { PreviewFrontmatter, PropertyValueView, TagChip } from '../properties/PreviewProperties.js';
-import { parseFrontmatter, type CalloutType, type PlanningKind, type Property, type TransclusionRef } from '@doku/domain';
+import {
+  parseFrontmatter,
+  pictureAlt,
+  vaultPathBasename,
+  type CalloutType,
+  type PlanningKind,
+  type Property,
+  type TransclusionRef,
+} from '@doku/domain';
 import { Icon, type BootstrapIconName } from '@doku/ui';
 import { markdownItBlocks } from '../outline/markdownItBlocks.js';
 import { CANVAS_FENCE, CanvasEmbed, CanvasFigure, isCanvasEmbed } from '../canvas/CanvasEmbed.js';
@@ -20,6 +28,7 @@ import { markdownItTasks, type TaskMeta } from '../journal/markdownItTasks.js';
 import { DateChip, MarkerChip, PriorityChip, markerNeedsChip } from '../journal/TaskParts.js';
 import { markdownItQueries, type QueryTokenMeta } from '../queries/markdownItQueries.js';
 import { markdownItCards } from '../cards/markdownItCards.js';
+import { toFileUrl } from './fileUrl.js';
 import type { Dictionary } from '../../i18n/keys.js';
 
 const CALLOUT_ICONS: Record<CalloutType, BootstrapIconName> = {
@@ -356,6 +365,11 @@ function renderNode(node: TreeNode, context: RenderContext): ReactNode {
     case 'doku_wikilink': {
       const link = token.meta as WrittenLink;
       if (!context.links) return <Fragment key={key}>{`[[${token.content}]]`}</Fragment>;
+      if (isPictureEmbed(link.kind, link.target) && context.links.picture) {
+        // `![[map.png]]`: the picture, once the index found it; a missing one stays a link.
+        const src = context.links.picture(link);
+        if (src !== null) return <EmbeddedPicture key={key} link={link} src={src} />;
+      }
       const blockText = link.kind === 'blockRef' ? context.blocks?.blockText(link.target) : undefined;
       if (blockText) {
         return (
@@ -418,7 +432,12 @@ function renderNode(node: TreeNode, context: RenderContext): ReactNode {
     case 'doku_query': {
       if (!context.queries) return null;
       context.queryCount += 1;
-      return <Fragment key={`doku-query-${context.queryCount}`}>{context.queries.render(token.meta as QueryTokenMeta)}</Fragment>;
+      // Keyed by note too: another note's queries run at once, edits of this one's wait for a pause.
+      return (
+        <Fragment key={`doku-query-${context.sourcePath ?? ''}-${context.queryCount}`}>
+          {context.queries.render(token.meta as QueryTokenMeta)}
+        </Fragment>
+      );
     }
     case 'doku_embed': {
       const ref = (token.meta as { ref: TransclusionRef }).ref;
@@ -781,6 +800,22 @@ function collectColumns(node: TreeNode): { header: string; cells: string[] }[] {
 
 /* ---------------------------------------------------------------- images */
 
+/** `![[map.png]]`, `![[map.png|A map]]` or `![[map.png|300]]` (a width, or `300x200`). */
+function EmbeddedPicture({ link, src }: { link: WrittenLink; src: string | undefined }) {
+  const alt = pictureAlt(link.alias) || vaultPathBasename(link.target);
+  if (src === undefined) return <span className="markdown-preview__image-fallback">{alt}</span>;
+  const size = /^(\d+)(?:x(\d+))?$/.exec(link.alias?.trim() ?? '');
+  return (
+    <img
+      className="markdown-preview__image"
+      src={src}
+      alt={alt}
+      loading="lazy"
+      {...(size ? { width: Number(size[1]), ...(size[2] ? { height: Number(size[2]) } : {}) } : {})}
+    />
+  );
+}
+
 function renderImage(alt: string, target: string, sourcePath?: string): ReactNode {
   const imageUrl = resolveAssetUrl(target, sourcePath);
   if (!imageUrl) {
@@ -814,12 +849,6 @@ export function resolveAssetUrl(target: string, sourcePath?: string): string | n
   } catch {
     return null;
   }
-}
-
-function toFileUrl(filePath: string): string {
-  const normalized = filePath.replace(/\\/g, '/');
-  const prefixed = normalized.startsWith('/') ? normalized : `/${normalized}`;
-  return `file://${encodeURI(prefixed)}`;
 }
 
 function slugifyHeading(text: string): string {

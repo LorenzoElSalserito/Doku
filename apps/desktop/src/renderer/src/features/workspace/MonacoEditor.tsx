@@ -43,6 +43,28 @@ interface MonacoEditorProps {
 /** Edits `value` can lag behind, at most (see `pendingEchoesRef`). */
 const MAX_PENDING_ECHOES = 32;
 
+/**
+ * Caret, selection, scroll and folds of the documents shown, by document key:
+ * coming back to a tab, or the editor drawn again, finds them where they were
+ * instead of at the top of the text. The oldest are forgotten first.
+ */
+const viewStates = new Map<string, monaco.editor.ICodeEditorViewState>();
+const MAX_VIEW_STATES = 64;
+
+// `?.`: Monaco always has these; the editor's test doubles may not.
+function rememberViewState(key: string | null, editor: monaco.editor.ICodeEditor): void {
+  const state = key === null ? null : editor.saveViewState?.();
+  if (!key || !state) return;
+  viewStates.delete(key);
+  viewStates.set(key, state);
+  if (viewStates.size > MAX_VIEW_STATES) viewStates.delete(viewStates.keys().next().value!);
+}
+
+function restoreViewState(key: string | null, editor: monaco.editor.ICodeEditor): void {
+  const state = key === null ? undefined : viewStates.get(key);
+  if (state) editor.restoreViewState?.(state);
+}
+
 export interface MonacoEditorHandle {
   focus: () => void;
   layout: () => void;
@@ -365,6 +387,10 @@ export const MonacoEditor = forwardRef<MonacoEditorHandle, MonacoEditorProps>(fu
         experimentalGpuAcceleration: 'off',
         tabSize: 2,
         insertSpaces: true,
+        // Prose, not code: no list of the note's own words while writing, where
+        // Enter would take a word instead of starting a new line. Doku's own
+        // menus ([[, ((, / and <) still open.
+        wordBasedSuggestions: 'off',
         guides: {
           indentation: false,
         },
@@ -387,6 +413,7 @@ export const MonacoEditor = forwardRef<MonacoEditorHandle, MonacoEditorProps>(fu
       return;
     }
 
+    restoreViewState(documentKeyRef.current, editorRef.current);
     lockHorizontalScroll(editorRef.current);
     if (outlineRef.current) {
       outlineHandleRef.current = attachOutline(editorRef.current, () => outlineRef.current);
@@ -465,6 +492,7 @@ export const MonacoEditor = forwardRef<MonacoEditorHandle, MonacoEditorProps>(fu
       slashHandleRef.current = null;
       tasksHandleRef.current?.dispose();
       tasksHandleRef.current = null;
+      if (editorRef.current) rememberViewState(documentKeyRef.current, editorRef.current);
       editorRef.current?.dispose();
       changeSubscriptionRef.current = null;
       scrollSubscriptionRef.current = null;
@@ -543,11 +571,15 @@ export const MonacoEditor = forwardRef<MonacoEditorHandle, MonacoEditorProps>(fu
     }
 
     const echoes = pendingEchoesRef.current;
-    if (documentKeyRef.current !== documentKey) {
+    const switched = documentKeyRef.current !== documentKey;
+    if (switched) {
+      rememberViewState(documentKeyRef.current, editor);
       documentKeyRef.current = documentKey;
       echoes.clear();
     }
     if (editor.getValue() === value) {
+      // The same text under a new key is the same note renamed or saved
+      // elsewhere: the caret stays where it is.
       echoes.clear();
       return;
     }
@@ -555,12 +587,18 @@ export const MonacoEditor = forwardRef<MonacoEditorHandle, MonacoEditorProps>(fu
       return;
     }
     echoes.clear();
+    // `setValue` puts the caret on the first line and scrolls to the top: a
+    // new text for the same document (a reload) keeps them where they were,
+    // another document finds them where it left them.
+    const sameDocumentView = switched ? null : editor.saveViewState?.();
     applyingValueRef.current = true;
     try {
       editor.setValue(value);
     } finally {
       applyingValueRef.current = false;
     }
+    if (sameDocumentView) editor.restoreViewState?.(sameDocumentView);
+    else if (switched) restoreViewState(documentKey, editor);
     lockHorizontalScroll(editor);
   }, [documentKey, value]);
 
