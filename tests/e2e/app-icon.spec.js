@@ -1,5 +1,5 @@
 const { expect, test } = require('@playwright/test');
-const { execFileSync } = require('node:child_process');
+const { execFileSync, spawnSync } = require('node:child_process');
 const fs = require('node:fs');
 const path = require('node:path');
 const {
@@ -15,15 +15,22 @@ const repoRoot = process.cwd();
 const sourceIcon = path.join(repoRoot, 'apps/desktop/src/assets/icon-source.png');
 const assetsDir = path.join(repoRoot, 'apps/desktop/src/assets');
 
+/** ImageMagick 7 is `magick`; version 6 (Ubuntu 22.04, the CI image) only has `convert`. */
+function imageMagickCommand() {
+  const command = ['magick', 'convert'].find((name) => spawnSync(name, ['-version']).status === 0);
+  if (!command) throw new Error('ImageMagick (`magick` or `convert`) is required to compare the icons.');
+  return command;
+}
+
 /**
  * Downscaled RGB fingerprint of an image file, via ImageMagick. Transparency is
  * flattened on white so it matches what a canvas readback produces.
  */
 function fingerprintFile(file, size = 8) {
   const raw = execFileSync(
-    'magick',
+    imageMagickCommand(),
     [`${file}[0]`, '-strip', '-background', 'white', '-alpha', 'remove', '-alpha', 'off',
-     '-resize', `${size}x${size}!`, 'RGB:-'],
+     '-resize', `${size}x${size}!`, '-depth', '8', 'RGB:-'],
     { maxBuffer: 1 << 26 },
   );
   return Array.from(raw);
@@ -35,7 +42,11 @@ function maxChannelDelta(left, right) {
 }
 
 test.describe('application icon', () => {
-  const sourcePrint = fingerprintFile(sourceIcon);
+  // Not while the file loads: an error there stops the whole suite, not just these tests.
+  let sourcePrint;
+  test.beforeAll(() => {
+    sourcePrint = fingerprintFile(sourceIcon);
+  });
 
   test('every packaged rendition comes from the new source icon', () => {
     const files = [

@@ -214,6 +214,8 @@ describe('GitBridge in a vault that carries its own tools', () => {
     run('config', 'user.email', 'test@example.invalid');
     run('config', 'user.name', 'Test');
     const marker = join(root, 'gc-ran');
+    // Since Git 2.54 the default maintenance is `geometric`, which does not run gc's hook.
+    run('config', 'maintenance.strategy', 'gc');
     run('config', 'gc.auto', '1');
     run('config', 'gc.autoDetach', 'false');
     run('config', 'gc.pruneExpire', 'now');
