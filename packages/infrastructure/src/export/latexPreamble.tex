@@ -15,6 +15,29 @@
 %   - nothing is ever clipped: code lines and long tokens wrap.
 % The exporter declares A4 twoside with the binding margins and the leading.
 
+% Between digits and between capitals a font may swap the hyphen for a variant
+% glyph, which older TeX Live releases label as a soft hyphen (U+00AD): a date
+% copied from the PDF, or searched in it, would lose its hyphens. What is a
+% hyphen on the page is a hyphen in the text too. Pandoc has already loaded the
+% text font at some sizes: those are corrected in place, the others as they load.
+\directlua{
+  local function plain_hyphens(fontdata)
+    local corrected = {}
+    for code, char in pairs(fontdata.characters or {}) do
+      if char.tounicode == '00AD' then
+        char.tounicode = '002D'
+        corrected[code] = char
+      end
+    end
+    return corrected
+  end
+  for id, fontdata in font.each() do
+    local corrected = plain_hyphens(fontdata)
+    if next(corrected) then font.addcharacters(id, { characters = corrected }) end
+  end
+  luatexbase.add_to_callback('luaotfload.patch_font', plain_hyphens, 'doku.plain_hyphens')
+}
+
 \usepackage{microtype}
 % Protrusion hangs punctuation a hair into the margin (optical margin
 % alignment), expansion evens out the grey of justified lines.
