@@ -9,7 +9,7 @@ module.exports = defineConfig({
   expect: {
     timeout: 10_000,
   },
-  reporter: [['list']],
+  reporter: [['list'], ...(process.env.GITHUB_ACTIONS ? [['github']] : [])],
   use: {
     trace: 'retain-on-failure',
   },

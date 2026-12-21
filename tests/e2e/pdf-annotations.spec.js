@@ -138,7 +138,8 @@ test.describe('PDF highlights', () => {
         .click();
       await expect.poll(async () => (await vault.read(NOTE)).split('\n').filter((line) => line.startsWith('- ')).length).toBe(2);
       expect(await vault.read(NOTE)).not.toContain('Doku reads PDF files');
-      expect((await readStore(vault.vaultDir)).pdfs['Papers/Paper.pdf']).toHaveLength(2);
+      // The geometry is saved after the note: wait for it too.
+      await expect.poll(async () => (await readStore(vault.vaultDir)).pdfs['Papers/Paper.pdf']).toHaveLength(2);
       await expect(viewer(page).locator('.pdf-highlight')).toHaveCount(2);
 
       // From the keyboard alone: find the text, then H highlights the match.
