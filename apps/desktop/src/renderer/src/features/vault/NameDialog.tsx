@@ -1,4 +1,4 @@
-import { useEffect, useId, useState } from 'react';
+import { useId, useState } from 'react';
 import { Button, Dialog, Input } from '@doku/ui';
 
 export interface NameDialogCopy {
@@ -32,13 +32,18 @@ export function NameDialog({
   const [name, setName] = useState('');
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
+  const [wasOpen, setWasOpen] = useState(open);
 
-  useEffect(() => {
-    if (!open) return;
-    setName('');
-    setFailed(false);
-    setBusy(false);
-  }, [open]);
+  // Opening starts afresh in the same render, not one frame later: a name typed
+  // and confirmed at once never meets the state of the previous creation.
+  if (open !== wasOpen) {
+    setWasOpen(open);
+    if (open) {
+      setName('');
+      setFailed(false);
+      setBusy(false);
+    }
+  }
 
   const trimmed = name.trim();
   const confirm = async () => {
@@ -49,6 +54,7 @@ export function NameDialog({
       await onCreate(trimmed);
     } catch {
       setFailed(true);
+    } finally {
       setBusy(false);
     }
   };
