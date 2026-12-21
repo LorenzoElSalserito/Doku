@@ -16,7 +16,14 @@ export interface NoteRecord {
   tags: string[];
   headings: Note['headings'];
   properties: { key: string; value: unknown; type: string; source: string; line: number }[];
-  links: { kind: string; target: string; heading: string | null; blockId: string | null; alias: string | null; line: number }[];
+  links: {
+    kind: string;
+    target: string;
+    heading: string | null;
+    blockId: string | null;
+    alias: string | null;
+    line: number;
+  }[];
   blockIds: string[];
   blockCount: number;
   openTasks: number;
@@ -51,6 +58,16 @@ export interface RecordTask {
 const TITLE_WEIGHT = 3;
 const TASK_TEXT_LENGTH = 200;
 
+/**
+ * A copy of `text` that shares no memory with the note it was cut from. V8 may
+ * keep a piece of a string as a view on the whole: one task would hold its note
+ * in memory as long as the index. A JSON round trip makes a new string, keeps
+ * every character (even a malformed one) and is what loading the cache does.
+ */
+function detached(text: string): string {
+  return JSON.parse(JSON.stringify(text)) as string;
+}
+
 export function hashContent(content: string): string {
   return createHash('sha1').update(content).digest('hex');
 }
@@ -78,8 +95,14 @@ export function buildNoteRecord(
         openTasks += 1;
         tasks.push({
           line: block.startLine,
-          lineText: (lines ??= source.replace(/^\uFEFF/, '').split(/\r?\n|\r/))[block.startLine] ?? '',
-          text: block.text.length > TASK_TEXT_LENGTH ? `${block.text.slice(0, TASK_TEXT_LENGTH)}…` : block.text,
+          lineText: detached(
+            (lines ??= source.replace(/^\uFEFF/, '').split(/\r?\n|\r/))[block.startLine] ?? '',
+          ),
+          text: detached(
+            block.text.length > TASK_TEXT_LENGTH
+              ? `${block.text.slice(0, TASK_TEXT_LENGTH)}…`
+              : block.text,
+          ),
           marker: block.task.marker,
           priority: block.task.priority,
           scheduled: block.task.scheduled,
@@ -117,7 +140,8 @@ export function buildNoteRecord(
     doneTasks,
     tasks,
     cards,
-    queryOnly: (source.includes('{{query') || source.includes('doku-query')) && isQueryOnlyNote(source),
+    queryOnly:
+      (source.includes('{{query') || source.includes('doku-query')) && isQueryOnlyNote(source),
     warnings: note.warnings,
     terms: countTerms(tokens),
     mtimeMs: stat.mtimeMs,
