@@ -18,9 +18,11 @@ import {
 export function useDocumentOpening(
   onUpdate: (patch: SettingsPatch) => Promise<void>,
   activateDocumentTab: (document: DocumentSession, saveState?: SaveState) => void,
+  addDocumentTab: (document: DocumentSession) => void,
 ) {
   const {
     tabsRef,
+    navigationRef,
     setTabs,
     setActiveTabId,
     setActiveSummary,
@@ -29,11 +31,12 @@ export function useDocumentOpening(
   } = useWorkspaceStore();
 
   const handleNewDocument = useCallback(() => {
+    navigationRef.current += 1;
     setNoticeMessage(null);
     logWorkspaceEvent('document-new-requested');
     setActiveSummary(null);
     setDraftRequestId(createDraftDocumentId());
-  }, [setActiveSummary, setDraftRequestId, setNoticeMessage]);
+  }, [navigationRef, setActiveSummary, setDraftRequestId, setNoticeMessage]);
 
   useEffect(() => {
     const handleKeyDown = (event: globalThis.KeyboardEvent) => {
@@ -113,6 +116,7 @@ export function useDocumentOpening(
 
   const handleSelectRecent = useCallback(
     (summary: DocumentSummary) => {
+      navigationRef.current += 1;
       setNoticeMessage(null);
       logWorkspaceEvent('document-recent-selected', {
         id: summary.id,
@@ -121,11 +125,12 @@ export function useDocumentOpening(
       });
       setActiveSummary(summary);
     },
-    [setActiveSummary, setNoticeMessage],
+    [navigationRef, setActiveSummary, setNoticeMessage],
   );
 
   const handleOpenWorkspaceFile = useCallback(
     async (filePath: string) => {
+      const request = (navigationRef.current += 1);
       setNoticeMessage(null);
       logWorkspaceEvent('workspace-file-open-requested', { filePath });
       const existingTab = tabsRef.current.find((tab) => tab.document?.path === filePath);
@@ -139,14 +144,26 @@ export function useDocumentOpening(
         return;
       }
       await onUpdate({ launcher: result.launcher });
+      // You chose another tab or file while this one was read: it opens beside it, behind.
+      const behind = request !== navigationRef.current;
       logWorkspaceEvent('workspace-file-opened', {
         id: result.document.id,
         title: result.document.title,
         path: result.document.path,
+        behind,
       });
-      activateDocumentTab(result.document);
+      if (behind) addDocumentTab(result.document);
+      else activateDocumentTab(result.document);
     },
-    [activateDocumentTab, onUpdate, setActiveTabId, setNoticeMessage, tabsRef],
+    [
+      activateDocumentTab,
+      addDocumentTab,
+      navigationRef,
+      onUpdate,
+      setActiveTabId,
+      setNoticeMessage,
+      tabsRef,
+    ],
   );
 
   useEffect(() => {

@@ -128,7 +128,7 @@ export function WorkspaceShell({
     sessionRestoreComplete,
     onReady,
   });
-  const opening = useDocumentOpening(onUpdate, documentTabs.activateDocumentTab);
+  const opening = useDocumentOpening(onUpdate, documentTabs.activateDocumentTab, documentTabs.addDocumentTab);
   const tree = useWorkspaceTree({
     documentPath: document?.path,
     lastSavedAt: document?.lastSavedAt,

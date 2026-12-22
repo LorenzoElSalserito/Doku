@@ -26,6 +26,7 @@ export function useDocumentTabs(
     tabs,
     activeTabId,
     tabsRef,
+    navigationRef,
     setTabs,
     setActiveTabId,
     setActiveSummary,
@@ -120,6 +121,29 @@ export function useDocumentTabs(
     [setActiveTabId, setTabs],
   );
 
+  /** A document in a new tab behind the active one; a tab it already has stays as it is. */
+  const addDocumentTab = useCallback(
+    (nextDocument: DocumentSession) => {
+      const tabId = resolveDocumentTabId(nextDocument);
+      setTabs((current) =>
+        current.some((tab) => tab.id === tabId)
+          ? current
+          : [
+              ...current,
+              {
+                id: tabId,
+                document: nextDocument,
+                summary: toDocumentSummary(nextDocument),
+                saveState: 'saved',
+                loadState: 'ready',
+                errorMessage: null,
+              },
+            ],
+      );
+    },
+    [setTabs],
+  );
+
   /**
    * `written`, after a save: the document as it went to disk. Text typed
    * meanwhile is already queued in the tabs (maybe not rendered yet, so this
@@ -177,12 +201,13 @@ export function useDocumentTabs(
 
   const handleActivateTab = useCallback(
     (tabId: string) => {
+      navigationRef.current += 1;
       clearOpenRequests();
       setActiveTabId(tabId);
       setNoticeMessage(null);
       logWorkspaceEvent('document-tab-activated', { tabId });
     },
-    [clearOpenRequests, setActiveTabId, setNoticeMessage],
+    [clearOpenRequests, navigationRef, setActiveTabId, setNoticeMessage],
   );
 
   const handleCloseTab = useCallback(
@@ -191,6 +216,7 @@ export function useDocumentTabs(
       if (!closingTab) {
         return;
       }
+      navigationRef.current += 1;
 
       if (
         closingTab.saveState === 'dirty' &&
@@ -230,6 +256,7 @@ export function useDocumentTabs(
       setNoticeMessage,
       setTabs,
       confirm,
+      navigationRef,
       tabLabels,
       tabsRef,
     ],
@@ -342,6 +369,7 @@ export function useDocumentTabs(
     setActiveTabSaveState,
     setActiveTabErrorMessage,
     activateDocumentTab,
+    addDocumentTab,
     replaceActiveTabWithDocument,
     handleActivateTab,
     handleCloseTab,

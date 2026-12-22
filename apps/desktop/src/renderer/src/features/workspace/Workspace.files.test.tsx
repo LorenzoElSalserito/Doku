@@ -21,6 +21,8 @@ vi.mock('./MarkdownPreview.js', () => ({
 }));
 
 describe('Workspace files and tabs', () => {
+  /** What the open-file listener of the workspace receives, for the table of cases below. */
+  const openRequests: Array<(filePath: string) => void> = [];
   afterEach(() => {
     cleanup();
     vi.useRealTimers();
@@ -300,6 +302,82 @@ describe('Workspace files and tabs', () => {
     expect(openDocumentAtPath).toHaveBeenCalledTimes(1);
     expect(within(view.container).getByLabelText('Markdown editor')).toHaveValue('# Reused');
   });
+
+  it.each([
+    ['a click on its tab', () => userEvent.click(screen.getByRole('tab', { name: /chapter-1/i }))],
+    // As a click on it in the file tree does.
+    ['opening its file again', async () => openRequests[0]?.('/workspace/chapter-1.md')],
+  ])(
+    'opens a slow file beside the tab you went to meanwhile (%s), without taking you back',
+    async (_way, goBack) => {
+      openRequests.length = 0;
+      const file = (name: string, content: string): DocumentSession => ({
+        id: `/workspace/${name}.md`,
+        kind: 'file',
+        title: name,
+        path: `/workspace/${name}.md`,
+        content,
+        snippet: content,
+        lastOpenedAt: '2026-04-23T10:02:00.000Z',
+        lastSavedAt: '2026-04-23T10:02:00.000Z',
+      });
+      const quick = file('quick', '# Quick');
+      const slow = file('slow', '# Slow');
+      let finishSlow: () => void = () => undefined;
+      const openDocumentAtPath = vi.fn((path: string) =>
+        path === slow.path
+          ? new Promise((resolve) => {
+              finishSlow = () => resolve({ document: slow, launcher: DEFAULT_SETTINGS.launcher });
+            })
+          : Promise.resolve({ document: quick, launcher: DEFAULT_SETTINGS.launcher }),
+      );
+
+      Object.defineProperty(window, 'doku', {
+        configurable: true,
+        value: {
+          ...window.doku,
+          documents: {
+            ...window.doku.documents,
+            openDocumentAtPath,
+            onOpenFileRequest: vi.fn((handler: (filePath: string) => void) => {
+              openRequests.push(handler);
+              return vi.fn();
+            }),
+          },
+        },
+      });
+
+      const view = renderWorkspace({ settings: { ...DEFAULT_SETTINGS, firstRunCompleted: true } });
+      await waitFor(() => {
+        expect(window.doku.documents.loadDocument).toHaveBeenCalled();
+      });
+      openRequests[0]?.(quick.path!);
+      await waitFor(() => {
+        expect(within(view.container).getByLabelText('Markdown editor')).toHaveValue('# Quick');
+      });
+
+      // The slow file is still being read when you go back to the first tab.
+      openRequests[0]?.(slow.path!);
+      await waitFor(() => expect(openDocumentAtPath).toHaveBeenCalledWith(slow.path));
+      await goBack();
+      await waitFor(() => {
+        expect(within(view.container).getByLabelText('Markdown editor')).toHaveValue('Hello world');
+      });
+      finishSlow();
+
+      await waitFor(() => {
+        expect(screen.getByRole('tab', { name: /Slow/i })).toHaveAttribute(
+          'aria-selected',
+          'false',
+        );
+      });
+      expect(screen.getByRole('tab', { name: /chapter-1/i })).toHaveAttribute(
+        'aria-selected',
+        'true',
+      );
+      expect(within(view.container).getByLabelText('Markdown editor')).toHaveValue('Hello world');
+    },
+  );
 
   it('keeps a missing document as an errored tab until it is reopened or closed', async () => {
     const user = userEvent.setup();

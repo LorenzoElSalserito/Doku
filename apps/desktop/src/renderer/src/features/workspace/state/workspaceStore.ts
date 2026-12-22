@@ -17,7 +17,10 @@ import { createDraftDocumentId } from '../workspaceDocuments.js';
  * Owns: the open tabs, the active tab id, the pending open request (summary or
  * new draft), the session-restore flag and the editor notice.
  * Exposes: the state plus stable setters with `useState` semantics (value or
- * updater; equal values do not re-render), and `tabsRef` for event handlers.
+ * updater; equal values do not re-render), `tabsRef` for event handlers, and
+ * `navigationRef`, a count of the user's choices of what to show (a tab, a
+ * file, a recent document, a new draft): a file read meanwhile does not take
+ * the place of a newer choice.
  * Does not: load, save or persist anything. Hooks do that through the setters.
  */
 export interface WorkspaceState {
@@ -38,6 +41,7 @@ type WorkspaceAction = {
 
 export interface WorkspaceStore extends WorkspaceState {
   tabsRef: MutableRefObject<WorkspaceDocumentTab[]>;
+  navigationRef: MutableRefObject<number>;
   setTabs: Setter<WorkspaceDocumentTab[]>;
   setActiveTabId: Setter<string | null>;
   setActiveSummary: Setter<DocumentSummary | null>;
@@ -84,6 +88,7 @@ export function WorkspaceStoreProvider({
     createInitialWorkspaceState,
   );
   const tabsRef = useRef<WorkspaceDocumentTab[]>([]);
+  const navigationRef = useRef(0);
 
   // Layout effect: the ref is current before any passive effect of the
   // workspace hooks (they read it to find already open tabs).
@@ -107,7 +112,7 @@ export function WorkspaceStoreProvider({
   }, []);
 
   const store = useMemo<WorkspaceStore>(
-    () => ({ ...state, ...setters, tabsRef }),
+    () => ({ ...state, ...setters, tabsRef, navigationRef }),
     [state, setters],
   );
 

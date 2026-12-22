@@ -12,6 +12,7 @@
 - Fixed: In the template picker, Enter right after typing takes the first template the filter shows. Before, it could take the template at the position chosen with the arrows before typing.
 - Fixed: In the PDF viewer, a new highlight no longer shows twice, on the page and in the list of highlights.
 - Fixed: The session log always records the app quitting. Before, the last entries could be lost when the app closed quickly.
+- Fixed: A file that takes a moment to open no longer takes you back to it when you have gone to another tab or file meanwhile: it opens in a tab beside it. Before, what you typed next could land in that file instead of the one you chose, as when you opened today's daily note and went straight to another note.
 
 ## [0.3.21] - 2026-12-20
 
