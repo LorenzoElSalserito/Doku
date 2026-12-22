@@ -4,6 +4,7 @@
 
 ## [0.3.22] - 2026-12-22
 
+
 - Fixed: PDF export on Linux no longer fails on distributions whose system C library (glibc) differs from the one the package was built with. Before, both PDF profiles could fail to start there. The packages still need nothing installed beside them: they now use the system's own glibc, version 2.35 or newer (Ubuntu 22.04, Debian 12, Fedora 36 and later). On an older system the export dialog says so.
 - Fixed: In the typographic PDF made by the Linux packages, a hyphen between digits or capital letters, as in a date like 2026-11-15, stays a hyphen when you copy the text or search for it. Before, it turned into an invisible soft hyphen.
 - Fixed: In the New file and New folder dialogs, a name typed and confirmed right after the dialog opens is no longer ignored or cleared, even when you create several entries in a row.
