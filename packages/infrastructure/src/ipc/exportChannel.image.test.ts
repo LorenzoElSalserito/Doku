@@ -76,3 +76,31 @@ describe('exports:image', () => {
     expect(electronMock.dialog.showSaveDialog).not.toHaveBeenCalled();
   });
 });
+
+describe('exports:pdf on a system the export programs cannot run on', () => {
+  afterEach(() => vi.clearAllMocks());
+
+  it('says why before asking where to save, and asks the system once', async () => {
+    const exportPdf = vi.fn();
+    const runtimeProblem = vi.fn(
+      () => 'PDF export needs glibc 2.35 or newer; this system has glibc 2.31.',
+    );
+    const unregister = registerExportChannel(
+      { lualatex: { exportPdf } as never, weasy: { exportPdf } as never },
+      undefined,
+      { runtimeProblem },
+    );
+    try {
+      const request = { engine: 'lualatex', title: 'Note', content: '# Note' };
+      const exportPdfRequest = () =>
+        electronMock.handlers.get(IPC_CHANNELS.exportsPdf)!({ sender: {} }, request);
+      await expect(exportPdfRequest()).rejects.toThrow('PDF export needs glibc 2.35 or newer');
+      await expect(exportPdfRequest()).rejects.toThrow('PDF export needs glibc 2.35 or newer');
+      expect(runtimeProblem).toHaveBeenCalledTimes(1);
+      expect(electronMock.dialog.showSaveDialog).not.toHaveBeenCalled();
+      expect(exportPdf).not.toHaveBeenCalled();
+    } finally {
+      unregister();
+    }
+  });
+});

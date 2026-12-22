@@ -18,7 +18,8 @@ function verifyExportRuntime(runtime, platform) {
     const version = existsSync(lib) && readdirSync(lib).find((entry) => /^python\d/.test(entry));
     if (!version) throw new Error('Bundled Python standard library missing');
     required.push(`weasy-python/lib/${version}/encodings/__init__.py`, `weasy-python/lib/${version}/site-packages/weasyprint/__init__.py`);
-    if (platform === 'linux') required.push('lib/libgobject-2.0.so.0', 'lib/libpango-1.0.so.0');
+    // linux-runtime.json: the oldest glibc the runtime runs on (scripts/lib/glibc.cjs).
+    if (platform === 'linux') required.push('lib/libgobject-2.0.so.0', 'lib/libpango-1.0.so.0', 'linux-runtime.json');
     // The names ctypes.util.find_library resolves for WeasyPrint's CFFI; the
     // bundler stages each of these libraries once, under exactly this name.
     else required.push('lib/libgobject-2.0.dylib', 'lib/libpango-1.0.dylib', 'lib/libpangoft2-1.0.dylib',

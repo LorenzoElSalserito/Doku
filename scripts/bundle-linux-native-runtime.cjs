@@ -4,6 +4,7 @@ const { closeSync, existsSync, openSync, readSync } = require('node:fs');
 const fs = require('node:fs/promises');
 const { basename, dirname, join } = require('node:path');
 const { spawnSync } = require('node:child_process');
+const { compareVersions, glibcFloor, isGlibcLibrary } = require('./lib/glibc.cjs');
 
 if (process.platform !== 'linux') process.exit(0);
 
@@ -29,12 +30,15 @@ async function main() {
     if (!existsSync(seed)) throw new Error(`Missing bundled executable: ${seed}`);
   }
 
+  // From scratch: a library left by an earlier build (glibc's own, above all)
+  // must not reach the package.
+  await fs.rm(libraryDir, { recursive: true, force: true });
   await fs.mkdir(libraryDir, { recursive: true });
   await bundlePythonStandardLibrary();
 
   const loadedLibraries = probeWeasyLoadedLibraries();
   // dlopen libraries are roots, not dependencies reported by ldd.
-  for (const library of loadedLibraries) await copyLibrary(library);
+  for (const library of loadedLibraries) if (!isGlibc(library)) await copyLibrary(library);
   const queue = [...seeds, ...loadedLibraries, ...await pythonExtensions(pythonHome)];
   const visited = new Set();
   while (queue.length > 0) {
@@ -43,12 +47,33 @@ async function main() {
     visited.add(binary);
 
     for (const dependency of resolveLddDependencies(binary)) {
+      if (isGlibc(dependency)) continue;
       await copyLibrary(dependency);
       if (!visited.has(dependency)) queue.push(dependency);
     }
   }
 
+  await recordGlibcFloor();
   console.log(`Linux native runtime bundled at ${libraryDir} (${visited.size} ELF objects scanned)`);
+}
+
+/**
+ * glibc stays the host's (see scripts/lib/glibc.cjs): the runtime records the
+ * oldest one its programs run on, so the app can tell a system that is older.
+ * DOKU_GLIBC_FLOOR_MAX makes a build that would need a newer one fail.
+ */
+async function recordGlibcFloor() {
+  const { glibc, setBy } = glibcFloor(runtimeDir);
+  const ceiling = process.env.DOKU_GLIBC_FLOOR_MAX;
+  if (ceiling && compareVersions(glibc, ceiling) > 0) {
+    throw new Error(`The export runtime needs glibc ${glibc} (${setBy}), newer than the ${ceiling} this build allows.`);
+  }
+  await fs.writeFile(join(runtimeDir, 'linux-runtime.json'), `${JSON.stringify({ glibc, setBy }, null, 2)}\n`);
+  console.log(`Export runtime runs on glibc ${glibc} or newer (set by ${setBy})`);
+}
+
+function isGlibc(library) {
+  return isGlibcLibrary(basename(library)) || isGlibcLibrary(resolveSoname(library) ?? '');
 }
 
 async function pythonExtensions(directory) {

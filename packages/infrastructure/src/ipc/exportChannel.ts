@@ -19,7 +19,12 @@ export function registerExportChannel(
     weasy: new WeasyPdfExportService(),
   },
   logger?: SessionLogger,
+  options: {
+    /** Why the export programs cannot run here (null when they can); checked before the save dialog. */
+    runtimeProblem?: () => string | null;
+  } = {},
 ): () => void {
+  let runtimeProblem: string | null | undefined;
   const exportPdfHandler = async (
     event: Electron.IpcMainInvokeEvent,
     raw: unknown,
@@ -32,6 +37,11 @@ export function registerExportChannel(
       hasSourcePath: Boolean(input.sourcePath),
       contentLength: input.content.length,
     });
+    runtimeProblem ??= options.runtimeProblem?.() ?? null;
+    if (runtimeProblem) {
+      logger?.warn('export:pdf-runtime-unsupported', { reason: runtimeProblem });
+      throw new Error(runtimeProblem);
+    }
     const outputPath = await requestPdfSavePath(ownerWindow, input);
 
     if (!outputPath) {

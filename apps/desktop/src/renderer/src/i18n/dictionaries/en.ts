@@ -416,6 +416,8 @@ export const en: Dictionary = {
     successBody: 'The PDF was generated successfully at this path.',
     errorTitle: 'Export failed',
     errorGeneric: 'PDF export failed before the file could be generated.',
+    errorGlibc:
+      'PDF export needs a newer C library than this Linux system has: glibc {{required}} or later, and this system has {{system}}. Update the system, or use Doku on a more recent Linux release.',
     resultEngineLabel: 'Profile used',
     capturing: 'Rendering diagrams and charts for the PDF…',
     visualNote: 'Mermaid diagrams, Markmap mind maps and charts are embedded as pictures, exactly as the preview shows them.',

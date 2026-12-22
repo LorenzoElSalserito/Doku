@@ -358,6 +358,8 @@ export interface Dictionary {
     successBody: string;
     errorTitle: string;
     errorGeneric: string;
+    /** Linux, glibc older than the bundled programs need. With `{{required}}` and `{{system}}`. */
+    errorGlibc: string;
     resultEngineLabel: string;
     capturing: string;
     visualNote: string;

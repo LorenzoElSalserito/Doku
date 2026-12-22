@@ -20,7 +20,12 @@ import {
 } from '@doku/infrastructure';
 import { PRODUCT_NAME, RELEASED_FEATURE_FLAGS } from '@doku/application';
 import { createVaultHost } from './utilityVaultHost.js';
-import { findMissingExportRuntimeEntries, resolveExportRuntimePaths } from './exportRuntime.js';
+import {
+  findMissingExportRuntimeEntries,
+  glibcProblem,
+  resolveExportRuntimePaths,
+  systemGlibcVersion,
+} from './exportRuntime.js';
 import { createMainWindow, showMainWindow } from './window.js';
 import { createSplashWindow } from './splash.js';
 import { CrashStateManager } from './crashState.js';
@@ -199,6 +204,8 @@ async function bootstrap(): Promise<void> {
       }),
     },
     logger,
+    // Asked at the first export, not at startup: the system report takes a moment.
+    { runtimeProblem: () => glibcProblem(exportRuntime.requiredGlibc, systemGlibcVersion()) },
   );
   const disposeVaultExport = registerVaultExportChannel(
     vaultHost,

@@ -2,6 +2,13 @@
 
 ## [Unreleased]
 
+## [0.3.22] - 2026-12-22
+
+- Fixed: PDF export on Linux no longer fails on distributions whose system C library (glibc) differs from the one the package was built with. Before, both PDF profiles could fail to start there. The packages still need nothing installed beside them: they now use the system's own glibc, version 2.35 or newer (Ubuntu 22.04, Debian 12, Fedora 36 and later). On an older system the export dialog says so.
+- Fixed: In the typographic PDF made by the Linux packages, a hyphen between digits or capital letters, as in a date like 2026-11-15, stays a hyphen when you copy the text or search for it. Before, it turned into an invisible soft hyphen.
+- Fixed: In the New file and New folder dialogs, a name typed and confirmed right after the dialog opens is no longer ignored or cleared, even when you create several entries in a row.
+- Fixed: Vaults with many open tasks use less memory: the index no longer keeps a whole copy of every note that has open tasks (about a quarter less with 10,000 notes).
+
 ## [0.3.21] - 2026-12-20
 
 - Changed: Doku starts like a desktop app: a small window with rounded corners, the Doku logo and a line in your language shows while the app loads, and the main window appears only once it is ready to use, instead of a full-size window with a loading screen. If something goes wrong while starting, the main window shows at once with the error.

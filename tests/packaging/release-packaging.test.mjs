@@ -25,6 +25,62 @@ test('RPM certification rejects build paths, interpreters and bundled library re
   }
 })
 
+test('the Linux runtime leaves every glibc library to the host and keeps the others', () => {
+  const { isGlibcLibrary } = require('../../scripts/lib/glibc.cjs')
+  for (const name of ['libc.so.6', 'ld-linux-x86-64.so.2', 'ld-linux-aarch64.so.1', 'libm.so.6', 'libmvec.so.1',
+    'libpthread.so.0', 'libdl.so.2', 'librt.so.1', 'libutil.so.1', 'libresolv.so.2', 'libnss_files.so.2', 'libthread_db.so.1']) {
+    assert.equal(isGlibcLibrary(name), true, name)
+  }
+  for (const name of ['libcrypt.so.1', 'libgcc_s.so.1', 'libstdc++.so.6', 'libpango-1.0.so.0', 'libz.so.1',
+    'libcrypto.so.3', 'libpython3.12.so.1.0', 'libc.so.6.bak', 'libmagic.so.1']) {
+    assert.equal(isGlibcLibrary(name), false, name)
+  }
+})
+
+test('the glibc a runtime needs is its newest versioned symbol, compared as numbers', () => {
+  const { compareVersions, newestGlibcVersion } = require('../../scripts/lib/glibc.cjs')
+  const objdump = [
+    '0000000000000000      DF *UND*  0000000000000000 (GLIBC_2.2.5) malloc',
+    '0000000000000000      DF *UND*  0000000000000000 (GLIBC_2.34) __libc_start_main',
+    '0000000000000000      DF *UND*  0000000000000000 (GLIBC_2.17) clock_gettime',
+    '0000000000000000      DF *UND*  0000000000000000 (GLIBC_PRIVATE) _dl_find_object',
+  ].join('\n')
+  assert.equal(newestGlibcVersion(objdump), '2.34')
+  assert.equal(newestGlibcVersion('no versions here'), null)
+  assert.equal(compareVersions('2.2.5', '2.17'), -1)
+  assert.equal(compareVersions('2.35', '2.35.0'), 0)
+  assert.equal(compareVersions('2.41', '2.4'), 1)
+})
+
+test('a runtime with a glibc library of its own, or a library from the host, fails certification', { skip: process.platform !== 'linux' || !has('objdump') || !has('ldd') }, () => {
+  const { glibcFloor, hostDependencies } = require('../../scripts/lib/glibc.cjs')
+  const program = fs.realpathSync('/bin/true')
+  const runtime = fs.mkdtempSync(path.join(os.tmpdir(), 'doku glibc '))
+  try {
+    fs.mkdirSync(path.join(runtime, 'bin'))
+    fs.mkdirSync(path.join(runtime, 'lib'))
+    fs.copyFileSync(program, path.join(runtime, 'bin/true'))
+    const { glibc, setBy } = glibcFloor(runtime)
+    assert.match(glibc, /^2\.\d+/)
+    assert.equal(setBy, 'bin/true')
+    const { host, problems } = hostDependencies(runtime)
+    assert.deepEqual(problems, [])
+    assert.ok(host.some((file) => file.endsWith('/libc.so.6')), host.join(', '))
+    // A program that links a library of the system beyond glibc.
+    const objdump = execFileSync('sh', ['-c', 'command -v objdump'], { encoding: 'utf8' }).trim()
+    const linked = execFileSync('ldd', [objdump], { encoding: 'utf8', env: { ...process.env, LC_ALL: 'C' } })
+    if (/=> \/\S*lib(?:bfd|opcodes|z|zstd|sframe)/.test(linked)) {
+      fs.copyFileSync(objdump, path.join(runtime, 'bin/objdump'))
+      assert.ok(hostDependencies(runtime).problems.some((line) => line.startsWith('bin/objdump: ') && line.endsWith('comes from the host')))
+      fs.rmSync(path.join(runtime, 'bin/objdump'))
+    }
+    fs.copyFileSync(program, path.join(runtime, 'lib/libc.so.6'))
+    assert.throws(() => glibcFloor(runtime), /glibc libraries in the export runtime:\nlib\/libc\.so\.6/)
+  } finally {
+    fs.rmSync(runtime, { recursive: true, force: true })
+  }
+})
+
 test('Mach-O dependency parser ignores universal architecture headers and deduplicates libraries', () => {
   const { parseDependencies } = require('../../scripts/lib/macho-dependencies.cjs')
   const library = '\t/usr/lib/libSystem.B.dylib (compatibility version 1.0.0, current version 1351.0.0)'

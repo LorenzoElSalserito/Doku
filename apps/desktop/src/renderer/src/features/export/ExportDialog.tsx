@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Button, Dialog, Icon, SegmentedControl, type SegmentedOption } from '@doku/ui';
-import type { DokuTypography, PdfExportResult, PdfExportRequest } from '@doku/application';
+import { parseGlibcTooOld, type DokuTypography, type PdfExportResult, type PdfExportRequest } from '@doku/application';
 import { useI18n } from '../../i18n/I18nProvider.js';
 import { MarkdownPreview } from '../workspace/MarkdownPreview.js';
 import { captureVisualAssets, hasVisualBlocks, waitForVisualBlocks } from './captureVisualAssets.js';
@@ -90,7 +90,11 @@ export function ExportDialog({
         setState(INITIAL_STATE);
         return;
       }
-      setState({ status: 'error', error: message, result: null });
+      const glibc = parseGlibcTooOld(message);
+      const shown = glibc
+        ? dict.exportDialog.errorGlibc.replace('{{required}}', glibc.required).replace('{{system}}', glibc.system)
+        : message;
+      setState({ status: 'error', error: shown, result: null });
     }
   };
 

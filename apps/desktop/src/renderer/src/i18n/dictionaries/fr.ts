@@ -420,6 +420,8 @@ export const fr: Dictionary = {
     successBody: 'Le PDF a été généré avec succès à cet emplacement.',
     errorTitle: 'Échec de l’export',
     errorGeneric: 'L’export PDF a échoué avant la génération du fichier.',
+    errorGlibc:
+      'L’export PDF nécessite une bibliothèque C plus récente que celle de ce système Linux : glibc {{required}} ou ultérieure, alors que ce système a la {{system}}. Mettez à jour le système ou utilisez Doku sur une version de Linux plus récente.',
     resultEngineLabel: 'Profil utilisé',
     capturing: 'Rendu des diagrammes et graphiques pour le PDF…',
     visualNote: 'Les diagrammes Mermaid, les cartes Markmap et les graphiques sont intégrés en images, exactement comme l’aperçu les affiche.',

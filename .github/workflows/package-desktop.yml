@@ -149,6 +149,8 @@ jobs:
       - name: Build and certify packages
         env:
           DOKU_SMOKE_ISOLATE: ${{ runner.os == 'Linux' && '1' || '0' }}
+          # Linux packages use the system's glibc: they must not need a newer one than Ubuntu 22.04's.
+          DOKU_GLIBC_FLOOR_MAX: ${{ runner.os == 'Linux' && '2.35' || '' }}
         run: npm run ${{ matrix.package_script }}
 
       - name: Verify Windows portable archive and installer launch

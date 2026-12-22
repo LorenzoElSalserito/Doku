@@ -1,6 +1,7 @@
 import { app } from 'electron';
-import { existsSync, readdirSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { glibcTooOldMessage } from '@doku/application';
 
 export interface ExportRuntimePaths {
   printStylesheetPath: string;
@@ -14,6 +15,8 @@ export interface ExportRuntimePaths {
   nativeLibraryDir?: string;
   pythonHome?: string;
   pythonPath?: string;
+  /** Linux: the oldest glibc the bundled programs run on (linux-runtime.json). */
+  requiredGlibc?: string;
 }
 
 export function findMissingExportRuntimeEntries(paths: ExportRuntimePaths): string[] {
@@ -68,7 +71,40 @@ export function resolveExportRuntimePaths(baseDir: string): ExportRuntimePaths {
     nativeLibraryDir: existsSync(nativeLibraryDir) ? nativeLibraryDir : undefined,
     pythonHome: existsSync(pythonHome) ? pythonHome : undefined,
     pythonPath,
+    requiredGlibc: process.platform === 'linux' ? readRequiredGlibc(join(exportRoot, 'linux-runtime.json')) : undefined,
   };
+}
+
+function readRequiredGlibc(file: string): string | undefined {
+  try {
+    const value: unknown = JSON.parse(readFileSync(file, 'utf8')).glibc;
+    return typeof value === 'string' && /^\d+(\.\d+)+$/.test(value) ? value : undefined;
+  } catch {
+    // A development runtime may predate the record: nothing to check against.
+    return undefined;
+  }
+}
+
+function compareVersions(left: string, right: string): number {
+  const a = left.split('.').map(Number);
+  const b = right.split('.').map(Number);
+  for (let index = 0; index < Math.max(a.length, b.length); index += 1) {
+    const difference = (a[index] ?? 0) - (b[index] ?? 0);
+    if (difference !== 0) return Math.sign(difference);
+  }
+  return 0;
+}
+
+/** Why the bundled programs cannot run on this system, or null when they can. */
+export function glibcProblem(required: string | undefined, system: string | null | undefined): string | null {
+  if (!required || !system) return null;
+  return compareVersions(system, required) < 0 ? glibcTooOldMessage(required, system) : null;
+}
+
+/** The system's glibc version, e.g. "2.41"; null off glibc or when Node cannot tell. */
+export function systemGlibcVersion(): string | null {
+  const report = process.report?.getReport() as { header?: { glibcVersionRuntime?: string } } | undefined;
+  return report?.header?.glibcVersionRuntime ?? null;
 }
 
 function resolvePythonSitePackages(pythonHome: string): string | undefined {

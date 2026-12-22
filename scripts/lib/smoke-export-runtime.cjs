@@ -3,6 +3,7 @@ const { execFileSync } = require('node:child_process');
 const { tmpdir } = require('node:os');
 const { ensureBuildTmpdir } = require('./build-tmpdir.cjs');
 const { join, delimiter } = require('node:path');
+const { compareVersions, glibcFloor, hostDependencies, hostGlibcVersion } = require('./glibc.cjs');
 
 function certifyExportRuntime(source) {
   ensureBuildTmpdir();
@@ -47,14 +48,16 @@ function certifyExportRuntime(source) {
       TEXMFVAR: temporary, TEXMFCACHE: temporary,
       OSFONTDIR: join(runtime, 'fonts'),
     };
+    const hostGlibc = process.platform === 'linux' ? certifyGlibcBoundary(runtime) : [];
     const isolate = process.platform === 'linux' && process.env.DOKU_SMOKE_ISOLATE === '1';
     const run = (command, args) => {
       const options = { env, cwd: temporary, stdio: 'inherit', timeout: 180_000 };
       if (!isolate) return execFileSync(command, args, options);
-      // No /usr, host libraries, fonts, TeX trees, Python or network are visible.
+      // Of the host, only glibc is visible: no /usr, other libraries, fonts,
+      // TeX trees, Python or network.
       return execFileSync('/usr/bin/bwrap', [
         '--die-with-parent', '--unshare-net', '--bind', temporary, temporary,
-        '--dir', '/lib64', '--ro-bind', join(runtime, 'lib/ld-linux-x86-64.so.2'), '/lib64/ld-linux-x86-64.so.2',
+        ...hostGlibc.flatMap((file) => ['--ro-bind', file, file]),
         '--proc', '/proc', '--dev', '/dev', '--chdir', temporary, '--', command, ...args,
       ], options);
     };
@@ -105,6 +108,28 @@ function certifyExportRuntime(source) {
   } finally {
     fs.rmSync(temporary, { recursive: true, force: true });
   }
+}
+
+/**
+ * The runtime takes only glibc from the host, and says which one: no glibc
+ * library of its own (it would not match the host's loader), every other
+ * library inside it, and a recorded minimum that matches its programs.
+ * Returns the host's glibc files the programs use.
+ */
+function certifyGlibcBoundary(runtime) {
+  const manifest = join(runtime, 'linux-runtime.json');
+  if (!fs.existsSync(manifest)) throw new Error('linux-runtime.json missing from the export runtime');
+  const recorded = JSON.parse(fs.readFileSync(manifest, 'utf8')).glibc;
+  const { glibc, setBy } = glibcFloor(runtime);
+  if (recorded !== glibc) throw new Error(`linux-runtime.json says glibc ${recorded}, the programs need ${glibc} (${setBy})`);
+  const host = hostGlibcVersion();
+  if (!host || compareVersions(host, glibc) < 0) {
+    throw new Error(`The export runtime needs glibc ${glibc} (${setBy}); this system has ${host ?? 'none'}`);
+  }
+  const { host: files, problems } = hostDependencies(runtime);
+  if (problems.length) throw new Error(`The export runtime depends on the host beyond glibc:\n${problems.join('\n')}`);
+  console.log(`- Only glibc from the host (${files.length} files), ${glibc} or newer`);
+  return files;
 }
 
 module.exports = { certifyExportRuntime };

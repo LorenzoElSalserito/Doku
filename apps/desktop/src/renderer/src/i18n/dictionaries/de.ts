@@ -421,6 +421,8 @@ export const de: Dictionary = {
     successBody: 'Das PDF wurde erfolgreich unter diesem Pfad erstellt.',
     errorTitle: 'Export fehlgeschlagen',
     errorGeneric: 'Der PDF-Export ist fehlgeschlagen, bevor die Datei erstellt werden konnte.',
+    errorGlibc:
+      'Der PDF-Export braucht eine neuere C-Bibliothek, als dieses Linux-System hat: glibc {{required}} oder neuer, dieses System hat {{system}}. Aktualisiere das System oder nutze Doku auf einer neueren Linux-Version.',
     resultEngineLabel: 'Verwendetes Profil',
     capturing: 'Diagramme und Charts für das PDF werden gerendert…',
     visualNote: 'Mermaid-Diagramme, Markmap-Mindmaps und Charts werden als Bilder eingebettet – genau wie in der Vorschau.',

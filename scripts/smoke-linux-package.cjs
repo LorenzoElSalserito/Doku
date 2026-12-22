@@ -23,7 +23,7 @@ const requiredFiles = [
   'resources/export-runtime/latex/bin/pandoc',
   'resources/export-runtime/latex/bin/lualatex',
   'resources/export-runtime/latex/share/texlive/texmf-dist/web2c/texmf.cnf',
-  'resources/export-runtime/lib/libc.so.6',
+  'resources/export-runtime/linux-runtime.json',
 ];
 
 if (!appImage) fail(`AppImage ${packageJson.version} mancante in ${outputDir}`);

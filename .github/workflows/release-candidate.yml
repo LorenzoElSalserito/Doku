@@ -58,6 +58,8 @@ jobs:
       - name: Package Linux
         env:
           DOKU_SMOKE_ISOLATE: '1'
+          # Linux packages use the system's glibc: they must not need a newer one than Ubuntu 22.04's.
+          DOKU_GLIBC_FLOOR_MAX: '2.35'
         run: npm run package:linux:all
 
       - name: Upload Linux RC artifacts
