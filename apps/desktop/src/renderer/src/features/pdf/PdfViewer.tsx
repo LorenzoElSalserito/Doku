@@ -256,7 +256,11 @@ export function PdfViewer({ path, open, target, highlights, revision, openNote, 
   const addHighlight = async (highlight: Omit<PdfHighlight, 'id'>) => {
     try {
       const { id, note } = await highlights.add(highlight, fill(copy.areaLabel, { page: highlight.page }));
-      setSaved((current) => ({ note, highlights: [...current.highlights, { ...highlight, id }] }));
+      // Writing the note changes the vault, and the list read again may already have it.
+      setSaved((current) => ({
+        note,
+        highlights: current.highlights.some((item) => item.id === id) ? current.highlights : [...current.highlights, { ...highlight, id }],
+      }));
       setSelectedHighlight(id);
       notify(fill(copy.added, { note: note.split('/').pop()! }));
     } catch (error) {

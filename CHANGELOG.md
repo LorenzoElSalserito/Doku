@@ -10,6 +10,8 @@
 - Fixed: Vaults with many open tasks use less memory: the index no longer keeps a whole copy of every note that has open tasks (about a quarter less with 10,000 notes).
 - Fixed: In the command palette, a command typed and confirmed with Enter right away runs at once. Before, the palette could stay open and do nothing, mostly when recent commands were listed above.
 - Fixed: In the template picker, Enter right after typing takes the first template the filter shows. Before, it could take the template at the position chosen with the arrows before typing.
+- Fixed: In the PDF viewer, a new highlight no longer shows twice, on the page and in the list of highlights.
+- Fixed: The session log always records the app quitting. Before, the last entries could be lost when the app closed quickly.
 
 ## [0.3.21] - 2026-12-20
 

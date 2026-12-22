@@ -669,13 +669,14 @@ function registerProcessDiagnostics(): void {
     });
   });
   app.on('gpu-info-update', () => logger.info('app:gpu-info-update'));
+  // Written at once: the app can end before the queue of entries reaches the disk.
   app.on('will-quit', () => {
-    logger.info('app:will-quit');
+    logger.writeSync('info', 'app:will-quit');
     markBootstrapHealthy('will-quit');
     void logger.flush();
   });
   app.on('before-quit', () => {
-    logger.info('app:before-quit');
+    logger.writeSync('info', 'app:before-quit');
     markBootstrapHealthy('before-quit');
     void logger.flush();
   });

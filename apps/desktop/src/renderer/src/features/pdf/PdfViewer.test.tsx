@@ -318,6 +318,30 @@ describe('PdfViewer, more', () => {
     await waitFor(() => expect(screen.queryByRole('button', { name: 'Highlight on page 2: Method' })).toBeNull());
   });
 
+  it('draws a new highlight once when the vault lists it before saving it is over', async () => {
+    let finish: (value: { id: string; note: string }) => void = () => undefined;
+    const add = vi.fn(() => new Promise<{ id: string; note: string }>((resolve) => (finish = resolve)));
+    const view = await renderViewer({ highlights: { ...props.highlights, add } });
+    fireEvent.click(screen.getByRole('button', { name: 'Highlight an area' }));
+    const sheet = document.querySelector<HTMLElement>('[data-pdf-page="1"]')!;
+    sheet.getBoundingClientRect = () => box(0, 0, 600, 800);
+    fireEvent.pointerDown(sheet, { button: 0, clientX: 60, clientY: 80, pointerId: 1 });
+    fireEvent.pointerMove(sheet, { clientX: 360, clientY: 280, pointerId: 1 });
+    fireEvent.pointerUp(sheet, { clientX: 360, clientY: 280, pointerId: 1 });
+    await waitFor(() => expect(add).toHaveBeenCalledOnce());
+
+    // The note is written: the vault changes and the list already has the new highlight,
+    // while the viewer still waits for the end of the save (an open tab of the note reloads).
+    const area: PdfHighlight = { id: 'new1', page: 1, kind: 'area', color: 'yellow', rects: [[0.1, 0.1, 0.5, 0.25]], text: '' };
+    const highlights = { ...props.highlights, add, list: vi.fn(async () => ({ note: 'Papers/Paper.annotations.md', highlights: [SAVED, area] })) };
+    view.rerender(<PdfViewer {...props} highlights={highlights} revision={1} />);
+    await waitFor(() => expect(document.querySelectorAll('[data-highlight-id="new1"]')).toHaveLength(1));
+    await act(async () => finish({ id: 'new1', note: 'Papers/Paper.annotations.md' }));
+
+    expect(document.querySelectorAll('[data-highlight-id="new1"]')).toHaveLength(1);
+    expect(document.querySelectorAll('[data-highlight-id="h1"]')).toHaveLength(1);
+  });
+
   it('selects a highlight by clicking its text, and removes it with Delete but not Backspace', async () => {
     await renderViewer();
     await screen.findByRole('button', { name: 'Highlight on page 2: Method' });
