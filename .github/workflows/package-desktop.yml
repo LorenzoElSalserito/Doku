@@ -20,6 +20,10 @@ on:
 permissions:
   contents: read
 
+env:
+  # Linux packages use the system's glibc: they must not need a newer one than Ubuntu 22.04's.
+  LINUX_GLIBC_FLOOR_MAX: '2.35'
+
 jobs:
   package:
     name: Package ${{ matrix.label }}
@@ -149,8 +153,7 @@ jobs:
       - name: Build and certify packages
         env:
           DOKU_SMOKE_ISOLATE: ${{ runner.os == 'Linux' && '1' || '0' }}
-          # Linux packages use the system's glibc: they must not need a newer one than Ubuntu 22.04's.
-          DOKU_GLIBC_FLOOR_MAX: ${{ runner.os == 'Linux' && '2.35' || '' }}
+          DOKU_GLIBC_FLOOR_MAX: ${{ runner.os == 'Linux' && env.LINUX_GLIBC_FLOOR_MAX || '' }}
         run: npm run ${{ matrix.package_script }}
 
       - name: Verify Windows portable archive and installer launch
@@ -175,3 +178,45 @@ jobs:
             build/desktop/builder-effective-config.yaml
             build/smoke-diagnostics/**
           if-no-files-found: ignore
+
+  release:
+    name: Publish release
+    # Only for a version tag, and only once the packages of every system are certified.
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: package
+    runs-on: ubuntu-22.04
+    timeout-minutes: 30
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22.22.0'
+
+      - name: Release notes from the changelog
+        run: node scripts/release-notes.cjs "$GITHUB_REF_NAME" --glibc "$LINUX_GLIBC_FLOOR_MAX" > "$RUNNER_TEMP/release-notes.md"
+
+      - name: Download the certified packages
+        uses: actions/download-artifact@v4
+        with:
+          pattern: doku-*-artifacts
+          path: release
+          merge-multiple: true
+
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          ls -l release
+          # Run again on the same tag, it replaces the files and the notes of the release.
+          if gh release view "$GITHUB_REF_NAME" > /dev/null 2>&1; then
+            gh release upload "$GITHUB_REF_NAME" release/* --clobber
+            gh release edit "$GITHUB_REF_NAME" --notes-file "$RUNNER_TEMP/release-notes.md"
+          else
+            gh release create "$GITHUB_REF_NAME" release/* --verify-tag --title "Doku ${GITHUB_REF_NAME#v}" --notes-file "$RUNNER_TEMP/release-notes.md"
+          fi

@@ -415,3 +415,30 @@ test('fresh checkout passes repository checks but cannot package without compile
     assert.match(missingIcon.stderr, /icon\.ico/)
   } finally { fs.rmSync(temp, { recursive: true, force: true }) }
 })
+
+test('the notes of a GitHub release come from the CHANGELOG section of its version, grouped by kind', () => {
+  const changelog = ['# Changelog', '', '## [Unreleased]', '', '- Added: Not yet.', '', '## [1.2.10] - 2026-01-02', '',
+    '- Fixed: A crash.', '- Added: A button', '  that wraps.', '- Changed: A label.', '', '## [1.2.1] - 2026-01-01', '', '- Fixed: Older.', ''].join('\n')
+  assert.equal(meta.extractVersionBody(changelog, '1.2.2').found, false)
+  const entries = meta.parseEntries(meta.extractVersionBody(changelog, '1.2.1').body)
+  assert.deepEqual(entries, ['Fixed: Older.'])
+  const notes = meta.renderReleaseNotes(meta.parseEntries(meta.extractVersionBody(changelog, '1.2.10').body), { glibc: '2.35' })
+  assert.equal(notes.split('### Downloads')[0], '### Added\n\n- A button that wraps.\n\n### Changed\n\n- A label.\n\n### Fixed\n\n- A crash.\n\n')
+  assert.match(notes, /\*\*Linux\*\*: .*only glibc 2\.35 or newer\.\n$/)
+  assert.doesNotMatch(meta.renderReleaseNotes(['Fixed: A crash.']), /glibc/)
+})
+
+test('release notes are refused for a tag that is not the version of the app', () => {
+  const script = path.join(meta.paths.repoRoot, 'scripts', 'release-notes.cjs')
+  const run = (...args) => spawnSync(process.execPath, [script, ...args], { encoding: 'utf8' })
+  const version = meta.readJson(meta.paths.packageJson).version
+  const current = run(`v${version}`, '--glibc', '2.35')
+  assert.equal(current.status, 0, current.stderr)
+  assert.match(current.stdout, /^### /)
+  assert.match(current.stdout, /only glibc 2\.35 or newer/)
+  for (const [args, message] of [[['v0.0.1'], /does not match version/], [[version], /not a version tag/], [[`v${version}`, '--glibc', 'new'], /--glibc needs a version/]]) {
+    const refused = run(...args)
+    assert.equal(refused.status, 1)
+    assert.match(refused.stderr, message)
+  }
+})

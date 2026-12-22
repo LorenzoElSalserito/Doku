@@ -50,6 +50,32 @@ function extractUnreleasedBody(markdown) {
   for (let i = start + 1; i < lines.length; i++) if (/^##\s/.test(lines[i])) { end = i; break }
   return { found: true, body: lines.slice(start + 1, end).join('\n'), start, end }
 }
+// The section of one released version, `## [X.Y.Z] - date`, up to the next heading of its level.
+function extractVersionBody(markdown, version) {
+  const lines = markdown.split('\n')
+  const start = lines.findIndex((line) => line.startsWith(`## [${version}]`))
+  if (start < 0) return { found: false, body: '' }
+  let end = lines.length
+  for (let i = start + 1; i < lines.length; i++) if (/^##\s/.test(lines[i])) { end = i; break }
+  return { found: true, body: lines.slice(start + 1, end).join('\n') }
+}
+const NOTE_SECTIONS = ['Added', 'Changed', 'Deprecated', 'Removed', 'Fixed', 'Security']
+// The notes of a GitHub release: the entries grouped by kind, then what to download on each system.
+function renderReleaseNotes(entries, { glibc } = {}) {
+  const groups = new Map()
+  for (const entry of entries) {
+    const match = /^([A-Z][a-z]+):\s+(.*)$/.exec(entry)
+    const [section, text] = match && NOTE_SECTIONS.includes(match[1]) ? [match[1], match[2]] : ['Changed', entry]
+    groups.set(section, [...(groups.get(section) ?? []), text])
+  }
+  const lines = []
+  for (const section of NOTE_SECTIONS) if (groups.has(section)) lines.push(`### ${section}`, '', ...groups.get(section).map((text) => `- ${text}`), '')
+  lines.push('### Downloads', '',
+    '- **Windows**: the installer (`-setup.exe`) or the portable archive (`-portable.zip`).',
+    '- **macOS**: the disk image (`.dmg`).',
+    `- **Linux**: the \`.AppImage\`, \`.deb\` or \`.rpm\`. They need nothing installed beside them${glibc ? `, only glibc ${glibc} or newer` : ''}.`)
+  return `${lines.join('\n')}\n`
+}
 function parseEntries(body) {
   const entries = []; let category = null; let current = null
   const flush = () => { if (current?.trim()) entries.push(current.replace(/\s+/g, ' ').trim()); current = null }
@@ -88,4 +114,4 @@ function renderDebianChangelog(history, pkgName, maintainer) {
   return history.releases.map((r) => `${pkgName} (${r.version}) ${r.distribution || 'unstable'}; urgency=${r.urgency || 'medium'}\n\n${(r.entries?.length ? r.entries : [FALLBACK_ENTRY]).map((entry) => wrapEntry(entry)).join('\n')}\n\n -- ${r.maintainer || maintainer}  ${r.date}\n`).join('\n')
 }
 
-module.exports = { paths, UNRELEASED_HEADING, FALLBACK_ENTRY, readJson, parseVersion, formatVersion, bumpVersion, rfc2822, isoDate, readChangelog, extractUnreleasedBody, parseEntries, consolidateChangelog, readHistory, renderDebianChangelog, wrapEntry }
+module.exports = { paths, UNRELEASED_HEADING, FALLBACK_ENTRY, readJson, parseVersion, formatVersion, bumpVersion, rfc2822, isoDate, readChangelog, extractUnreleasedBody, extractVersionBody, renderReleaseNotes, parseEntries, consolidateChangelog, readHistory, renderDebianChangelog, wrapEntry }
