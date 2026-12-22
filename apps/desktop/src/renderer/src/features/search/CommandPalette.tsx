@@ -219,11 +219,13 @@ export function CommandPalette({
   // Identity of the list: new rows, not a new render of the same rows.
   const rowsKey = rows.map((row) => row.key).join('\n');
 
-  // The first selectable row is active whenever the list changes.
-  useEffect(() => {
+  // The first selectable row is active whenever the list changes, in the same
+  // render: an Enter right after typing must not meet the index of the old list.
+  const [activeFor, setActiveFor] = useState<string | null>(null);
+  if (activeFor !== rowsKey) {
+    setActiveFor(rowsKey);
     setActiveIndex(rows.findIndex(isSelectable));
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- keyed on rowsKey
-  }, [rowsKey]);
+  }
 
   /** Moves the active row by `step`, skipping headers, stopping at the ends. */
   const move = (step: number) => {

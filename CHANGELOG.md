@@ -8,6 +8,8 @@
 - Fixed: In the typographic PDF made by the Linux packages, a hyphen between digits or capital letters, as in a date like 2026-11-15, stays a hyphen when you copy the text or search for it. Before, it turned into an invisible soft hyphen.
 - Fixed: In the New file and New folder dialogs, a name typed and confirmed right after the dialog opens is no longer ignored or cleared, even when you create several entries in a row.
 - Fixed: Vaults with many open tasks use less memory: the index no longer keeps a whole copy of every note that has open tasks (about a quarter less with 10,000 notes).
+- Fixed: In the command palette, a command typed and confirmed with Enter right away runs at once. Before, the palette could stay open and do nothing, mostly when recent commands were listed above.
+- Fixed: In the template picker, Enter right after typing takes the first template the filter shows. Before, it could take the template at the position chosen with the arrows before typing.
 
 ## [0.3.21] - 2026-12-20
 

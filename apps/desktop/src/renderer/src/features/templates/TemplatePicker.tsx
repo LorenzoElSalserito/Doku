@@ -42,6 +42,13 @@ export function TemplatePicker({ mode, templates, folder, preview, onChoose, onC
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [shown, setShown] = useState<{ path: string; text: string } | null>(null);
+  // A new filter starts from its first template in the same render: an Enter
+  // right after typing must not take the template at the old position.
+  const [activeFor, setActiveFor] = useState(query);
+  if (activeFor !== query) {
+    setActiveFor(query);
+    setActive(0);
+  }
 
   const matches = useMemo(() => {
     if (!templates) return [];
@@ -74,8 +81,6 @@ export function TemplatePicker({ mode, templates, folder, preview, onChoose, onC
       if (opener?.isConnected) opener.focus();
     };
   }, [mode, onClose]);
-
-  useEffect(() => setActive(0), [query]);
 
   useEffect(() => {
     if (!current) {
