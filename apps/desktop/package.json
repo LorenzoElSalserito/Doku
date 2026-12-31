@@ -169,6 +169,7 @@
         "libnssutil3.so()(64bit)",
         "libpango-1.0.so.0()(64bit)",
         "libpthread.so.0()(64bit)",
+        "libresolv.so.2()(64bit)",
         "libsmime3.so()(64bit)",
         "libudev.so.1()(64bit)",
         "libxcb.so.1()(64bit)",

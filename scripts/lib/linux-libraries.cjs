@@ -39,6 +39,7 @@ const DEBIAN = {
   "libnssutil3.so": ["libnss3"],
   "libpango-1.0.so.0": ["libpango-1.0-0"],
   "libpthread.so.0": ["libc6"],
+  "libresolv.so.2": ["libc6"],
   "librt.so.1": ["libc6"],
   "libsmime3.so": ["libnss3"],
   "libstdc++.so.6": ["libstdc++6"],

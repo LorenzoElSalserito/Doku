@@ -76,6 +76,14 @@ test('the check of the deb counts every error but those inside TeX Live and Pyth
   const runtime = 'E: doku: shell-script-fails-syntax-check [opt/Doku/resources/export-runtime/latex/pdfxup]'
   const ours = ['E: doku: no-copyright-file', 'E: doku: missing-dep-for-interpreter lua [opt/Doku/resources/tool.lua]']
   assert.deepEqual(lintianErrors([runtime, 'W: doku: hardening-no-pie [opt/Doku/doku]', ...ours, ''].join('\n')), ours)
+  // Ubuntu 22.04, where the releases are built, writes the file without brackets.
+  const older = [runtime, ...ours].map((line) => line.replace(/[[\]]/g, ''))
+  assert.deepEqual(lintianErrors(older.join('\n')), older.slice(1))
+})
+
+test('the packages may carry programs built on Ubuntu 22.04, which ask for the resolver of glibc by name', () => {
+  assert.deepEqual(DEBIAN['libresolv.so.2'], ['libc6'])
+  assert.ok(build.rpm.depends.includes('libresolv.so.2()(64bit)'))
 })
 
 test('the packages list the same changes as the changelog', () => {

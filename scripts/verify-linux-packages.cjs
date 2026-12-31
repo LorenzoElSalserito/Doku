@@ -20,7 +20,7 @@ const APP = `opt/${pkg.productName}`
 /** Lintian speaks of packages Debian builds itself: these do not apply to an app that lives in /opt with its own runtimes. */
 const NOT_FOR_US = ['dir-or-file-in-opt', 'embedded-library', 'unstripped-binary-or-object']
 /** TeX Live and Python are packed as their authors publish them: fonts, scripts and web pages of theirs are not ours to change. */
-const THIRD_PARTY = `[${APP}/resources/export-runtime/`
+const THIRD_PARTY = `${APP}/resources/export-runtime/`
 
 /** The errors in what lintian says of a deb, but for the files of others. */
 function lintianErrors(output) {

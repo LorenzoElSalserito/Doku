@@ -221,7 +221,11 @@ test.describe('text typed just before leaving it', () => {
       await question.getByRole('button', { name: 'Keep Doku open' }).click();
       await expect(question).toBeHidden();
       await expect(editor(page)).toContainText('MARK_KEPT');
-      await closeWindow(app);
+      // The question leaves the page a moment before the answer reaches the main process, which until then asks nothing new.
+      await expect(async () => {
+        await closeWindow(app);
+        await expect(question).toBeVisible({ timeout: 2_000 });
+      }).toPass({ timeout: 15_000 });
       const closed = app.waitForEvent('close');
       await question.getByRole('button', { name: 'Close without saving' }).click();
       await closed;

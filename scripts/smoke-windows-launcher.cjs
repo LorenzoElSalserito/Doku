@@ -49,9 +49,10 @@ function killDoku() {
 
 /**
  * Launches `exe` with an OS-only environment and waits for the window reveal.
- * `expected.appDataDir` is the data directory the main process must report.
+ * The log names Doku's own folders without their path: that it is found in `logs`
+ * says where the data lives, and every folder of `expected` must be there too.
  */
-async function launch(exe, { logs, expected, extraEnv = {} }) {
+async function launch(exe, { logs, expected = [], extraEnv = {} }) {
   fs.rmSync(logs, { recursive: true, force: true });
   const env = { ...process.env, PATH: join(process.env.SystemRoot, 'System32'), ...extraEnv };
   for (const key of ['DOKU_DATA_DIR', 'PORTABLE_EXECUTABLE_DIR', 'PORTABLE_EXECUTABLE_FILE', 'PYTHONHOME', 'PYTHONPATH', 'WEASYPRINT_DLL_DIRECTORIES', 'ELECTRON_RUN_AS_NODE']) {
@@ -73,10 +74,11 @@ async function launch(exe, { logs, expected, extraEnv = {} }) {
       if (entries.some((entry) => entry.event === 'window:reveal-end')) {
         const start = entries.find((entry) => entry.event === 'startup:process-created');
         assert.ok(start, 'startup:process-created missing from logs');
-        assert.equal(start.context.appDataDir, expected.appDataDir);
-        if (expected.electronUserDataDir) assert.equal(start.context.electronUserDataDir, expected.electronUserDataDir);
+        assert.equal(start.context.appDataDir, '<data>');
+        assert.equal(start.context.electronUserDataDir, '<user-data>');
+        for (const folder of expected) assert.ok(fs.existsSync(folder), `Doku did not use ${folder}`);
         assert.equal(start.context.isPackaged, true);
-        return entries;
+        return;
       }
       await delay(500);
     }
@@ -127,7 +129,7 @@ async function smokePortableArchive() {
 
   await launch(exe, {
     logs: join(first, 'AppUser/logs'),
-    expected: { appDataDir: join(first, 'AppUser'), electronUserDataDir: join(first, 'AppUser/Electron') },
+    expected: [join(first, 'AppUser/Electron/Session')],
   });
   const settingsPath = join(first, 'AppUser/settings.json');
   const settings = JSON.parse(fs.readFileSync(settingsPath, 'utf8'));
@@ -137,7 +139,7 @@ async function smokePortableArchive() {
   await renameWhenReleased(first, moved);
   await launch(join(moved, 'Doku.exe'), {
     logs: join(moved, 'AppUser/logs'),
-    expected: { appDataDir: join(moved, 'AppUser'), electronUserDataDir: join(moved, 'AppUser/Electron') },
+    expected: [join(moved, 'AppUser/Electron/Session')],
   });
   assert.equal(JSON.parse(fs.readFileSync(join(moved, 'AppUser/settings.json'), 'utf8')).theme, 'dark');
   console.log('- Portable archive starts with OS-only PATH; AppUser survives relocation');
@@ -160,13 +162,7 @@ async function smokeInstaller() {
 
   // DOKU_DATA_DIR pins the document data dir so the smoke never touches the runner's Documents folder;
   // the Electron user-data dir must be the profile one, never AppUser beside the binary.
-  const entries = await launch(exe, {
-    logs: join(dataDir, 'logs'),
-    extraEnv: { DOKU_DATA_DIR: dataDir },
-    expected: { appDataDir: dataDir },
-  });
-  const start = entries.find((entry) => entry.event === 'startup:process-created');
-  assert.ok(!String(start.context.electronUserDataDir).startsWith(installDir), 'Installed build must not use AppUser beside the binary');
+  await launch(exe, { logs: join(dataDir, 'logs'), extraEnv: { DOKU_DATA_DIR: dataDir } });
   assert.ok(!fs.existsSync(join(installDir, 'AppUser')), 'Installed build created AppUser beside the binary');
 
   const uninstall = spawnSync(uninstaller, ['/S', `_?=${installDir}`], { stdio: 'inherit', timeout: 10 * 60_000 });
