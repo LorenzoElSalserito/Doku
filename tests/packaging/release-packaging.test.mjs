@@ -164,7 +164,18 @@ test('every LaTeX package of the export preamble is required from the TeX runtim
   for (const language of ['italian', 'spanish', 'french', 'german', 'portuguese']) {
     assert.ok(RUNTIME_PACKAGES.includes(`hyphen-${language}`), `hyphen-${language} installed on TinyTeX`)
   }
-  assert.ok(tlmgrPackages(['calc', 'tikz', 'zref-abspage']).join() === 'pgf,tools,zref')
+  assert.equal(tlmgrPackages(['amscd', 'calc', 'tikz', 'zref-abspage']).join(), 'amsmath,pgf,tools,zref')
+})
+
+test('every LaTeX style is asked of the TeX Live package that contains it', (t) => {
+  const { requiredStyles, tlmgrPackages } = require('../../scripts/lib/latex-packages.cjs')
+  if (spawnSync('kpsewhich', ['article.cls']).status !== 0) return t.skip('needs a TeX installation')
+  // tlmgr refuses a name it does not know, and that stops the Windows and macOS builds.
+  for (const style of requiredStyles()) {
+    const file = spawnSync('kpsewhich', [`${style}.sty`], { encoding: 'utf8' }).stdout.trim()
+    const [name] = tlmgrPackages([style])
+    assert.ok(file.split('/').includes(name), `${style}: ${name} is not the package of ${file || 'a style this TeX lacks'}`)
+  }
 })
 
 test('libraries WeasyPrint opens by name are staged once, under their unversioned alias', (t) => {

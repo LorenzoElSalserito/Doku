@@ -47,6 +47,7 @@ const RUNTIME_PACKAGES = [
 
 // TeX Live package that provides a style file, when the names differ.
 const TLMGR_PACKAGE = {
+  amscd: 'amsmath',
   array: 'tools',
   calc: 'tools',
   longtable: 'tools',
