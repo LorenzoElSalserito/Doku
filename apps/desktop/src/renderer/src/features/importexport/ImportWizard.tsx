@@ -4,6 +4,7 @@ import type { ImportsBridge } from '@doku/application';
 import { Button, Dialog, Icon, ProgressBar, Stepper } from '@doku/ui';
 import { useDict, useI18n } from '../../i18n/I18nProvider.js';
 import type { Dictionary } from '../../i18n/keys.js';
+import { countsText } from '../../i18n/countText.js';
 import { fill } from '../scripts/fill.js';
 
 const KINDS: { kind: ImportKindId; icon: 'folder2-open' | 'list-nested' | 'file-earmark-ruled' }[] = [
@@ -252,7 +253,7 @@ export function ImportWizard({ open, onClose, bridge, onOpenVault }: ImportWizar
           {finished ? (
             <p className="import-dialog__done" role="status">
               <Icon name="check-circle" size={16} />
-              {fill(copy.done, { notes: number.format(finished.notes), attachments: number.format(finished.attachments) })}
+              {countsText(copy.done, { notes: finished.notes, attachments: finished.attachments }, language)}
             </p>
           ) : null}
         </div>

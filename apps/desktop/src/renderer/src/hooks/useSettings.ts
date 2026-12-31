@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import type { Settings, SettingsPatch } from '@doku/application';
+import { trackWrite } from '../leaving.js';
 
 type Status = 'loading' | 'ready' | 'error';
 
@@ -50,7 +51,7 @@ export function useSettings(initialSettings?: Settings): UseSettingsResult {
   }, [initialSettings]);
 
   const update = useCallback(async (patch: SettingsPatch) => {
-    const next = await window.doku.settings.set(patch);
+    const next = await trackWrite(window.doku.settings.set(patch));
     logSettingsEvent('settings-updated', { fields: Object.keys(patch) });
     setSettings(next);
   }, []);

@@ -12,6 +12,7 @@ import {
 } from '@doku/domain';
 import type { BacklinkHit } from '@doku/application';
 import { readCanvasFile } from '@doku/schemas';
+import { touchesFolder } from './vaultFileList.js';
 import { DEFAULT_EXCLUDED_DIRS, scanVault } from './vaultScanner.js';
 
 /** A canvas larger than this is not read for links. */
@@ -47,8 +48,8 @@ export class CanvasLinks {
   /** Paths reported by the watcher or after a write. */
   changed(paths: readonly string[]): void {
     if (this.stale) return;
-    // A folder (no extension) may hold canvases that moved with it.
-    if (paths.some((path) => isCanvasPath(path) || !/\.[^/]+$/.test(path))) this.stale = true;
+    // A folder may hold canvases that moved with it.
+    if (paths.some(isCanvasPath) || touchesFolder(paths, this.entries.keys())) this.stale = true;
   }
 
   async canvases(): Promise<string[]> {

@@ -14,12 +14,12 @@ import {
   viewModeLabel,
 } from './workspaceDocuments.js';
 import { SaveStateIcon } from './WorkspaceIcons.js';
-import { Inspector } from './Inspector.js';
+import { Inspector, type InspectorSelection } from './Inspector.js';
 
 interface ExplorerPanelProps {
   style: CSSProperties | undefined;
   document: DocumentSession | null;
-  workspaceTree: WorkspaceNode[];
+  workspaceTree: WorkspaceNode[] | null;
   onOpenFile: (path: string) => void;
   onCreateFile: () => void;
   onCreateFolder: () => void;
@@ -64,7 +64,8 @@ export function ExplorerSections({
       <RailSection id="explorer-files" title={dict.vault.sections.files} grow>
         {document?.path ? (
           <WorkspaceExplorer
-            nodes={workspaceTree}
+            nodes={workspaceTree ?? []}
+            unreadable={workspaceTree === null}
             activePath={document.path}
             onOpenFile={onOpenFile}
             onCreateFile={onCreateFile}
@@ -94,6 +95,10 @@ interface DocumentInfoPanelProps {
   calendarPane?: ReactNode;
   /** Local graph of the note (`graph` flag, open vault). */
   graphPane?: ReactNode;
+  /** The note read beside this one, while there is one. */
+  besidePane?: ReactNode;
+  /** Which pane shows, when something outside the Inspector can open one. */
+  selection?: InspectorSelection;
 }
 
 /**
@@ -113,6 +118,8 @@ export function DocumentInfoPanel({
   referencesPane,
   calendarPane,
   graphPane,
+  besidePane,
+  selection,
 }: DocumentInfoPanelProps) {
   const { dict, language } = useI18n();
   const labels = dict.workspace;
@@ -202,6 +209,7 @@ export function DocumentInfoPanel({
     >
       <Inspector
         label={labels.inspector.label}
+        selection={selection}
         panes={[
           {
             id: 'document',
@@ -226,6 +234,17 @@ export function DocumentInfoPanel({
                   label: dict.links.pane,
                   icon: 'link-45deg' as const,
                   content: referencesPane,
+                },
+              ]
+            : []),
+          ...(besidePane
+            ? [
+                {
+                  id: 'beside',
+                  label: dict.links.beside.pane,
+                  icon: 'layout-sidebar-reverse' as const,
+                  content: besidePane,
+                  transient: true,
                 },
               ]
             : []),

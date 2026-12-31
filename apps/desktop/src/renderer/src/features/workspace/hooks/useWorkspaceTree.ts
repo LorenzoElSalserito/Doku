@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import type { WorkspaceNode } from '@doku/application';
 import { logWorkspaceEvent } from '../workspaceDocuments.js';
+import { trackWrite } from '../../../leaving.js';
 
 interface WorkspaceTreeOptions {
   documentPath: string | undefined;
@@ -24,7 +25,8 @@ export interface WorkspaceCreating {
  * Does not: render the explorer or the dialog.
  */
 export function useWorkspaceTree({ documentPath, lastSavedAt, openWorkspaceFile, onOpenCreatedFailed }: WorkspaceTreeOptions) {
-  const [workspaceTree, setWorkspaceTree] = useState<WorkspaceNode[]>([]);
+  // Null when the folder could not be read.
+  const [workspaceTree, setWorkspaceTree] = useState<WorkspaceNode[] | null>([]);
   const [creating, setCreating] = useState<WorkspaceCreating>({ open: false, kind: 'file' });
 
   const refreshWorkspaceTree = useCallback(async () => {
@@ -37,7 +39,7 @@ export function useWorkspaceTree({ documentPath, lastSavedAt, openWorkspaceFile,
       const nodes = await window.doku.documents.listWorkspaceTree(documentPath);
       setWorkspaceTree(nodes);
     } catch {
-      setWorkspaceTree([]);
+      setWorkspaceTree(null);
     }
   }, [documentPath]);
 
@@ -75,8 +77,8 @@ export function useWorkspaceTree({ documentPath, lastSavedAt, openWorkspaceFile,
       const folder = creating.kind === 'folder';
       let filePath: string | null = null;
       try {
-        if (folder) await window.doku.documents.createWorkspaceFolder(documentPath, name);
-        else filePath = (await window.doku.documents.createWorkspaceFile(documentPath, name)).path;
+        if (folder) await trackWrite(window.doku.documents.createWorkspaceFolder(documentPath, name));
+        else filePath = (await trackWrite(window.doku.documents.createWorkspaceFile(documentPath, name))).path;
       } catch (error) {
         logWorkspaceEvent(folder ? 'workspace-folder-create-failed' : 'workspace-file-create-failed', { documentPath, name });
         throw error;

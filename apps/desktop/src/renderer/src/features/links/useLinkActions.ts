@@ -2,6 +2,7 @@ import { useCallback } from 'react';
 import { vaultErrorCodeOf, type RenamePlan, type UnlinkedHit } from '@doku/application';
 import type { ConfirmOptions } from '@doku/ui';
 import { useDict } from '../../i18n/I18nProvider.js';
+import { trackWrite } from '../../leaving.js';
 import { useFeatureFlag } from '../featureFlags/FeatureFlags.js';
 import { useTemplateLocale } from '../templates/useTemplateLocale.js';
 import { useLinkRewrites } from './useLinkRewrites.js';
@@ -34,6 +35,8 @@ interface LinkActionsInput {
   confirm: (options: ConfirmOptions) => Promise<boolean>;
   openHostFile: (path: string) => void;
   notify: (message: string | null) => void;
+  /** Whether the index holds the whole vault: before, a mention could be linked to the wrong note of that name. */
+  indexReady?: boolean;
 }
 
 /**
@@ -48,6 +51,7 @@ export function useLinkActions({
   confirm,
   openHostFile,
   notify,
+  indexReady = true,
 }: LinkActionsInput): LinkActions {
   const dict = useDict();
   const copy = dict.links;
@@ -73,6 +77,10 @@ export function useLinkActions({
   const linkMention = useCallback(
     async (hit: UnlinkedHit) => {
       if (!notePath) return;
+      if (!indexReady) {
+        notify(dict.palette.tryAfterIndexing);
+        return;
+      }
       const unsaved = rewrites.unsavedAmong([hit.sourcePath]);
       if (unsaved.length > 0) {
         notify(copy.unsavedBlocked.replace('{{titles}}', unsaved.join(', ')));
@@ -90,14 +98,14 @@ export function useLinkActions({
       });
       if (!ok) return;
       try {
-        await window.doku.vault.linkMention({
+        await trackWrite(window.doku.vault.linkMention({
           source: hit.sourcePath,
           target: notePath,
           line: hit.line,
           start: hit.start,
           end: hit.end,
           text: hit.text,
-        });
+        }));
         await rewrites.reload([hit.sourcePath]);
         notify(copy.linkDone);
       } catch (error) {
@@ -105,7 +113,7 @@ export function useLinkActions({
       }
       references.refresh();
     },
-    [confirm, copy, errorMessage, notePath, notify, references, rewrites],
+    [confirm, copy, dict, errorMessage, indexReady, notePath, notify, references, rewrites],
   );
 
   const createNote = useCallback(
@@ -126,7 +134,7 @@ export function useLinkActions({
       const slash = clean.lastIndexOf('/');
       const parent = [folder, slash < 0 ? '' : clean.slice(0, slash)].filter(Boolean).join('/');
       const fileName = slash < 0 ? clean : clean.slice(slash + 1);
-      try {
+      const create = async () => {
         if (slash >= 0) {
           // Missing intermediate folders are created one level at a time.
           let current = folder;
@@ -139,7 +147,10 @@ export function useLinkActions({
             current = current ? `${current}/${part}` : part;
           }
         }
-        const created = await window.doku.vault.createEntry({ parent, name: fileName, kind: 'markdown', locale: templateLocale });
+        return window.doku.vault.createEntry({ parent, name: fileName, kind: 'markdown', locale: templateLocale });
+      };
+      try {
+        const created = await trackWrite(create());
         openHostFile(created.path);
       } catch (error) {
         notify(errorMessage(error, clean));
@@ -153,7 +164,7 @@ export function useLinkActions({
       const unsaved = rewrites.unsavedAmong([from, ...plan.files.map((file) => file.path)]);
       if (unsaved.length > 0) return copy.unsavedBlocked.replace('{{titles}}', unsaved.join(', '));
       try {
-        const result = await window.doku.vault.rename({ from, to });
+        const result = await trackWrite(window.doku.vault.rename({ from, to }));
         await rewrites.reload(result.updated, { from, to });
         notify(copy.renameDone.replace('{{count}}', String(result.updated.filter((path) => path !== from).length)));
         return null;

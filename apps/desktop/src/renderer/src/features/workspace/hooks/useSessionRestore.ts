@@ -1,4 +1,4 @@
-import { useEffect, useRef, type MutableRefObject } from 'react';
+import { useCallback, useEffect, useRef, type MutableRefObject } from 'react';
 import type { DocumentSummary, Settings, SettingsPatch } from '@doku/application';
 import type { Dictionary } from '../../../i18n/keys.js';
 import { useWorkspaceStore } from '../state/workspaceStore.js';
@@ -24,7 +24,8 @@ interface SessionRestoreOptions {
 /**
  * Owns: reopening the tabs of the previous session at mount and persisting
  * the open tabs (debounced) whenever they change afterwards.
- * Exposes: nothing; it writes to the workspace store and to settings.
+ * Exposes: `persistSession`, for who cannot wait; the rest goes to the
+ * workspace store and to settings.
  * Does not: open new documents on request (see useDocumentLoader).
  */
 export function useSessionRestore({
@@ -37,6 +38,7 @@ export function useSessionRestore({
 }: SessionRestoreOptions) {
   const {
     tabs,
+    tabsRef,
     activeTabId,
     sessionRestoreComplete,
     setTabs,
@@ -52,7 +54,6 @@ export function useSessionRestore({
     missingDocumentNotice: dict.workspace.missingDocumentNotice,
   });
   const initialOnUpdateRef = useRef(onUpdate);
-  const sessionPersistTimeoutRef = useRef<number | null>(null);
   const lastPersistedSessionRef = useRef<string>(JSON.stringify(persistedSession));
 
   useEffect(() => {
@@ -268,12 +269,13 @@ export function useSessionRestore({
     // Mount only: the setters and refs below are stable.
   }, [launcherRef, setActiveTabId, setNoticeMessage, setSessionRestoreComplete, setTabs]);
 
-  useEffect(() => {
+  /** Writes the list of the open tabs, when it changed. */
+  const persistSession = useCallback(async (): Promise<void> => {
     if (!sessionRestoreComplete) {
       return;
     }
 
-    const summaries: DocumentSummary[] = tabs.flatMap((tab) => {
+    const summaries: DocumentSummary[] = tabsRef.current.flatMap((tab) => {
       if (
         tab.loadState === 'ready' &&
         tab.document !== null &&
@@ -317,19 +319,14 @@ export function useSessionRestore({
       return;
     }
 
-    if (sessionPersistTimeoutRef.current) {
-      window.clearTimeout(sessionPersistTimeoutRef.current);
-    }
+    lastPersistedSessionRef.current = signature;
+    await onUpdate({ sessionTabs: summaries, activeSessionTabId: activeTabId });
+  }, [activeTabId, onUpdate, sessionRestoreComplete, tabsRef]);
 
-    sessionPersistTimeoutRef.current = window.setTimeout(() => {
-      lastPersistedSessionRef.current = signature;
-      void onUpdate({ sessionTabs: summaries, activeSessionTabId: activeTabId });
-    }, 500);
+  useEffect(() => {
+    const timeout = window.setTimeout(() => void persistSession(), 500);
+    return () => window.clearTimeout(timeout);
+  }, [persistSession, tabs]);
 
-    return () => {
-      if (sessionPersistTimeoutRef.current) {
-        window.clearTimeout(sessionPersistTimeoutRef.current);
-      }
-    };
-  }, [activeTabId, onUpdate, sessionRestoreComplete, tabs]);
+  return { persistSession };
 }

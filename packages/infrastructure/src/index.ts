@@ -1,5 +1,6 @@
 export * from './settings/settingsRepository.js';
 export * from './logging/sessionLogger.js';
+export { consoleKind } from './logging/logPrivacy.js';
 export * from './export/latexPdfExportService.js';
 export * from './export/weasyPdfExportService.js';
 export * from './ipc/settingsChannel.js';
@@ -11,6 +12,8 @@ export * from './ipc/vaultChannel.js';
 export * from './ipc/scriptsChannel.js';
 export * from './ipc/importChannel.js';
 export * from './ipc/vaultExportChannel.js';
+export * from './ipc/assistantsChannel.js';
+export { ownAppImage } from './mcp/launch.js';
 export * from './vault/VaultService.js';
 export * from './vault/vaultHost.js';
 export * from './index/IndexBuilder.js';

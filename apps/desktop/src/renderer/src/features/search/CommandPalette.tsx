@@ -23,6 +23,7 @@ import {
   type NoteSearchResult,
   type NoteSummary,
   type ReplacePlan,
+  vaultErrorCodeOf,
 } from '@doku/application';
 import { Button, Icon, Input, Kbd, formatShortcut, isMac, type ConfirmOptions } from '@doku/ui';
 import { useDict } from '../../i18n/I18nProvider.js';
@@ -37,6 +38,7 @@ import {
   type PaletteMode,
   type PaletteRow,
 } from './paletteRows.js';
+import { trackWrite } from '../../leaving.js';
 
 export type { PaletteMode } from './paletteRows.js';
 
@@ -107,12 +109,18 @@ export function CommandPalette({
   });
   const [activeIndex, setActiveIndex] = useState(-1);
   const [recent, setRecent] = useState<string[]>(readRecent);
-  const [notes, setNotes] = useState<NoteSummary[]>([]);
+  // Null until the list arrives: an empty list would say that no note exists. `complete` when the index had them all.
+  const [notes, setNotes] = useState<{ list: NoteSummary[]; complete: boolean } | null>(null);
+  // Enter pressed before the list: it opens the note once the list is there.
+  const [enterWaits, setEnterWaits] = useState(false);
   const [results, setResults] = useState<NoteSearchResult[] | null>(null);
   const [replacement, setReplacement] = useState('');
   const [plan, setPlan] = useState<ReplacePlan | null>(null);
   const [excluded, setExcluded] = useState<ReadonlySet<string>>(new Set());
   const [status, setStatus] = useState('');
+  // A new callback each render must not start a search again.
+  const describeRef = useRef(describeError);
+  describeRef.current = describeError;
   const [refresh, setRefresh] = useState(0);
   const query = queries[mode];
   const replacing = mode === 'search' && replace && vaultOpen;
@@ -147,9 +155,13 @@ export function CommandPalette({
     void window.doku.index
       .listNotes({ limit: 10_000 })
       .then((list) => {
-        if (alive) setNotes(list);
+        if (!alive) return;
+        setNotes({ list, complete: !indexing });
+        setStatus('');
       })
-      .catch(() => undefined);
+      .catch((error: unknown) => {
+        if (alive) setStatus(describeRef.current(error));
+      });
     return () => {
       alive = false;
     };
@@ -158,6 +170,7 @@ export function CommandPalette({
   useEffect(() => {
     if (mode !== 'search' || !vaultOpen || replacing || !query.trim()) {
       setResults(null);
+      if (mode === 'search' && !query.trim()) setStatus('');
       return;
     }
     let alive = true;
@@ -165,10 +178,14 @@ export function CommandPalette({
       void window.doku.index
         .search({ query, limit: 50 })
         .then((list) => {
-          if (alive) setResults(list);
+          if (!alive) return;
+          setResults(list);
+          setStatus('');
         })
-        .catch(() => {
-          if (alive) setResults([]);
+        .catch((error: unknown) => {
+          if (!alive) return;
+          setResults(null);
+          setStatus(describeRef.current(error));
         });
     }, SEARCH_DELAY_MS);
     return () => {
@@ -191,10 +208,10 @@ export function CommandPalette({
           setPlan(next);
           setStatus('');
         })
-        .catch(() => {
+        .catch((error: unknown) => {
           if (!alive) return;
           setPlan(null);
-          setStatus(copy.replace.nothing);
+          setStatus(vaultErrorCodeOf(error) === 'invalid-request' ? copy.replace.nothing : describeRef.current(error));
         });
     }, PLAN_DELAY_MS);
     return () => {
@@ -205,14 +222,15 @@ export function CommandPalette({
 
   // Commands are rebuilt on every workspace render (their handlers close over
   // its state), so their rows are kept apart from the costlier note rows.
-  const canCreate = Boolean(onCreateNote);
+  // A note missing from an incomplete list may well exist.
+  const canCreate = Boolean(onCreateNote) && Boolean(notes?.complete);
   const commandList = useMemo(
     () => (mode === 'commands' ? commandRows(commands, query, recent, copy.recent) : null),
     [mode, commands, query, recent, copy.recent],
   );
   const vaultRows = useMemo<PaletteRow[]>(() => {
     if (mode === 'commands' || !vaultOpen) return [];
-    if (mode === 'notes') return noteRows(notes, query, canCreate);
+    if (mode === 'notes') return notes ? noteRows(notes.list, query, canCreate) : [];
     return results ? resultRows(results) : [];
   }, [mode, vaultOpen, notes, query, canCreate, results]);
   const rows = commandList ?? vaultRows;
@@ -281,6 +299,17 @@ export function CommandPalette({
     [rows, recent, onClose, onOpenNote, onCreateNote],
   );
 
+  useEffect(() => {
+    if (!enterWaits || notes === null) return;
+    setEnterWaits(false);
+    const row = rows[activeIndex];
+    if (mode !== 'notes' || row?.kind !== 'note') return;
+    // From an incomplete list the best match may be another note: only the one with that name opens.
+    const name = query.trim().toLowerCase();
+    const named = [row.note.title, ...row.note.aliases].some((label) => label.toLowerCase() === name);
+    if (notes.complete || named) choose(activeIndex);
+  }, [enterWaits, notes, mode, query, rows, activeIndex, choose]);
+
   const switchMode = (step: number) => {
     const index = MODES.findIndex((item) => item.mode === mode);
     onModeChange(MODES[(index + step + MODES.length) % MODES.length]!.mode);
@@ -295,7 +324,8 @@ export function CommandPalette({
       move(event.key === 'PageDown' ? PAGE : -PAGE);
     } else if (event.key === 'Enter' && !replacing) {
       event.preventDefault();
-      choose(activeIndex);
+      if (mode === 'notes' && vaultOpen && notes === null && query.trim()) setEnterWaits(true);
+      else choose(activeIndex);
     } else if (
       event.key === 'Tab' &&
       !replacing &&
@@ -357,11 +387,11 @@ export function CommandPalette({
     });
     if (!ok) return;
     try {
-      const result = await window.doku.vault.replace({
+      const result = await trackWrite(window.doku.vault.replace({
         query,
         replacement,
         paths: keptFiles.map((file) => file.path),
-      });
+      }));
       setStatus(
         copy.replace.done
           .replace('{{count}}', String(result.count))
@@ -382,7 +412,7 @@ export function CommandPalette({
   const lineCount = results?.reduce((sum, result) => sum + result.matchCount, 0) ?? 0;
 
   let summary = '';
-  if (mode === 'notes' && vaultOpen && query.trim())
+  if (mode === 'notes' && vaultOpen && notes && query.trim())
     summary = copy.notesCount.replace('{{count}}', String(noteCount));
   if (mode === 'search' && vaultOpen && results && !replacing) {
     summary = copy.resultsCount
@@ -434,7 +464,7 @@ export function CommandPalette({
     );
   } else if (indexing && mode !== 'commands' && rows.length === 0) {
     empty = <p className="palette__empty">{copy.indexing}</p>;
-  } else if (rows.length === 0 && !replacing && (mode !== 'search' || results !== null)) {
+  } else if (rows.length === 0 && !replacing && !status && (mode !== 'search' || results !== null) && (mode !== 'notes' || notes !== null)) {
     empty = <p className="palette__empty">{copy.noResults}</p>;
   }
 
@@ -512,9 +542,10 @@ export function CommandPalette({
               placeholder={copy.placeholders[mode]}
               value={query}
               spellCheck={false}
-              onChange={(event) =>
-                setQueries((current) => ({ ...current, [mode]: event.target.value }))
-              }
+              onChange={(event) => {
+                setEnterWaits(false);
+                setQueries((current) => ({ ...current, [mode]: event.target.value }));
+              }}
               onKeyDown={handleInputKeyDown}
             />
           </div>
@@ -547,6 +578,7 @@ export function CommandPalette({
             {replacing ? (
               <ReplacePanel
                 plan={plan}
+                waiting={indexing && query.trim() !== ''}
                 excluded={excluded}
                 copy={copy}
                 onToggle={(path) =>

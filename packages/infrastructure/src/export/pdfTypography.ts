@@ -3,6 +3,7 @@ import {
   DEFAULT_DOKU_TYPOGRAPHY,
   monospaceFontFor,
   type DokuTypography,
+  type PdfContentPalette,
 } from '@doku/schemas';
 
 export function resolvePdfTypography(input: DokuTypography | undefined): DokuTypography {
@@ -45,6 +46,48 @@ ${fontFaces}
   --print-font-code: ${monoFont}, monospace;
 }
 ${catalogEntry(resolveReadableTextFont(typography))?.italicFileName ? '' : SYNTHETIC_ITALIC_CSS}`;
+}
+
+const PALETTE_VARIABLES: Record<keyof PdfContentPalette, string> = {
+  link: '--print-link',
+  heading: '--print-heading',
+  math: '--print-math',
+  tableText: '--print-table-text',
+  tableHead: '--print-table-head-bg',
+  tableHeadInk: '--print-table-head-ink',
+  code: '--print-code-bg',
+  codeInk: '--print-code-ink',
+  quote: '--print-quote-bg',
+  quoteInk: '--print-quote-ink',
+};
+
+/** What printStylesheet.css gives a colour of its own and may be in a quote, except what has its own background. */
+const ON_A_QUOTE = [
+  'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'p', 'ul', 'ol', 'dl', 'table', 'caption', 'figure', 'figcaption', 'a', '.doku-note-link', '.katex',
+];
+
+/** The colours picked in the app, over the ones of printStylesheet.css. */
+export function buildWeasyPaletteCss(palette: PdfContentPalette): string {
+  const rules = (Object.keys(PALETTE_VARIABLES) as Array<keyof PdfContentPalette>)
+    .filter((key) => palette[key])
+    .map((key) => `  ${PALETTE_VARIABLES[key]}: ${palette[key]};`);
+  // One "code" colour serves the blocks and the code inside a line, as in the preview.
+  if (palette.code) rules.push(`  --print-inline-code-bg: ${palette.code};`);
+  if (palette.codeInk) rules.push(`  --print-inline-code-ink: ${palette.codeInk};`);
+  if (rules.length === 0) return '';
+  // On a background that was picked, only the ink made for it is sure to read; a
+  // formula colour also applies in headings and links, as in the preview.
+  const inks = [
+    palette.math ? 'h1 .katex, h2 .katex, h3 .katex, h4 .katex, h5 .katex, h6 .katex, a .katex { color: var(--print-math); }' : '',
+    palette.math ? '' : 'td .katex { color: inherit; }',
+    palette.quoteInk ? `${ON_A_QUOTE.map((selector) => `blockquote ${selector}`).join(', ')} { color: var(--print-quote-ink); }` : '',
+    palette.quoteInk ? 'blockquote .doku-task:not(.doku-task--checked) { border-color: var(--print-quote-ink); }' : '',
+    // A table header keeps its own background, inside a quote too.
+    palette.quoteInk ? 'blockquote th p, blockquote th .katex { color: inherit; }' : '',
+    palette.quoteInk ? 'blockquote th a, blockquote th .doku-note-link { color: var(--print-link); }' : '',
+    palette.tableHeadInk ? 'th a, th .doku-note-link, blockquote th a, blockquote th .doku-note-link { color: var(--print-table-head-ink); }' : '',
+  ].filter(Boolean);
+  return `\n:root {\n${rules.join('\n')}\n}\n${inks.join('\n')}\n`;
 }
 
 /**
@@ -122,14 +165,15 @@ function buildBundledFontFaces(fontAssetsDir: string): string {
       .map(
         ([fileName, descriptors]) => `@font-face {
   font-family: ${quoteCssFont(font.family)};
-  src: url("${pathToFileUrl(`${fontAssetsDir}/${fileName}`)}") format("${format}");${descriptors}
+  src: url("${fileUrl(`${fontAssetsDir}/${fileName}`)}") format("${format}");${descriptors}
   font-display: swap;
 }`,
       );
   }).join('\n');
 }
 
-function pathToFileUrl(path: string): string {
+/** A local path as a `file:` URL, Windows drives included. */
+export function fileUrl(path: string): string {
   const normalized = path.replace(/\\/g, '/');
   const absolute = /^[A-Za-z]:\//.test(normalized) ? `/${normalized}` : normalized;
   return `file://${encodeURI(absolute).replace(/#/g, '%23').replace(/\?/g, '%3F')}`;

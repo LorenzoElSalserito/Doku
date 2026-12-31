@@ -6,11 +6,13 @@ import {
   type Settings,
   type SettingsPatch,
   type VaultErrorCode,
+  type VaultChange,
   type VaultInfo,
   type WorkspaceNode,
 } from '@doku/application';
 import { useFeatureFlag } from '../featureFlags/FeatureFlags.js';
 import { useTemplateLocale } from '../templates/useTemplateLocale.js';
+import { trackWrite } from '../../leaving.js';
 
 export interface VaultFailure {
   code: VaultErrorCode;
@@ -55,6 +57,8 @@ export function useVault(
   const [tree, setTree] = useState<WorkspaceNode[]>([]);
   const [opening, setOpening] = useState(false);
   const [failure, setFailure] = useState<VaultFailure | null>(null);
+  const vaultRef = useRef(vault);
+  vaultRef.current = vault;
   const settingsRef = useRef(settings.vault);
   settingsRef.current = settings.vault;
 
@@ -62,11 +66,16 @@ export function useVault(
   // every vault operation so later patches never spread a stale copy.
   const resyncSettings = useCallback(() => onUpdate({}), [onUpdate]);
 
-  const refreshTree = useCallback(async () => {
+  /** Reads the tree again. A vault that cannot be read is said, with the last tree, and never looks empty. */
+  const refreshTree = useCallback(async (of: VaultInfo | null = vaultRef.current) => {
+    const rootPath = of?.rootPath ?? null;
     try {
       setTree(await window.doku.vault.tree());
-    } catch {
-      setTree([]);
+      setFailure((current) => (current?.rootPath === rootPath ? null : current));
+    } catch (error) {
+      // No vault open: a change noticed while it was closing.
+      if (!of) return;
+      setFailure({ code: vaultErrorCodeOf(error), rootPath, name: of.name });
     }
   }, []);
 
@@ -77,8 +86,9 @@ export function useVault(
         const opened = await run();
         if (!opened) return;
         setVault(opened);
+        setTree([]);
         setFailure(null);
-        await refreshTree();
+        await refreshTree(opened);
       } catch (error) {
         setFailure({ code: vaultErrorCodeOf(error), ...target });
       } finally {
@@ -130,7 +140,7 @@ export function useVault(
 
   const createEntry = useCallback(
     async (name: string, kind: 'markdown' | 'canvas' | 'directory') => {
-      const result = await window.doku.vault.createEntry({ parent: '', name, kind, locale: templateLocale });
+      const result = await trackWrite(window.doku.vault.createEntry({ parent: '', name, kind, locale: templateLocale }));
       await refreshTree();
       return result.path;
     },
@@ -158,7 +168,7 @@ export function useVault(
       if (cancelled) return;
       if (current) {
         setVault(current);
-        await refreshTree();
+        await refreshTree(current);
         return;
       }
       const { lastOpenedPath, reopenLastOnStartup } = settingsRef.current;
@@ -193,15 +203,21 @@ export function useVault(
   };
 }
 
+/** Whether a change concerns only files that are not notes. */
+const leavesNotesAlone = (change?: VaultChange): boolean =>
+  Boolean(change?.others) && change!.added.length + change!.changed.length + change!.removed.length === 0;
+
 /**
- * A number that grows on every change in the open vault while `enabled`;
- * as an effect dependency it asks the index again after each change.
+ * A number that grows on every change of the notes of the open vault (with `everyFile`, of any file
+ * in it) while `enabled`; as an effect dependency it asks the index again after each change.
  */
-export function useVaultRevision(enabled = true): number {
+export function useVaultRevision(enabled = true, everyFile = false): number {
   const [revision, setRevision] = useState(0);
   useEffect(() => {
     if (!enabled) return undefined;
-    return window.doku.vault.onChange(() => setRevision((value) => value + 1));
-  }, [enabled]);
+    return window.doku.vault.onChange((change) => {
+      if (everyFile || !leavesNotesAlone(change)) setRevision((value) => value + 1);
+    });
+  }, [enabled, everyFile]);
   return revision;
 }

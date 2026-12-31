@@ -64,6 +64,14 @@ describe('Menu', () => {
     expect(screen.queryByRole('menu')).toBeNull();
   });
 
+  it('says whether an item that switches something is on', () => {
+    const item = { kind: 'item' as const, key: 'outline', label: 'Outline', onSelect: vi.fn() };
+    render(<Menu label="More" trigger="More" entries={[{ ...item, checked: true }, { ...item, key: 'plain', label: 'Export' }]} />);
+    fireEvent.click(screen.getByRole('button', { name: 'More' }));
+    expect(screen.getByRole('menuitemcheckbox', { name: 'Outline' })).toHaveAttribute('aria-checked', 'true');
+    expect(screen.getByRole('menuitem', { name: 'Export' })).not.toHaveAttribute('aria-checked');
+  });
+
   it('closes on Escape and gives focus back to the trigger', () => {
     render(<Menu label="More" trigger={<span>…</span>} iconOnly entries={entries(vi.fn())} />);
     const trigger = screen.getByRole('button', { name: 'More' });

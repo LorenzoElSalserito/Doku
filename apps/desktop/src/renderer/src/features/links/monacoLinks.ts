@@ -17,7 +17,8 @@ export interface EditorLinkSource {
   /** Vault path of the edited note (completion and resolution are relative to it). */
   notePath: string;
   statusOf: (link: Pick<WrittenLink, 'kind' | 'target'>) => LinkStatus;
-  activate: (link: WrittenLink) => void;
+  /** `newPane` with Shift: beside the open note. */
+  activate: (link: WrittenLink, options: { newPane: boolean }) => void;
   /** Text of block `id`, when known, shown after `((id))`. */
   blockText: (id: string) => string | undefined;
   labels: { aliasOf: string; block: string; followHint: string; missing: string };
@@ -289,7 +290,7 @@ export function attachNoteLinks(
     if (!source || !hit) return;
     event.event.preventDefault();
     event.event.stopPropagation();
-    source.activate(hit.link);
+    source.activate(hit.link, { newPane: event.event.shiftKey });
   });
   refresh();
 

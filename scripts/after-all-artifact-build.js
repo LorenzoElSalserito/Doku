@@ -15,5 +15,7 @@ exports.default = async function (context) {
     if (result.error) throw result.error
     if (result.status !== 0) throw new Error(`deb-finalize failed for ${deb}`)
   }
+  const linux = (context.artifactPaths || []).filter((file) => /\.(deb|rpm|AppImage)$/.test(file))
+  if (linux.length) require('./verify-linux-packages.cjs').verify(linux)
   if (fs.existsSync(meta.paths.pendingRelease)) fs.unlinkSync(meta.paths.pendingRelease)
 }

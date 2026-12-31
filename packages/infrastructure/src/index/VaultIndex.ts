@@ -149,7 +149,7 @@ export class VaultIndex implements LinkCatalog {
       addTo(this.byProperty, property.key.toLowerCase(), record.path);
     }
     for (const link of record.links) {
-      addTo(this.byLinkTarget, linkKey(link.kind, link.target), record.path);
+      for (const key of linkKeys(link)) addTo(this.byLinkTarget, key, record.path);
     }
     for (const id of record.blockIds) this.byBlockId.set(id, record.path);
     this.openTasks += record.openTasks;
@@ -171,7 +171,7 @@ export class VaultIndex implements LinkCatalog {
       deleteFrom(this.byProperty, property.key.toLowerCase(), path);
     }
     for (const link of record.links) {
-      deleteFrom(this.byLinkTarget, linkKey(link.kind, link.target), path);
+      for (const key of linkKeys(link)) deleteFrom(this.byLinkTarget, key, path);
     }
     for (const id of record.blockIds) {
       if (this.byBlockId.get(id) === path) this.byBlockId.delete(id);
@@ -227,13 +227,19 @@ export class VaultIndex implements LinkCatalog {
     for (const sourcePath of [...sources].sort()) {
       if (sourcePath === path) continue;
       const source = this.records.get(sourcePath)!;
-      const lines = new Set<number>();
+      const lines = new Map<number, BacklinkHit>();
       for (const link of source.links) {
-        if (!keys.has(linkKey(link.kind, link.target)) || lines.has(link.line)) continue;
+        const blockId = link.kind === 'blockRef' ? link.target : link.blockId;
+        let hit = lines.get(link.line);
+        if (!linkKeys(link).some((key) => keys.has(key)) || (hit && !blockId)) continue;
         const resolved = resolveLink(link as Parameters<typeof resolveLink>[0], sourcePath, this);
         if (resolved.status !== 'resolved' || resolved.path !== path) continue;
-        lines.add(link.line);
-        hits.push({ sourcePath, sourceTitle: source.title, line: link.line });
+        if (!hit) {
+          hit = { sourcePath, sourceTitle: source.title, line: link.line };
+          lines.set(link.line, hit);
+          hits.push(hit);
+        }
+        if (blockId && !hit.blockIds?.includes(blockId)) hit.blockIds = [...(hit.blockIds ?? []), blockId];
       }
     }
     return hits.sort((a, b) => (a.sourcePath < b.sourcePath ? -1 : 1) || a.line - b.line);
@@ -501,6 +507,12 @@ function linkKey(kind: string, target: string): string {
   const lower = target.toLowerCase();
   const last = lower.split('/').pop() ?? lower;
   return `w:${last.replace(/\.(md|markdown|mdown)$/, '')}`;
+}
+
+/** The keys a link is found under: `{{embed ((id))}}` also under its block. */
+function linkKeys({ kind, target, blockId }: { kind: string; target: string; blockId: string | null }): string[] {
+  const key = linkKey(kind, target);
+  return kind === 'embed' && blockId === target ? [key, linkKey('blockRef', target)] : [key];
 }
 
 function addTo(map: Map<string, Set<string>>, key: string, path: string): void {

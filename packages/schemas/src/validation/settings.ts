@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { DEFAULT_VAULT_SETTINGS, VaultSettingsSchema } from './vault.js';
 import { DEFAULT_DOKU_TYPOGRAPHY, DokuTypographySchema } from './fonts.js';
+import { AssistantSettingsSchema, DEFAULT_ASSISTANT_SETTINGS } from './assistants.js';
 
 export const LanguageSchema = z.enum(['it', 'en', 'es', 'de', 'fr', 'pt']);
 export type Language = z.infer<typeof LanguageSchema>;
@@ -57,6 +58,10 @@ export const ContentColorsSchema = z.object({
   heading: NullableHexColorSchema.default(null),
   code: NullableHexColorSchema.default(null),
   quote: NullableHexColorSchema.default(null),
+  /** Added later: absent means "not picked", like null. */
+  tableHeader: NullableHexColorSchema.optional(),
+  tableText: NullableHexColorSchema.optional(),
+  math: NullableHexColorSchema.optional(),
 });
 export type ContentColors = z.infer<typeof ContentColorsSchema>;
 
@@ -83,6 +88,8 @@ export type DocumentSummary = z.infer<typeof DocumentSummarySchema>;
 export const DocumentSessionSchema = DocumentSummarySchema.extend({
   content: z.string(),
   lastSavedAt: z.string().nullable(),
+  /** The text of the file when it was last read or written: an edit made elsewhere shows against it. */
+  savedContent: z.string().optional(),
 });
 export type DocumentSession = z.infer<typeof DocumentSessionSchema>;
 
@@ -96,6 +103,8 @@ export const DocumentSaveRequestSchema = z.object({
   path: z.string().min(1).optional(),
   content: z.string(),
   mode: DocumentSaveModeSchema,
+  /** What the file said when `content` was started from it (`savedContent`). */
+  base: z.string().optional(),
 });
 export type DocumentSaveRequest = z.infer<typeof DocumentSaveRequestSchema>;
 
@@ -171,6 +180,12 @@ export type LauncherState = z.infer<typeof LauncherStateSchema>;
 export const DocumentOperationResultSchema = z.object({
   document: DocumentSessionSchema,
   launcher: LauncherStateSchema,
+  /**
+   * Set when something else wrote the file since `base`: its edits were `merged` in the text, or
+   * they touched the same lines and `content` won, with the other text `kept` in the history of
+   * the note or `replaced` (a file outside the vault has none).
+   */
+  outsideEdit: z.enum(['merged', 'kept', 'replaced']).optional(),
 });
 export type DocumentOperationResult = z.infer<typeof DocumentOperationResultSchema>;
 
@@ -191,6 +206,26 @@ export const PdfExportVisualAssetSchema = z.object({
 });
 export type PdfExportVisualAsset = z.infer<typeof PdfExportVisualAssetSchema>;
 
+/**
+ * Content colours of the light page, already made readable by the app
+ * (`contentPalette`): the web/print PDF wears them like the preview does.
+ */
+export const PdfContentPaletteSchema = z
+  .object({
+    link: HexColorSchema,
+    heading: HexColorSchema,
+    math: HexColorSchema,
+    tableText: HexColorSchema,
+    tableHead: HexColorSchema,
+    tableHeadInk: HexColorSchema,
+    code: HexColorSchema,
+    codeInk: HexColorSchema,
+    quote: HexColorSchema,
+    quoteInk: HexColorSchema,
+  })
+  .partial();
+export type PdfContentPalette = z.infer<typeof PdfContentPaletteSchema>;
+
 export const PdfExportRequestSchema = z.object({
   engine: z.enum(['lualatex', 'weasy']),
   title: z.string().min(1).optional(),
@@ -205,6 +240,8 @@ export const PdfExportRequestSchema = z.object({
    * `[[...]]`, links to `.md` files and trailing `^id` are printed the same way.
    */
   noteLinks: z.boolean().optional(),
+  /** Colours picked for the content (web/print profile only: the book prints in ink). */
+  palette: PdfContentPaletteSchema.optional(),
   /**
    * Several notes printed as one book (PRD V2.18): a title page, chapters that
    * open on a new page, links between chapters that jump inside the PDF.
@@ -354,6 +391,7 @@ export const SettingsSchema = z.object({
   vault: VaultSettingsSchema.default(DEFAULT_VAULT_SETTINGS),
   supportPrompt: SupportPromptStateSchema.default({ lastShownMonth: null }),
   snippets: z.array(SnippetSchema).max(200).default([]),
+  assistants: AssistantSettingsSchema.default(DEFAULT_ASSISTANT_SETTINGS),
 });
 export type Settings = z.infer<typeof SettingsSchema>;
 
@@ -384,6 +422,7 @@ export const DEFAULT_SETTINGS: Settings = {
   vault: DEFAULT_VAULT_SETTINGS,
   supportPrompt: { lastShownMonth: null },
   snippets: [],
+  assistants: DEFAULT_ASSISTANT_SETTINGS,
 };
 
 export const SettingsPatchSchema = SettingsSchema.partial();

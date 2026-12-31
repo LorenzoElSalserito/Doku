@@ -79,7 +79,7 @@ describe('GuideDialog', () => {
     fireEvent.change(search, { target: { value: 'weasyprint' } });
     const nav = screen.getByRole('navigation', { name: 'Guide sections' });
     expect(within(nav).getAllByRole('button')).toHaveLength(1);
-    expect(screen.getByText('1 sections')).toBeInTheDocument();
+    expect(screen.getByText('1 section')).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'Export to PDF' })).toBeInTheDocument();
 
     fireEvent.change(search, { target: { value: 'nothing-matches-this' } });

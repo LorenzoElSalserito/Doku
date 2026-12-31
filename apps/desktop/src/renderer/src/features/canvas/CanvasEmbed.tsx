@@ -1,7 +1,8 @@
-import { useEffect, useId, useMemo, useState } from 'react';
+import { useContext, useEffect, useId, useMemo, useState } from 'react';
 import { isCanvasPath, matchEmbedLine, noteTitleFromPath, type TransclusionRef } from '@doku/domain';
 import { Icon, useTheme } from '@doku/ui';
 import { useDict } from '../../i18n/I18nProvider.js';
+import { IndexReady } from '../vault/indexReady.js';
 import { parseCanvasContent } from './canvasInteractions.js';
 import { canvasSvg, readCanvasTheme, type CanvasTheme } from './canvasSvg.js';
 
@@ -122,6 +123,7 @@ export function CanvasEmbed({
   openNote: (path: string) => void;
   labels: { from: string; missing: string; loading: string };
 }) {
+  const indexReady = useContext(IndexReady);
   const [state, setState] = useState<EmbedState>({ status: 'loading' });
   useEffect(() => {
     let cancelled = false;
@@ -141,9 +143,11 @@ export function CanvasEmbed({
   }, [target, revision]);
 
   if (state.status !== 'ready') {
+    // Not found in an index still being built: it is read again when the index is complete.
+    const status = indexReady ? state.status : 'loading';
     return (
-      <div className={`markdown-preview__embed markdown-preview__embed--${state.status}`} role="note">
-        {state.status === 'loading' ? labels.loading : labels.missing}
+      <div className={`markdown-preview__embed markdown-preview__embed--${status}`} role="note">
+        {status === 'loading' ? labels.loading : labels.missing}
       </div>
     );
   }

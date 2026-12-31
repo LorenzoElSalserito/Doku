@@ -2,6 +2,7 @@ import { useCallback, useRef } from 'react';
 import { vaultErrorCodeOf, type CardItem, type CardScheduleData } from '@doku/application';
 import { locateLine, type CardGrade } from '@doku/domain';
 import { useDict } from '../../i18n/I18nProvider.js';
+import { trackWrite } from '../../leaving.js';
 import { useLinkRewrites } from '../links/useLinkRewrites.js';
 import { blockReference } from '../outline/blockReference.js';
 
@@ -49,11 +50,11 @@ export function useCardAnswer(input: CardAnswerInput): (card: CardItem, grade: C
       } else if (!id) {
         const unsaved = tabs.unsavedAmong([card.path]);
         if (unsaved.length > 0) return failed(copy.cards.unsaved.replace('{{title}}', unsaved[0]!));
-        id = (await window.doku.vault.assignBlockId({ path: card.path, line: card.line, text: card.lineText })).id;
+        id = (await trackWrite(window.doku.vault.assignBlockId({ path: card.path, line: card.line, text: card.lineText }))).id;
         given.current.set(seen, id);
         await tabs.reload([card.path]);
       }
-      const schedule = await window.doku.vault.reviewCard({ id, grade });
+      const schedule = await trackWrite(window.doku.vault.reviewCard({ id, grade }));
       given.current.delete(seen);
       return { ok: true, id, schedule };
     } catch (error) {

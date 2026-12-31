@@ -17,4 +17,13 @@ export interface PreviewLinks {
    * null when the vault has no such picture. Absent outside a vault.
    */
   picture?: (link: Pick<WrittenLink, 'kind' | 'target'>) => string | null | undefined;
+  /** How often other notes point to a block of this one, and where; absent for embedded notes. */
+  blockReferences?: BlockReferences;
+}
+
+export interface BlockReferences {
+  count: (id: string) => number;
+  show: (id: string) => void;
+  /** Name of the button that shows them. */
+  label: (count: number) => string;
 }

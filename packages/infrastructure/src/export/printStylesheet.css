@@ -48,15 +48,25 @@
 
 :root {
   color-scheme: light;
-  /* Paper/ink palette of the preview page. */
+  /* The light document tokens of the app (packages/ui/src/tokens/tokens.css,
+     --color-doc-* and the text colours): the look of Split and Preview. */
   --print-accent: #00a3ee;
-  --print-link: #0070a4; /* = preview links; 5.45:1 on white (WCAG AA) */
+  --print-link: #0070a4; /* 5.45:1 on white (WCAG AA) */
   --print-text: #1a1816;
-  --print-text-secondary: #5f5953;
-  --print-border: #d9d3ca;
-  --print-code-bg: #f4efe8;
-  --print-inline-code-bg: #eef8ff;
-  --print-quote-bg: #f9fcfe;
+  --print-text-secondary: #5c5753;
+  --print-border: #cfc8bd;
+  --print-code-bg: #f4f2ee;
+  --print-inline-code-bg: #dbf2fd;
+  --print-quote-bg: #eff7f9;
+  --print-table-head-bg: #ebf6fa;
+  /* Table text and formulas in full ink; the person can pick other colours
+     (buildWeasyPaletteCss overrides these). */
+  --print-heading: var(--print-text);
+  --print-table-text: var(--print-text);
+  --print-table-head-ink: var(--print-text);
+  --print-math: var(--print-text);
+  --print-code-ink: var(--print-text-secondary);
+  --print-quote-ink: var(--print-text-secondary);
 }
 
 /* ------------------------------------------------------------------ base */
@@ -99,7 +109,7 @@ main {
 h1, h2, h3, h4, h5, h6 {
   margin: 0 0 0.5em;
   padding-top: 1.6em;
-  color: var(--print-text);
+  color: var(--print-heading);
   font-family: var(--print-font-heading, "Source Serif 4", "Libertinus Serif", "Georgia", serif);
   line-height: 1.15;
   overflow-wrap: anywhere;
@@ -213,9 +223,15 @@ blockquote {
   margin-left: 0;
   padding: 0.8em 1em;
   border-left: 3px solid var(--print-accent);
-  color: var(--print-text-secondary);
   background: var(--print-quote-bg);
   break-inside: avoid;
+}
+
+blockquote,
+blockquote > p,
+blockquote > ul,
+blockquote > ol {
+  color: var(--print-quote-ink);
 }
 
 blockquote > :last-child {
@@ -263,6 +279,7 @@ code {
   padding: 0.08em 0.32em;
   border-radius: 4px;
   background: var(--print-inline-code-bg);
+  color: var(--print-inline-code-ink, inherit);
   overflow-wrap: anywhere;
   word-break: break-all;
 }
@@ -272,6 +289,7 @@ pre {
   padding: 0.9em 1em;
   border-radius: 10px;
   background: var(--print-code-bg);
+  color: var(--print-code-ink);
   border: none;
   /* Never clip: overflowing content must wrap, not disappear. */
   overflow: visible;
@@ -333,6 +351,12 @@ pre.numberSource code > span {
   left: 0;
 }
 
+/* Its own background, so its own ink, whatever was picked for the block around it. */
+blockquote :not(pre) > code,
+th :not(pre) > code {
+  color: var(--print-inline-code-ink, var(--print-text));
+}
+
 /* ---------------------------------------------------------------- tables */
 
 /* Column widths come from the pandoc filter (tableWidths.lua), the same
@@ -346,8 +370,7 @@ table {
   table-layout: fixed;
   border-collapse: collapse;
   border: 1px solid var(--print-border);
-  background: #ffffff;
-  color: var(--print-text-secondary);
+  color: var(--print-table-text);
   font-size: 0.95em;
   line-height: 1.5;
 }
@@ -384,8 +407,8 @@ th > p:last-child {
 }
 
 th {
-  background: var(--print-code-bg);
-  color: var(--print-text);
+  background: var(--print-table-head-bg);
+  color: var(--print-table-head-ink);
   font-weight: 600;
 }
 
@@ -416,6 +439,36 @@ caption {
   caption-side: top;
 }
 
+/* -------------------------------------------------------------- formulas */
+
+/* Drawn by KaTeX (formulas.ts) with its own stylesheet and fonts, linked
+   before this one: only size, colour and spacing are the document's. */
+.katex {
+  color: var(--print-math);
+  font-size: 1.08em;
+}
+
+h1 .katex, h2 .katex, h3 .katex, h4 .katex, h5 .katex, h6 .katex,
+a .katex, th .katex {
+  color: inherit;
+}
+
+/* Padding, not margin: it never collapses with the paragraph around it. */
+.katex-display {
+  margin: 0;
+  padding: 0.35em 0;
+}
+
+/* The preview scrolls a wide formula; paper cannot, so it wraps after its
+   relations and operators. */
+.katex-display > .katex {
+  white-space: normal;
+}
+
+.doku-math-source {
+  white-space: pre-wrap;
+}
+
 /* ------------------------------------------------------------ task lists */
 
 /* `- [ ]` / `- [x]` items: the pandoc filter replaces the form control with a
@@ -438,7 +491,6 @@ caption {
   height: 0.95em;
   border: 1px solid var(--print-border);
   border-radius: 3px;
-  background: #ffffff;
 }
 
 .doku-task--checked {

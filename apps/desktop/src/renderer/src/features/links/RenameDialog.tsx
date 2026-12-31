@@ -1,7 +1,8 @@
 import { useEffect, useId, useMemo, useState } from 'react';
 import { Button, Dialog, Input } from '@doku/ui';
 import type { RenamePlan, WorkspaceNode } from '@doku/application';
-import { useDict } from '../../i18n/I18nProvider.js';
+import { countText } from '../../i18n/countText.js';
+import { useI18n } from '../../i18n/I18nProvider.js';
 import { toVaultPath, vaultFolder, vaultTitle } from './vaultPaths.js';
 
 interface RenameDialogProps {
@@ -35,7 +36,8 @@ export function RenameDialog({
   errorMessage,
   onClose,
 }: RenameDialogProps) {
-  const copy = useDict().links;
+  const { dict, language } = useI18n();
+  const copy = dict.links;
   const nameId = useId();
   const folderId = useId();
   // A canvas is renamed as a file and keeps its extension, like a note.
@@ -160,7 +162,7 @@ export function RenameDialog({
                       {file.title}
                     </span>
                     <span className="rename-dialog__file-count">
-                      {copy.fileLinks.replace('{{count}}', String(file.links))}
+                      {countText(copy.fileLinksOne, copy.fileLinks, file.links, language)}
                     </span>
                   </li>
                 ))}

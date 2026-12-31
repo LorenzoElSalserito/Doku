@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useRef, useState, type MutableRefObject, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type MutableRefObject, type ReactNode } from 'react';
 import { flushSync } from 'react-dom';
 import { vaultErrorCodeOf } from '@doku/application';
 import {
@@ -19,6 +19,7 @@ import type { MonacoEditorHandle } from '../workspace/MonacoEditor.js';
 import { toVaultPath } from '../links/vaultPaths.js';
 import { isReservedShortcut } from './reservedShortcuts.js';
 import { TemplatePicker, type TemplateEntry, type TemplatePickerMode } from './TemplatePicker.js';
+import { trackWrite } from '../../leaving.js';
 
 interface TemplateToolsInput {
   /** Host path of the open vault, null without one. */
@@ -33,6 +34,8 @@ interface TemplateToolsInput {
   openAt: (path: string, line: number) => void;
   notify: (message: string | null) => void;
   snippets: readonly Snippet[];
+  /** False while the index is being built: a template missing from it may well exist. */
+  indexReady?: boolean;
 }
 
 export interface TemplateTools {
@@ -85,26 +88,39 @@ export function useTemplateTools(input: TemplateToolsInput): TemplateTools {
     [language, vaultName],
   );
 
-  const open = useCallback(
-    (mode: TemplatePickerMode) => {
-      setPicker(mode);
-      setTemplates(null);
-      // `templates/` or Obsidian's `Templates/`: folders match case by case.
-      const folders = [TEMPLATES_FOLDER, TEMPLATES_FOLDER[0]!.toUpperCase() + TEMPLATES_FOLDER.slice(1)];
-      void Promise.all(folders.map((folder) => window.doku.index.listNotes({ folder, limit: 500 }))).then(
-        (lists) =>
-          setTemplates(
-            [...new Map(lists.flat().map((note) => [note.path, note])).values()]
-              .filter((note) => isTemplatePath(note.path))
-              .map((note) => ({ path: note.path, title: note.title || baseName(note.path) }))
-              .sort((a, b) => a.title.localeCompare(b.title, language)),
-          ),
-        () => setTemplates([]),
-      );
-    },
-    [language],
-  );
+  const open = useCallback((mode: TemplatePickerMode) => {
+    setPicker(mode);
+    setTemplates(null);
+  }, []);
   const close = useCallback(() => setPicker(null), []);
+
+  // The list of the open picker, once the index holds the whole vault.
+  const { indexReady = true } = input;
+  useEffect(() => {
+    if (!picker || !indexReady) return undefined;
+    let cancelled = false;
+    // `templates/` or Obsidian's `Templates/`: folders match case by case.
+    const folders = [TEMPLATES_FOLDER, TEMPLATES_FOLDER[0]!.toUpperCase() + TEMPLATES_FOLDER.slice(1)];
+    void Promise.all(folders.map((folder) => window.doku.index.listNotes({ folder, limit: 500 }))).then(
+      (lists) => {
+        if (cancelled) return;
+        setTemplates(
+          [...new Map(lists.flat().map((note) => [note.path, note])).values()]
+            .filter((note) => isTemplatePath(note.path))
+            .map((note) => ({ path: note.path, title: note.title || baseName(note.path) }))
+            .sort((a, b) => a.title.localeCompare(b.title, language)),
+        );
+      },
+      (error: unknown) => {
+        if (cancelled) return;
+        setPicker(null);
+        live.current.notify(fill(dict.vault.errors[vaultErrorCodeOf(error)], { name: '' }));
+      },
+    );
+    return () => {
+      cancelled = true;
+    };
+  }, [picker, indexReady, language, dict]);
 
   const preview = useCallback(
     async (path: string, title: string) => {
@@ -162,13 +178,13 @@ export function useTemplateTools(input: TemplateToolsInput): TemplateTools {
       const rendered = renderTemplate(source, contextFor({ title, properties: frontmatterValues(source) }));
       let hostPath: string;
       try {
-        ({ path: hostPath } = await window.doku.vault.createEntry({
+        ({ path: hostPath } = await trackWrite(window.doku.vault.createEntry({
           parent: folder,
           name,
           kind: 'markdown',
           content: rendered.text,
           locale: language,
-        }));
+        })));
       } catch (error) {
         const code = vaultErrorCodeOf(error);
         throw new Error(

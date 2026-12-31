@@ -41,7 +41,7 @@ test.describe('rename and move with link rewriting (K2)', () => {
       await name.fill('Progetto Alfa');
       await expect(dialog.getByRole('heading', { name: 'Notes to update' })).toBeVisible();
       await expect(dialog.getByRole('listitem').filter({ hasText: 'Diario' })).toContainText('2 links');
-      await expect(dialog.getByRole('listitem').filter({ hasText: 'Home' })).toContainText('1 links');
+      await expect(dialog.getByRole('listitem').filter({ hasText: 'Home' })).toHaveText(/1 link$/);
       await dialog.getByRole('button', { name: 'Rename and update' }).click();
       await expect(dialog).toHaveCount(0);
 
@@ -79,7 +79,7 @@ test.describe('rename and move with link rewriting (K2)', () => {
       const dialog = page.getByRole('dialog', { name: 'Rename or move note' });
       await expect(dialog.getByRole('combobox', { name: 'Folder' })).toHaveValue('Archivio');
       // Home links with a relative Markdown path: it must follow the move.
-      await expect(dialog.getByRole('listitem').filter({ hasText: 'Home' })).toContainText('1 links');
+      await expect(dialog.getByRole('listitem').filter({ hasText: 'Home' })).toHaveText(/1 link$/);
       await dialog.getByRole('button', { name: 'Rename and update' }).click();
       await expect(dialog).toHaveCount(0);
 

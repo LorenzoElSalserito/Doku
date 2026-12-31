@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { annotationsNotePath, isPdfPath, parsePdfFragment, type PdfHighlight } from '@doku/domain';
 import { useDict } from '../../i18n/I18nProvider.js';
+import { trackWrite } from '../../leaving.js';
 import { useFeatureFlag } from '../featureFlags/FeatureFlags.js';
 import { useLinkRewrites } from '../links/useLinkRewrites.js';
 import { useVaultRevision } from '../vault/useVault.js';
@@ -71,7 +72,7 @@ export function usePdfTools(input: PdfToolsInput): PdfTools {
       const { copy: text, rewrites: tabs } = live.current;
       const unsaved = tabs.unsavedAmong([note]);
       if (unsaved.length > 0) throw new PdfNoteUnsavedError(text.noteUnsaved.replace('{{title}}', unsaved[0]!));
-      const result = await write();
+      const result = await trackWrite(write());
       await tabs.reload([note]);
       return result;
     };

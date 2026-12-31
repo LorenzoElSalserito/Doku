@@ -139,6 +139,8 @@ export interface BacklinkHit {
   line: number;
   /** Text of the block that holds the link (whitespace collapsed, shortened). */
   context?: string;
+  /** Blocks of the queried note the links of that line point to, if any (`((id))`, `[[Note#^id]]`). */
+  blockIds?: string[];
 }
 
 /** A mention of the queried note's title or alias that is not a link (PRD V2.5.2). */
@@ -294,6 +296,8 @@ export interface VaultChange {
   added: string[];
   changed: string[];
   removed: string[];
+  /** Written, moved or gone, and not a note: a canvas, a PDF, a picture, a folder. Left out when there is none. */
+  others?: string[];
 }
 
 /** What the vault's own `.doku/config.json` sets for every note. */

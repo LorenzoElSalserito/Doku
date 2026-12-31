@@ -97,7 +97,7 @@ Some user-triggered actions may open system applications, such as a browser for 
 
 When you have a generated installer, use the standard installer for your platform:
 
-- Linux: `.deb`, `.rpm` or `.AppImage`
+- Linux: `sudo apt install ./doku_v<version>.deb`, `sudo dnf install ./doku_v<version>.rpm`, or the `.AppImage` made executable (`chmod +x doku_v<version>.AppImage`). The `.rpm` downloaded here is not signed, and Fedora 45 and later refuse it: on those systems install Doku from the [signed package repository](https://lorenzoelsalserito.github.io/AppRelease/), which also delivers the updates of the `.deb` and `.rpm`
 - Windows: `doku_v<version>-setup.exe` (installer) or `doku_v<version>-portable.zip` (extract the archive anywhere and run `Doku.exe`; settings and autosaves stay in an `AppUser` folder next to the executable)
 - macOS: `.dmg`
 
@@ -166,6 +166,8 @@ Run the Linux packaging smoke check after producing a Linux package:
 ```bash
 npm run smoke:linux
 ```
+
+The Linux build checks every finished package against the rules of the distributions. It needs `rpm`, `cpio`, `binutils`, `lintian`, `appstream` and `desktop-file-utils`.
 
 ## Export Notes
 

@@ -9,6 +9,10 @@ interface ContentColorsLabels {
   heading: string;
   code: string;
   quote: string;
+  tableHeader: string;
+  tableText: string;
+  math: string;
+  readable: string;
   reset: string;
 }
 
@@ -20,11 +24,15 @@ interface ContentColorsControlProps {
 
 type ColorFieldKey = keyof ContentColors;
 
+/** What each swatch shows until a colour is picked: the light page's own (tokens.css). */
 const FIELD_FALLBACKS: Record<ColorFieldKey, string> = {
-  link: '#007EB8',
+  link: '#0070A4',
   heading: '#1A1816',
-  code: '#FDFBF7',
-  quote: '#F9FCFE',
+  tableHeader: '#EBF6FA',
+  tableText: '#1A1816',
+  math: '#1A1816',
+  code: '#F4F2EE',
+  quote: '#EFF7F9',
 };
 
 export function ContentColorsControl({ labels, colors, onChange }: ContentColorsControlProps) {
@@ -34,13 +42,16 @@ export function ContentColorsControl({ labels, colors, onChange }: ContentColors
     () => [
       { key: 'link', label: labels.link },
       { key: 'heading', label: labels.heading },
+      { key: 'tableHeader', label: labels.tableHeader },
+      { key: 'tableText', label: labels.tableText },
+      { key: 'math', label: labels.math },
       { key: 'code', label: labels.code },
       { key: 'quote', label: labels.quote },
     ],
-    [labels.code, labels.heading, labels.link, labels.quote],
+    [labels],
   );
 
-  const hasOverrides = (Object.keys(colors) as ColorFieldKey[]).some((key) => colors[key] !== null);
+  const hasOverrides = (Object.keys(colors) as ColorFieldKey[]).some((key) => Boolean(colors[key]));
 
   const setColor = (key: ColorFieldKey, value: string | null) => {
     onChange({ ...colors, [key]: value });
@@ -68,7 +79,7 @@ export function ContentColorsControl({ labels, colors, onChange }: ContentColors
         <span className="workspace__colors-title">{labels.title}</span>
         <div className="workspace__colors-grid">
           {fields.map((field) => {
-            const current = colors[field.key];
+            const current = colors[field.key] ?? null;
             return (
               <div key={field.key} className="workspace__colors-field">
                 <span className="workspace__colors-field-label">{field.label}</span>
@@ -97,6 +108,7 @@ export function ContentColorsControl({ labels, colors, onChange }: ContentColors
             );
           })}
         </div>
+        <p className="workspace__colors-note">{labels.readable}</p>
         <div className="workspace__colors-actions">
           <Button
             variant="ghost"

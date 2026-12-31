@@ -20,11 +20,13 @@ import {
   type WorkspaceNode,
   WorkspaceListingRequestSchema,
   WorkspaceWatchRequestSchema,
+  readCanvasFile,
 } from '@doku/schemas';
+import { isCanvasPath, mergeTexts } from '@doku/domain';
 import type { SessionLogger } from '../logging/sessionLogger.js';
 import type { SettingsRepository } from '../settings/settingsRepository.js';
 import { IPC_CHANNELS } from './channels.js';
-import { classifyWorkspaceFile, compareWorkspaceEntries } from './workspaceTree.js';
+import { WORKSPACE_TREE_MAX_DEPTH, readWorkspaceDirectory } from './workspaceTree.js';
 
 const MARKDOWN_EXTENSIONS = ['md', 'markdown', 'mdown'];
 const IMAGE_EXTENSIONS = new Set(['.png', '.jpg', '.jpeg', '.gif', '.webp', '.svg', '.bmp']);
@@ -41,11 +43,12 @@ const WORKSPACE_ERRORS = {
   alreadyExists: 'documents:workspace-entry:already-exists',
   creationFailed: 'documents:workspace-entry:creation-failed',
 } as const;
-const WORKSPACE_TREE_MAX_DEPTH = 4;
 
 interface DocumentsChannelOptions {
   userDataDir: string;
   logger?: SessionLogger;
+  /** Keeps what a file says now, as a version of the note or a copy beside the canvas; false outside the open vault. */
+  keepVersion?: (filePath: string) => Promise<boolean>;
 }
 
 interface WorkspaceWatcherRegistration {
@@ -155,10 +158,12 @@ export function registerDocumentsChannel(
       path: input.path,
       contentLength: input.content.length,
     });
-    const document = await saveDocument(input, autosaveDir, ownerWindow);
+    const { document, outsideEdit } = await oneAtATime(input.path ?? input.id, () =>
+      saveDocument(input, autosaveDir, ownerWindow, options.keepVersion),
+    );
     const launcher = await persistOpenedDocument(repo, document);
-    logger?.info('documents:saved', summarizeDocument(document));
-    return { document, launcher };
+    logger?.info('documents:saved', { ...summarizeDocument(document), outsideEdit });
+    return { document, launcher, ...(outsideEdit ? { outsideEdit } : {}) };
   };
 
   const importAssetHandler = async (
@@ -172,7 +177,7 @@ export function registerDocumentsChannel(
       strategy: input.strategy,
     });
     const result = await importAsset(input);
-    logger?.info('documents:asset-imported', result);
+    logger?.info('documents:asset-imported', { assetPath: result.assetPath });
     return result;
   };
 
@@ -194,7 +199,7 @@ export function registerDocumentsChannel(
     raw: unknown,
   ): Promise<WorkspaceCreateEntryResult> => {
     const input = WorkspaceCreateEntryRequestSchema.parse(raw);
-    logger?.info('documents:workspace-entry-create-requested', input);
+    logger?.info('documents:workspace-entry-create-requested', { documentPath: input.documentPath, kind: input.kind });
     const result = await createWorkspaceEntry(input.documentPath, input.name, input.kind);
     logger?.info('documents:workspace-entry-created', result);
     return result;
@@ -278,6 +283,7 @@ async function loadFileDocument(
     snippet: extractSnippet(content),
     lastOpenedAt: new Date().toISOString(),
     lastSavedAt: savedAt ?? new Date().toISOString(),
+    savedContent: content,
   };
 }
 
@@ -302,25 +308,97 @@ async function loadDraftDocument(
   };
 }
 
+const savesByFile = new Map<string, Promise<unknown>>();
+
+/** Saves of one file run one after the other: none reads what another is halfway through writing. */
+async function oneAtATime<T>(file: string, save: () => Promise<T>): Promise<T> {
+  const run = (savesByFile.get(file) ?? Promise.resolve()).then(save);
+  const ended = run.catch(() => undefined);
+  savesByFile.set(file, ended);
+  void ended.then(() => {
+    if (savesByFile.get(file) === ended) savesByFile.delete(file);
+  });
+  return run;
+}
+
+/**
+ * What `path` says, `expected` when it is gone. Other text is read again until it stays the same, and
+ * the beginning of the expected one, or an `unfinished` one, for half a second: another program may be
+ * halfway through writing it.
+ */
+async function readSettled(path: string, expected: string, unfinished: (text: string) => boolean): Promise<string> {
+  const read = () =>
+    fs.readFile(path, 'utf-8').catch((error: unknown) => {
+      if (isMissingFileError(error)) return unfinished(expected) ? '' : expected;
+      throw error;
+    });
+  let text = await read();
+  for (let tries = 10; tries > 0 && (text !== expected || unfinished(text)); tries -= 1) {
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    const again = await read();
+    if (again === text && !expected.startsWith(text) && !unfinished(text)) break;
+    text = again;
+  }
+  return text;
+}
+
+/** Whether the board can show `text`: JSON Canvas, or nothing at all. */
+function readsAsCanvas(text: string): boolean {
+  try {
+    return !text.trim() || readCanvasFile(JSON.parse(text)) !== null;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * What to write when the file changed since the text being saved was taken from it (`base`): both
+ * edits, or on the same lines those of the person, with the other text kept in the history.
+ */
+async function joinOutsideEdits(
+  { base, content }: DocumentSaveRequest,
+  path: string,
+  keepVersion: DocumentsChannelOptions['keepVersion'],
+): Promise<{ content: string; outsideEdit?: DocumentOperationResult['outsideEdit'] }> {
+  if (base === undefined) return { content };
+  const broken = (text: string) => isCanvasPath(path) && !readsAsCanvas(text);
+  const disk = await readSettled(path, base, broken);
+  // A canvas that cannot be read is never written over without a copy of it.
+  if (broken(disk)) return { content, outsideEdit: (await keepVersion?.(path).catch(() => false)) ? undefined : 'replaced' };
+  // Nothing to join from a file that was emptied, and nothing of the note goes with it.
+  if (disk === base || disk === content || disk === '') return { content };
+  // The lines of a canvas are JSON: two edits that fit line by line may not fit as a drawing. It has no history to look in.
+  if (isCanvasPath(path)) return { content, outsideEdit: 'replaced' };
+  // A text that is only cut short may still be on its way: its missing end is not a deletion to join.
+  const merged = base.startsWith(disk) ? null : mergeTexts(base, content, disk);
+  if (merged !== null) return { content: merged, outsideEdit: 'merged' };
+  return { content, outsideEdit: (await keepVersion?.(path).catch(() => false)) ? 'kept' : 'replaced' };
+}
+
 async function saveDocument(
   input: DocumentSaveRequest,
   autosaveDir: string,
   ownerWindow?: BrowserWindow,
-): Promise<DocumentSession> {
+  keepVersion?: DocumentsChannelOptions['keepVersion'],
+): Promise<Pick<DocumentOperationResult, 'document' | 'outsideEdit'>> {
   const suggestedTitle = resolveDocumentTitle(input.content, input.path);
 
   if (input.mode === 'autosave') {
-    let lastSavedAt: string | null = null;
-
-    if (input.kind === 'file' && input.path) {
-      await fs.mkdir(dirname(input.path), { recursive: true });
-      await fs.writeFile(input.path, input.content, 'utf-8');
-      lastSavedAt = new Date().toISOString();
+    if (input.kind !== 'file' || !input.path) {
+      const draft = createSessionFromInput(input, input.path, null);
+      await writeAutosaveSnapshot(draft, autosaveDir);
+      return { document: draft };
     }
 
-    const document = createSessionFromInput(input, input.path, lastSavedAt);
+    await fs.mkdir(dirname(input.path), { recursive: true });
+    const { content, outsideEdit } = await joinOutsideEdits(input, input.path, keepVersion);
+    await fs.writeFile(input.path, content, 'utf-8');
+    const document = {
+      ...createSessionFromInput({ ...input, content }, input.path, new Date().toISOString()),
+      savedContent: content,
+    };
     await writeAutosaveSnapshot(document, autosaveDir);
-    return document;
+    return { document, outsideEdit };
   }
 
   const savePath =
@@ -333,10 +411,13 @@ async function saveDocument(
   }
 
   await fs.mkdir(dirname(savePath), { recursive: true });
-  await fs.writeFile(savePath, input.content, 'utf-8');
+  // Another file chosen in the dialog is replaced, as the dialog says.
+  const { content, outsideEdit } =
+    savePath === input.path ? await joinOutsideEdits(input, savePath, keepVersion) : { content: input.content };
+  await fs.writeFile(savePath, content, 'utf-8');
 
   const title = resolveDocumentTitle(
-    input.content,
+    content,
     savePath,
     basename(savePath).replace(/\.[^.]+$/, '') || basename(savePath),
   );
@@ -346,14 +427,15 @@ async function saveDocument(
     kind: 'file',
     title,
     path: savePath,
-    content: input.content,
-    snippet: extractSnippet(input.content),
+    content,
+    snippet: extractSnippet(content),
     lastOpenedAt: lastSavedAt,
     lastSavedAt,
+    savedContent: content,
   };
 
   await writeAutosaveSnapshot(document, autosaveDir);
-  return document;
+  return { document, outsideEdit };
 }
 
 async function importAsset(input: DocumentAssetImportRequest): Promise<DocumentAssetImportResult> {
@@ -691,39 +773,6 @@ function resolveWorkspaceTarget(
   }
 
   return targetPath;
-}
-
-export async function readWorkspaceDirectory(directoryPath: string, depth: number): Promise<WorkspaceNode[]> {
-  if (depth > WORKSPACE_TREE_MAX_DEPTH) {
-    return [];
-  }
-
-  const entries = await fs.readdir(directoryPath, { withFileTypes: true });
-  const visibleEntries = entries
-    .filter((entry) => !entry.name.startsWith('.'))
-    .sort(compareWorkspaceEntries);
-
-  const nodes = await Promise.all(
-    visibleEntries.map(async (entry) => {
-      const entryPath = join(directoryPath, entry.name);
-      if (entry.isDirectory()) {
-        return {
-          name: entry.name,
-          path: entryPath,
-          kind: 'directory' as const,
-          children: await readWorkspaceDirectory(entryPath, depth + 1),
-        };
-      }
-
-      return {
-        name: entry.name,
-        path: entryPath,
-        kind: classifyWorkspaceFile(entry.name),
-      };
-    }),
-  );
-
-  return nodes;
 }
 
 async function createWorkspaceWatcher(

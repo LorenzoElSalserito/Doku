@@ -13,7 +13,9 @@ import {
   type GraphNode,
 } from '@doku/domain';
 import { Icon, IconButton, Input, Menu, SegmentedControl, Switch } from '@doku/ui';
+import { countsText } from '../../i18n/countText.js';
 import { useDict, useI18n } from '../../i18n/I18nProvider.js';
+import { useEmptyText } from '../vault/indexReady.js';
 import { useOverlayView } from '../journal/useOverlayView.js';
 import { GraphCanvas, type GraphCanvasHandle } from './GraphCanvas.js';
 import { graphSvg } from './graphSvg.js';
@@ -57,6 +59,7 @@ function foldersOf(paths: readonly string[]): string[] {
 export function GraphView({ indexKey, onOpenNote, notify, onClose }: GraphViewProps) {
   const dict = useDict();
   const copy = dict.graph;
+  const emptyText = useEmptyText();
   const { language } = useI18n();
   const headingId = useId();
   const searchId = useId();
@@ -278,9 +281,9 @@ export function GraphView({ indexKey, onOpenNote, notify, onClose }: GraphViewPr
             {copy.failed}
           </p>
         ) : data && data.notes.length === 0 ? (
-          <p className="overlay-page__empty">{copy.emptyVault}</p>
+          <p className="overlay-page__empty">{emptyText(copy.emptyVault)}</p>
         ) : model && model.nodes.length === 0 ? (
-          <p className="overlay-page__empty">{copy.empty}</p>
+          <p className="overlay-page__empty">{emptyText(copy.empty)}</p>
         ) : drawn ? (
           <GraphCanvas
             ref={canvasRef}
@@ -289,7 +292,7 @@ export function GraphView({ indexKey, onOpenNote, notify, onClose }: GraphViewPr
             looks={looks}
             theme={theme}
             matches={matches}
-            label={fill(copy.canvasLabel, formatCounts(drawn.model))}
+            label={countsText(copy.canvasLabel, graphCounts(drawn.model), language)}
             describe={describe}
             onOpenNote={onOpenNote}
             onOpenTag={(tag) => changeFilters({ tags: [tag] })}

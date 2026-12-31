@@ -37,6 +37,8 @@ describe('markdownActions', () => {
       'quote',
       'inline-code',
       'code-block',
+      'inline-formula',
+      'formula-block',
       'divider',
       'mermaid-diagram',
       'markmap-mindmap',

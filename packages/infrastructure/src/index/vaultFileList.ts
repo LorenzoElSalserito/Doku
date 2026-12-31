@@ -1,6 +1,21 @@
 import { DEFAULT_EXCLUDED_DIRS, scanVault } from './vaultScanner.js';
 
 /**
+ * Whether one of `paths` may be a folder with files like the `known` ones: a name without an
+ * extension, or a folder they are in ("Docs v1.2" is one only if they say so).
+ */
+export function touchesFolder(paths: readonly string[], known: Iterable<string>): boolean {
+  if (paths.some((path) => !/\.[^/]+$/.test(path))) return true;
+  const folders = new Set<string>();
+  for (const file of known) {
+    for (let end = file.lastIndexOf('/'); end > 0 && !folders.has(file.slice(0, end)); end = file.lastIndexOf('/', end - 1)) {
+      folders.add(file.slice(0, end));
+    }
+  }
+  return folders.size > 0 && paths.some((path) => folders.has(path));
+}
+
+/**
  * The vault paths of one kind of file that is not a note (PDFs), for links to them. Listed again
  * only after a change that can concern one (such a file, or a folder).
  */
@@ -16,7 +31,7 @@ export class VaultFileList {
   ) {}
 
   changed(paths: readonly string[]): void {
-    if (paths.some((path) => this.accept(path) || !/\.[^/]+$/.test(path))) this.stale = true;
+    if (!this.stale && (paths.some(this.accept) || touchesFolder(paths, this.paths))) this.stale = true;
   }
 
   async list(): Promise<string[]> {

@@ -1,6 +1,18 @@
 import type { ReactNode } from 'react';
 import type { WrittenLink } from './linkSyntax.js';
-import type { PreviewLinks } from './previewLinks.js';
+import type { BlockReferences, PreviewLinks } from './previewLinks.js';
+
+/** After a block other notes point to: how many times, and a way to see where. */
+export function BlockReferencesButton({ id, references }: { id: string; references: BlockReferences }) {
+  const count = references.count(id);
+  if (count === 0) return null;
+  const label = references.label(count);
+  return (
+    <button type="button" className="markdown-preview__block-refs" title={label} aria-label={label} onClick={() => references.show(id)}>
+      {count}
+    </button>
+  );
+}
 
 /** A link to a note: resolved, missing (dashed, muted) or ambiguous. */
 export function NoteLink({

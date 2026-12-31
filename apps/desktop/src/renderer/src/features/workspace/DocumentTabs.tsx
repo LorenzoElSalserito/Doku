@@ -98,6 +98,18 @@ export function DocumentTabs({
     return () => observer.disconnect();
   }, [tabs.length, updateScrollState, scrollActiveTabIntoView]);
 
+  // A tab changes width on its own too (its title, the font once loaded), and the strip does not.
+  // Only the arrows follow it: whoever scrolled away from the active tab stays where they are.
+  const tabIds = tabs.map((tab) => tab.id).join('\n');
+  useEffect(() => {
+    if (!stripRef.current || typeof ResizeObserver === 'undefined') {
+      return undefined;
+    }
+    const observer = new ResizeObserver(updateScrollState);
+    for (const tab of stripRef.current.children) observer.observe(tab);
+    return () => observer.disconnect();
+  }, [tabIds, updateScrollState]);
+
   const scrollByStep = useCallback((direction: -1 | 1) => {
     const strip = stripRef.current;
     if (!strip || typeof strip.scrollBy !== 'function') {

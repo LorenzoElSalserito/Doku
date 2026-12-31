@@ -18,6 +18,7 @@ import type { IndexBridge, VaultBridge } from './vault.js';
 import type { ScriptsBridge } from './scripts.js';
 import type { ImportsBridge } from './imports.js';
 import type { VaultExportBridge } from './vaultExport.js';
+import type { AssistantsBridge } from './assistants.js';
 
 export type Platform =
   | 'aix'
@@ -58,6 +59,11 @@ export interface SystemBridge {
   }>;
   logEvent: (event: string, context?: Record<string, unknown>) => Promise<void>;
   prepareForUninstall: () => Promise<{ scheduled: true; deletedPaths: string[] }>;
+  /**
+   * Calls `listener` when the window is about to close, which waits for the answer: false keeps it
+   * open. Missing outside Electron. Returns the unsubscribe function.
+   */
+  onWindowClosing?: (listener: () => Promise<boolean>) => () => void;
 }
 
 export interface DocumentsBridge {
@@ -92,6 +98,8 @@ export interface DokuBridge {
   imports?: ImportsBridge;
   /** Export of the vault as Markdown or a website; absent in a window without it. */
   vaultExport?: VaultExportBridge;
+  /** AI assistants on this computer; absent in a window without them (tests, older preloads). */
+  assistants?: AssistantsBridge;
 }
 
 declare global {

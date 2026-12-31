@@ -121,6 +121,12 @@ describe('fixtures', () => {
     ]);
   });
 
+  it('keeps the hard breaks of a card front and drops the tag and the id', () => {
+    const source = '- Which layer routes? #card #net\\\n  A. Physical\\\n  B. Network ^net-1\n  - **B.** Network\n- Wrapped\n  question #card\n  - Answer\n';
+    const fronts = parseNote('Cards.md', source).blocks.filter((b) => b.card).map((b) => b.card!.front);
+    expect(fronts).toEqual(['Which layer routes? #net\\\nA. Physical\\\nB. Network', 'Wrapped question']);
+  });
+
   it('reads cards with their children', () => {
     const n = fixture('vault-small/cards/Spanish.md');
     const cards = n.blocks.filter((b) => b.card);

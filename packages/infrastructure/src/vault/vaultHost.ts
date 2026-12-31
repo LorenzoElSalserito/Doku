@@ -7,6 +7,7 @@
  * runs in-process. Both sides share `dispatchVaultRequest`, so behaviour is
  * identical whichever host runs it.
  */
+import { isAbsolute, relative, sep } from 'node:path';
 import type {
   BacklinkHit,
   IndexStatus,
@@ -49,6 +50,7 @@ import type {
   VaultChange,
 } from '@doku/application';
 import type { WorkspaceNode } from '@doku/schemas';
+import { isCanvasPath } from '@doku/domain';
 import { VaultError, VaultService, type OpenedVault } from './VaultService.js';
 
 /** Every call the host accepts, with its arguments and result. */
@@ -105,7 +107,7 @@ export interface VaultMethods {
   addPdfHighlight: { args: [request: PdfHighlightAddRequest]; result: { id: string; note: string } };
   removePdfHighlight: { args: [request: PdfHighlightRemoveRequest]; result: void };
   historyEnable: { args: [request: { enabled: boolean; autoCommit: boolean; root: string | null }]; result: void };
-  historyRecord: { args: [path: string]; result: void };
+  historyRecord: { args: [path: string, keep?: boolean]; result: void };
   historyList: { args: [path: string]; result: HistoryListResponse };
   historyRead: { args: [request: HistoryVersionRequest]; result: { content: string } };
   historyRestore: { args: [request: HistoryVersionRequest]; result: { content: string } };
@@ -148,6 +150,16 @@ export interface VaultHost {
   onStatus(listener: (status: IndexStatus) => void): () => void;
   onChange(listener: (change: VaultChange) => void): () => void;
   dispose(): Promise<void>;
+}
+
+/** Keeps what the file says now: a note as a version the thinning spares, a canvas in a copy beside it. False outside the open vault. */
+export async function keepNoteVersion(host: Pick<VaultHost, 'call'>, filePath: string): Promise<boolean> {
+  const vault = await host.call('current');
+  const path = vault ? relative(vault.rootPath, filePath) : '';
+  if (!path || path.startsWith('..') || isAbsolute(path)) return false;
+  const inVault = path.split(sep).join('/');
+  await (isCanvasPath(inVault) ? host.call('setAside', inVault) : host.call('historyRecord', inVault, true));
+  return true;
 }
 
 /** Runs one request against the service. Errors carry a `VaultErrorCode`. */
@@ -240,7 +252,7 @@ export async function dispatchVaultRequest(
       return service.historyEnable(request.enabled, request.autoCommit, request.root);
     }
     case 'historyRecord':
-      return service.historyRecord(args[0] as string);
+      return service.historyRecord(args[0] as string, args[1] === true);
     case 'historyList':
       return service.historyList(args[0] as string);
     case 'historyRead':

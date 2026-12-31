@@ -4,9 +4,11 @@ import { Fragment, useLayoutEffect, useMemo, useRef, useState, type ReactNode } 
 import { classifyCodeFence } from './visualBlocks/visualBlockParser.js';
 import { VisualBlockView } from './visualBlocks/VisualBlockView.js';
 import { A4_TABLE_WIDTH_EM, layoutTableColumns } from './tableColumnLayout.js';
+import { markdownItMath } from './markdownItMath.js';
+import { MathView, mathPlainText } from './MathView.js';
 import { markdownItWikilinks } from '../links/markdownItWikilinks.js';
 import { isPictureEmbed, noteHrefTarget, type WrittenLink } from '../links/linkSyntax.js';
-import { NoteLink } from '../links/NoteLink.js';
+import { BlockReferencesButton, NoteLink } from '../links/NoteLink.js';
 import { writtenLinkLabel } from '../links/linkLabel.js';
 import type { PreviewLinks } from '../links/previewLinks.js';
 import { markdownItProperties, type PreviewBlockProperty } from '../properties/markdownItProperties.js';
@@ -63,6 +65,8 @@ interface MarkdownPreviewProps {
   queries?: PreviewQueries;
   /** Flashcards feature: cloze deletions and `{{cards …}}` decks. */
   cards?: PreviewCards;
+  /** The sheet of the full preview: its own light or dark colours, whatever the app theme. */
+  theme?: 'light' | 'dark';
 }
 
 /** What the preview needs to draw flashcards. */
@@ -116,7 +120,7 @@ const DEFAULT_VISUAL_LABELS: MarkdownPreviewVisualLabels = {
 /**
  * The preview parses GitHub-flavoured Markdown with the same feature set the
  * PDF exports get from `pandoc --from=gfm-raw_html-implicit_figures`: tables,
- * task lists, strikethrough, autolinks and footnotes, no raw HTML. Rendering
+ * task lists, strikethrough, autolinks, footnotes and `$` formulas, no raw HTML. Rendering
  * stays in React so the preview keeps its class names, theme tokens and the
  * live visual blocks (Mermaid, Markmap, charts).
  */
@@ -142,6 +146,7 @@ function parserFor(
       // The plugin ships typings for an older @types/markdown-it; the runtime API is the same.
       markdownItFootnote as unknown as Parameters<MarkdownIt['use']>[0],
     );
+    parser.use(markdownItMath);
     if (links) parser.use(markdownItWikilinks);
     if (properties) parser.use(markdownItProperties);
     if (blocks) parser.use(markdownItBlocks);
@@ -203,6 +208,7 @@ export function MarkdownPreview({
   tasks,
   queries,
   cards,
+  theme,
 }: MarkdownPreviewProps) {
   const labels = visualLabels ?? DEFAULT_VISUAL_LABELS;
   const withProperties = Boolean(properties);
@@ -221,7 +227,7 @@ export function MarkdownPreview({
 
   const context: RenderContext = { sourcePath, visualLabels: labels, links, properties, blocks, tasks, queries, cards, key: 0, queryCount: 0 };
   return (
-    <div className="markdown-preview">
+    <div className="markdown-preview" data-theme={theme}>
       {properties && front.length > 0 ? (
         <PreviewFrontmatter properties={front} links={links} options={properties} />
       ) : null}
@@ -315,6 +321,14 @@ function nextKey(context: RenderContext, prefix: string): string {
   return `${prefix}-${context.key}`;
 }
 
+function MathBlock({ source }: { source: string }) {
+  return (
+    <div className="markdown-preview__math-block">
+      <MathView source={source} display />
+    </div>
+  );
+}
+
 function renderNodes(nodes: TreeNode[], context: RenderContext): ReactNode[] {
   return nodes.map((node) => renderNode(node, context));
 }
@@ -344,6 +358,10 @@ function renderNode(node: TreeNode, context: RenderContext): ReactNode {
           {token.content}
         </code>
       );
+    case 'doku_math_inline':
+      return <MathView key={key} source={token.content} display={(token.meta as { display: boolean }).display} />;
+    case 'doku_math_block':
+      return <MathBlock key={key} source={token.content} />;
     case 'doku_tag': {
       const tag = (token.meta as { tag: string }).tag;
       if (!context.properties) return <Fragment key={key}>{token.content}</Fragment>;
@@ -388,6 +406,10 @@ function renderNode(node: TreeNode, context: RenderContext): ReactNode {
         </NoteLink>
       );
     }
+    case 'doku_block_id':
+      return context.links?.blockReferences ? (
+        <BlockReferencesButton key={key} id={(token.meta as { id: string }).id} references={context.links.blockReferences} />
+      ) : null;
     case 'doku_cloze_open': {
       // Only parsed with the cards plugin, which comes with `context.cards`.
       if (context.cards?.hideClozes) {
@@ -616,6 +638,7 @@ function renderNode(node: TreeNode, context: RenderContext): ReactNode {
     case 'code_block': {
       const language = token.type === 'fence' ? token.info.trim().split(/\s+/)[0] || null : null;
       const source = token.content.replace(/\n$/, '');
+      if (language === 'math' && source.trim() !== '') return <MathBlock key={key} source={source.trim()} />;
       if (language?.toLowerCase() === CANVAS_FENCE) {
         const title = token.info.trim().split(/\s+/)[1];
         return <CanvasFigure key={key} json={source} title={title ? safeDecode(title) : ''} print />;
@@ -705,6 +728,8 @@ function inlineText(nodes: TreeNode[]): string {
     const { token } = node;
     if (token.type === 'text' || token.type === 'code_inline') {
       text += token.content;
+    } else if (token.type === 'doku_math_inline') {
+      text += mathPlainText(token.content);
     } else if (token.type === 'softbreak' || token.type === 'hardbreak') {
       text += ' ';
     } else if (token.type === 'image') {

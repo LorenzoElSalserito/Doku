@@ -10,10 +10,12 @@ import 'monaco-editor/esm/vs/basic-languages/markdown/markdown.contribution';
 import { useTheme } from '@doku/ui';
 import { bodyRange } from '@doku/domain';
 import { attachNoteLinks, type EditorLinkSource } from '../links/monacoLinks.js';
-import { applyMinimalEdit } from './monacoTextEdit.js';
+import { rememberViewState, restoreViewState, showViewOf } from './editorViewStates.js';
+import { applyLineEdits, applyMinimalEdit } from './monacoTextEdit.js';
 import {
   attachOutline,
   type EditorOutlineSource,
+  type NoteArrival,
   type OutlineCommand,
   type OutlineHandle,
 } from '../outline/monacoOutline.js';
@@ -43,32 +45,11 @@ interface MonacoEditorProps {
 /** Edits `value` can lag behind, at most (see `pendingEchoesRef`). */
 const MAX_PENDING_ECHOES = 32;
 
-/**
- * Caret, selection, scroll and folds of the documents shown, by document key:
- * coming back to a tab, or the editor drawn again, finds them where they were
- * instead of at the top of the text. The oldest are forgotten first.
- */
-const viewStates = new Map<string, monaco.editor.ICodeEditorViewState>();
-const MAX_VIEW_STATES = 64;
-
-// `?.`: Monaco always has these; the editor's test doubles may not.
-function rememberViewState(key: string | null, editor: monaco.editor.ICodeEditor): void {
-  const state = key === null ? null : editor.saveViewState?.();
-  if (!key || !state) return;
-  viewStates.delete(key);
-  viewStates.set(key, state);
-  if (viewStates.size > MAX_VIEW_STATES) viewStates.delete(viewStates.keys().next().value!);
-}
-
-function restoreViewState(key: string | null, editor: monaco.editor.ICodeEditor): void {
-  const state = key === null ? undefined : viewStates.get(key);
-  if (state) editor.restoreViewState?.(state);
-}
-
 export interface MonacoEditorHandle {
   focus: () => void;
   layout: () => void;
-  scrollBy: (deltaY: number) => void;
+  /** Scrolls the text; false when it did not move (already at its end). */
+  scrollBy: (deltaY: number) => boolean;
   insertText: (text: string) => void;
   /**
    * The text selected in the note's body, `''` when nothing is: what a
@@ -137,12 +118,16 @@ export const MonacoEditor = forwardRef<MonacoEditorHandle, MonacoEditorProps>(fu
   const linksHandleRef = useRef<ReturnType<typeof attachNoteLinks> | null>(null);
   const outlineRef = useRef(outline);
   const outlineHandleRef = useRef<OutlineHandle | null>(null);
+  const arrivalRef = useRef<NoteArrival>('new');
   const slashRef = useRef(slash);
   const slashHandleRef = useRef<ReturnType<typeof attachSlashMenu> | null>(null);
   const tasksRef = useRef(tasks);
   const tasksHandleRef = useRef<TaskHandle | null>(null);
   const initialValueRef = useRef(value);
   const resolvedThemeRef = useRef(resolved);
+  const rememberView = (key: string | null, editor: monaco.editor.ICodeEditor) => {
+    rememberViewState(key, editor, outlineHandleRef.current?.settled() ?? false);
+  };
   const applyReplacement = useCallback(
     (
       text: string,
@@ -243,11 +228,10 @@ export const MonacoEditor = forwardRef<MonacoEditorHandle, MonacoEditorProps>(fu
       },
       scrollBy: (deltaY) => {
         const editor = editorRef.current;
-        if (!editor) {
-          return;
-        }
-
-        editor.setScrollTop(editor.getScrollTop() + deltaY);
+        if (!editor) return false;
+        const before = editor.getScrollTop();
+        editor.setScrollTop(before + deltaY);
+        return editor.getScrollTop() !== before;
       },
       insertText: (text: string) => {
         applyReplacement(text);
@@ -318,16 +302,6 @@ export const MonacoEditor = forwardRef<MonacoEditorHandle, MonacoEditorProps>(fu
       linksHandleRef.current = attachNoteLinks(editorRef.current, () => linksRef.current);
     }
   }, [links]);
-
-  // Outline mode attaches on first use too, and stays attached (inactive)
-  // when the note goes back to document mode.
-  useEffect(() => {
-    outlineRef.current = outline;
-    if (outlineHandleRef.current) outlineHandleRef.current.refresh();
-    else if (outline && editorRef.current) {
-      outlineHandleRef.current = attachOutline(editorRef.current, () => outlineRef.current);
-    }
-  }, [outline]);
 
   useEffect(() => {
     slashRef.current = slash;
@@ -413,10 +387,11 @@ export const MonacoEditor = forwardRef<MonacoEditorHandle, MonacoEditorProps>(fu
       return;
     }
 
-    restoreViewState(documentKeyRef.current, editorRef.current);
+    showViewOf(documentKeyRef.current);
+    const back = restoreViewState(documentKeyRef.current, editorRef.current);
     lockHorizontalScroll(editorRef.current);
     if (outlineRef.current) {
-      outlineHandleRef.current = attachOutline(editorRef.current, () => outlineRef.current);
+      outlineHandleRef.current = attachOutline(editorRef.current, () => outlineRef.current, back ? 'back' : 'new');
     }
     if (slashRef.current) {
       slashHandleRef.current = attachSlashMenu(editorRef.current, () => slashRef.current);
@@ -486,13 +461,14 @@ export const MonacoEditor = forwardRef<MonacoEditorHandle, MonacoEditorProps>(fu
       horizontalScrollSubscriptionRef.current?.dispose();
       linksHandleRef.current?.dispose();
       linksHandleRef.current = null;
+      if (editorRef.current) rememberView(documentKeyRef.current, editorRef.current);
       outlineHandleRef.current?.dispose();
       outlineHandleRef.current = null;
       slashHandleRef.current?.dispose();
       slashHandleRef.current = null;
       tasksHandleRef.current?.dispose();
       tasksHandleRef.current = null;
-      if (editorRef.current) rememberViewState(documentKeyRef.current, editorRef.current);
+      showViewOf(null);
       editorRef.current?.dispose();
       changeSubscriptionRef.current = null;
       scrollSubscriptionRef.current = null;
@@ -571,15 +547,16 @@ export const MonacoEditor = forwardRef<MonacoEditorHandle, MonacoEditorProps>(fu
     }
 
     const echoes = pendingEchoesRef.current;
-    const switched = documentKeyRef.current !== documentKey;
-    if (switched) {
-      rememberViewState(documentKeyRef.current, editor);
-      documentKeyRef.current = documentKey;
-      echoes.clear();
-    }
-    if (editor.getValue() === value) {
-      // The same text under a new key is the same note renamed or saved
-      // elsewhere: the caret stays where it is.
+    const previousKey = documentKeyRef.current;
+    const renamed = previousKey !== documentKey && showViewOf(documentKey);
+    const switched = previousKey !== documentKey && !renamed;
+    if (renamed) arrivalRef.current = 'renamed';
+    if (switched) rememberView(previousKey, editor);
+    documentKeyRef.current = documentKey;
+    if (switched) echoes.clear();
+    // Another note takes its text even when it is the same: `setValue` also
+    // drops the undo history, which belongs to the note before.
+    if (!switched && editor.getValue() === value) {
       echoes.clear();
       return;
     }
@@ -587,20 +564,42 @@ export const MonacoEditor = forwardRef<MonacoEditorHandle, MonacoEditorProps>(fu
       return;
     }
     echoes.clear();
-    // `setValue` puts the caret on the first line and scrolls to the top: a
-    // new text for the same document (a reload) keeps them where they were,
-    // another document finds them where it left them.
+    // `setValue` puts the caret on the first line and leaves the scroll as it
+    // was: a new text for the same document (a reload) keeps both where they
+    // were, another document finds them where it left them, or starts at its top.
     const sameDocumentView = switched ? null : editor.saveViewState?.();
     applyingValueRef.current = true;
     try {
-      editor.setValue(value);
+      if (!switched && applyLineEdits(editor, value, 'doku-outside-edit')) return;
+      const write = () => editor.setValue(value);
+      if (outlineHandleRef.current) outlineHandleRef.current.replaceText(write);
+      else write();
     } finally {
       applyingValueRef.current = false;
     }
     if (sameDocumentView) editor.restoreViewState?.(sameDocumentView);
-    else if (switched) restoreViewState(documentKey, editor);
+    else if (switched) {
+      editor.setScrollTop?.(0);
+      if (restoreViewState(documentKey, editor)) arrivalRef.current = 'back';
+    }
     lockHorizontalScroll(editor);
   }, [documentKey, value]);
+
+  // Outline mode attaches on first use too, and stays attached (inactive)
+  // when the note goes back to document mode. After the text: it folds the
+  // blocks written as closed in the note the editor shows.
+  useEffect(() => {
+    outlineRef.current = outline;
+    if (outlineHandleRef.current) outlineHandleRef.current.refresh(arrivalRef.current);
+    else if (outline && editorRef.current) {
+      outlineHandleRef.current = attachOutline(editorRef.current, () => outlineRef.current, arrivalRef.current);
+    }
+  }, [outline]);
+
+  // An arrival lasts one commit: outline mode turned on later closes the written blocks again.
+  useEffect(() => {
+    arrivalRef.current = 'new';
+  });
 
   return <div ref={containerRef} className="monaco-editor-host" />;
 });
@@ -658,6 +657,7 @@ function editorTheme(
   const color = (name: string, fb: string) => toMonacoColor(styles.getPropertyValue(name), fb);
   const ink = (name: string, fb: string) => color(name, fb).replace(/^#/, '');
   const accent = ink('--color-accent-strong', fallback.accentStrong);
+  const primary = ink('--color-text-primary', fallback.primary);
   const muted = ink('--color-text-muted', fallback.muted);
   const secondary = ink('--color-text-secondary', fallback.secondary);
   return {
@@ -669,6 +669,7 @@ function editorTheme(
       { token: 'string.link', foreground: accent },
       { token: 'keyword', foreground: accent, fontStyle: 'bold' },
       { token: 'keyword.table', foreground: muted, fontStyle: '' },
+      { token: 'keyword.table.header', foreground: primary, fontStyle: 'bold' },
       { token: 'variable', foreground: secondary },
       { token: 'variable.source', foreground: secondary },
       { token: 'strong', fontStyle: 'bold' },
@@ -749,7 +750,9 @@ function lockHorizontalScroll(editor: monaco.editor.IStandaloneCodeEditor | null
     return;
   }
 
-  editor.setScrollLeft(0);
+  // Only when it moved: setting it stops a vertical scroll under way, such as
+  // the one that brings the caret back into sight while typing.
+  if (editor.getScrollLeft?.() !== 0) editor.setScrollLeft(0);
   const domNode = editor.getDomNode();
   const scrollable = domNode?.querySelector<HTMLElement>('.monaco-scrollable-element');
   if (scrollable) {

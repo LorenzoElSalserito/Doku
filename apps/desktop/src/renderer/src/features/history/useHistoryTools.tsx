@@ -12,6 +12,7 @@ import { useVaultRevision } from '../vault/useVault.js';
 import { useWorkspaceStore } from '../workspace/state/workspaceStore.js';
 import { HistoryView, type HistoryApi } from './HistoryView.js';
 import { TrashSection } from './TrashSection.js';
+import { trackWrite } from '../../leaving.js';
 
 interface HistoryToolsInput {
   /** Vault folder on disk; null without an open vault. */
@@ -147,11 +148,11 @@ export function useHistoryTools(input: HistoryToolsInput): HistoryTools {
         return false;
       }
       try {
-        const entry = await window.doku.vault.trashPut(path);
+        const entry = await trackWrite(window.doku.vault.trashPut(path));
         // Typed into one of its tabs meanwhile: put it back rather than close that tab on the edit.
         const edited = unsavedTab();
         if (edited) {
-          await window.doku.vault.trashRestore(entry.id).catch(() => undefined);
+          await trackWrite(window.doku.vault.trashRestore(entry.id)).catch(() => undefined);
           setTrashRevision((value) => value + 1);
           current.notify(fill(text.unsaved, { title: edited.document?.title ?? name }));
           return false;
@@ -173,7 +174,7 @@ export function useHistoryTools(input: HistoryToolsInput): HistoryTools {
     const { input: current, trashCopy: text } = live.current;
     const name = nameOf(entry.path);
     try {
-      const { path } = await window.doku.vault.trashRestore(entry.id);
+      const { path } = await trackWrite(window.doku.vault.trashRestore(entry.id));
       current.notify(path === entry.path ? fill(text.restored, { name }) : fill(text.restoredAs, { name, path }));
     } catch {
       current.notify(fill(text.failedRestore, { name }));
@@ -194,7 +195,7 @@ export function useHistoryTools(input: HistoryToolsInput): HistoryTools {
       });
       if (!ok) return;
       try {
-        await window.doku.vault.trashPurge(entry ? entry.id : null);
+        await trackWrite(window.doku.vault.trashPurge(entry ? entry.id : null));
       } catch {
         current.notify(text.failedDelete);
       }
@@ -214,7 +215,7 @@ export function useHistoryTools(input: HistoryToolsInput): HistoryTools {
         const { rewrites: tabs, copy: text } = live.current;
         const unsaved = tabs.unsavedAmong([path]);
         if (unsaved.length > 0) throw new HistoryNoteUnsavedError(fill(text.noteUnsaved, { title: unsaved[0]! }));
-        await window.doku.vault.historyRestore({ path, ref });
+        await trackWrite(window.doku.vault.historyRestore({ path, ref }));
         await tabs.reload([path]);
       },
       openAsNote: async (ref: HistoryVersionRef, time: number) => {
@@ -224,7 +225,7 @@ export function useHistoryTools(input: HistoryToolsInput): HistoryTools {
         for (let round = 1; round <= 20; round += 1) {
           const name = round === 1 ? base : `${base} ${round}`;
           try {
-            const created = await window.doku.vault.createEntry({ parent: folder, name, kind: 'markdown', content });
+            const created = await trackWrite(window.doku.vault.createEntry({ parent: folder, name, kind: 'markdown', content }));
             live.current.input.openHostFile(created.path);
             setShown(null);
             return `${name}.md`;

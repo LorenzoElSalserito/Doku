@@ -2,6 +2,7 @@ import { useCallback } from 'react';
 import { vaultErrorCodeOf, type TaskItem } from '@doku/application';
 import { setTaskLineDone, type TaskWorkflow } from '@doku/domain';
 import { useDict } from '../../i18n/I18nProvider.js';
+import { trackWrite } from '../../leaving.js';
 import { useLinkRewrites } from '../links/useLinkRewrites.js';
 import type { TaskListActions } from './TaskList.js';
 
@@ -63,7 +64,7 @@ export function useTaskActions({
         return;
       }
       try {
-        await window.doku.vault.setTask({ path, line, text: lineText, done });
+        await trackWrite(window.doku.vault.setTask({ path, line, text: lineText, done }));
         await rewrites.reload([path]);
       } catch (error) {
         notify(vaultErrorCodeOf(error) === 'stale-content' ? copy.stale : copy.failed);

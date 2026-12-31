@@ -82,6 +82,20 @@ function collapse(text: string): string {
   return NEEDS_COLLAPSE_RE.test(text) ? text.replace(/\s+/g, ' ').trim() : text.trim();
 }
 
+/**
+ * Front of a card: the block's lines without the card tag, joined with a
+ * space as in any paragraph; a line that ends with a hard break (`\`) keeps
+ * it, so a question can list its possible answers one under the other.
+ */
+function cardFront(lines: readonly string[]): string {
+  return lines
+    .map((line) => collapse(line.replace(CARD_TAG_RE, '$1')))
+    .filter((line) => line !== '' && line !== '\\')
+    .reduce((front, line) => (front === '' ? line : `${front}${front.endsWith('\\') ? '\n' : ' '}${line}`), '')
+    .replace(/\\$/, '')
+    .trim();
+}
+
 interface Planning {
   scheduled: string | null;
   deadline: string | null;
@@ -232,7 +246,7 @@ function buildBlock(raw: RawBlock, ctx: BuildContext): Block {
   }
   const tags = [...new Set(sink.tags.filter((t) => t !== ''))];
   let card: CardInfo | null = null;
-  if (tags.includes('card')) card = { front: collapse(blockText.replace(CARD_TAG_RE, '$1')) };
+  if (tags.includes('card')) card = { front: cardFront(all) };
   return {
     id,
     level: raw.level,

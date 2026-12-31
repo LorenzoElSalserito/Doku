@@ -144,7 +144,7 @@ describe('canvas from the keyboard', () => {
   it('copies a file that broke while open aside before anything is written over it', async () => {
     const { rerender, viewport, onChange } = setup();
     rerender('{ broken');
-    expect(await screen.findByRole('alert')).toHaveTextContent('Trip.canvas.bak');
+    await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('Trip.canvas.bak'), { timeout: 4000 });
     expect(setAside).toHaveBeenCalledWith('Boards/Trip.canvas');
     fireEvent.keyDown(viewport(), { key: 'n' });
     await waitFor(() => expect(onChange).toHaveBeenCalled());

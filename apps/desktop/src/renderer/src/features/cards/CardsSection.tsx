@@ -1,6 +1,7 @@
 import { cardCounts } from '@doku/domain';
 import { Button, ListRow } from '@doku/ui';
 import { useDict } from '../../i18n/I18nProvider.js';
+import { useEmptyText } from '../vault/indexReady.js';
 import type { CardsDataState } from './useCardsData.js';
 
 interface CardsSectionProps {
@@ -12,10 +13,11 @@ interface CardsSectionProps {
 /** The "Cards" section of the vault panel: what is due today, in all and for each tag. */
 export function CardsSection({ data, onReview }: CardsSectionProps) {
   const copy = useDict().cards;
+  const emptyText = useEmptyText();
   const { response, failed } = data;
   if (failed || (response && !response.ok)) return <p className="vault-cards__note">{copy.failed}</p>;
   if (!response) return null;
-  if (response.cards.length === 0) return <p className="vault-cards__note">{copy.none}</p>;
+  if (response.cards.length === 0) return <p className="vault-cards__note">{emptyText(copy.none)}</p>;
   const counts = cardCounts(response.cards, response.today);
   const format = (text: string, values: Record<string, string | number>) =>
     Object.entries(values).reduce((out, [key, value]) => out.replace(`{{${key}}}`, String(value)), text);

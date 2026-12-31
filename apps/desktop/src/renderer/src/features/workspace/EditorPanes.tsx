@@ -1,4 +1,4 @@
-import { lazy, Suspense, type CSSProperties, type MutableRefObject, type ReactNode } from 'react';
+import { lazy, Suspense, useEffect, type CSSProperties, type HTMLAttributes, type MutableRefObject, type ReactNode } from 'react';
 import { Card } from '@doku/ui';
 import type { DocumentSession } from '@doku/application';
 import { useDict } from '../../i18n/I18nProvider.js';
@@ -39,6 +39,27 @@ const MonacoEditor = lazy(async () => {
   }
 });
 
+/**
+ * The box the preview scrolls in. It listens to the wheel by itself: React's
+ * `onWheel` is passive, so it could not keep the browser from scrolling the
+ * preview while the split view scrolls it together with the text.
+ */
+function PreviewScroller({
+  scrollRef,
+  onWheel,
+  ...props
+}: Omit<HTMLAttributes<HTMLDivElement>, 'onWheel'> & {
+  scrollRef: MutableRefObject<HTMLDivElement | null>;
+  onWheel: (event: WheelEvent) => void;
+}) {
+  useEffect(() => {
+    const scroller = scrollRef.current;
+    scroller?.addEventListener('wheel', onWheel, { passive: false });
+    return () => scroller?.removeEventListener('wheel', onWheel);
+  }, [onWheel, scrollRef]);
+  return <div {...props} ref={scrollRef} className="workspace__preview-scroll" />;
+}
+
 interface EditorPanesProps {
   /** Formatting toolbar shown at the top of the card (quick actions). */
   toolbar?: ReactNode;
@@ -71,7 +92,7 @@ interface EditorPanesProps {
     scrollHeight: number;
     viewportHeight: number;
   }) => void;
-  onPreviewWheel: (event: React.WheelEvent<HTMLDivElement>) => void;
+  onPreviewWheel: (event: WheelEvent) => void;
   onMonacoReady: () => void;
   onMonacoError: (error: Error) => void;
   /** 0-based caret line in the editor (Properties pane). */
@@ -246,9 +267,8 @@ export function EditorPanes({
                   data-preview-inverted={viewMode === 'preview' ? previewInverted : undefined}
                   style={contentColorStyle}
                 >
-                  <div
-                    ref={previewScrollRef}
-                    className="workspace__preview-scroll"
+                  <PreviewScroller
+                    scrollRef={previewScrollRef}
                     onWheel={onPreviewWheel}
                     // In the full preview the scroller is a focusable
                     // region so arrow / page keys reach it natively too.
@@ -276,10 +296,11 @@ export function EditorPanes({
                         tasks={previewTasks}
                         queries={previewQueries}
                         cards={previewCards}
+                        theme={viewMode === 'preview' ? (previewInverted ? 'dark' : 'light') : undefined}
                       />
                       {previewAfter}
                     </div>
-                  </div>
+                  </PreviewScroller>
                   {viewMode === 'preview' ? <PreviewZoomBar zoom={zoom} /> : null}
                   {renderImmersiveToggle()}
                 </section>

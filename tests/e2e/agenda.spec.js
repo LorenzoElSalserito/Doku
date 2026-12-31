@@ -113,7 +113,15 @@ test.describe('agenda', () => {
       await expect(page.getByRole('tab', { name: /Other/ })).toHaveAttribute('aria-selected', 'true');
       await page.locator('.monaco-editor .view-line', { hasText: 'Elsewhere' }).click();
       await page.keyboard.press('End');
-      // Autosave runs for the active tab only: leaving at once keeps the edit unsaved.
+      // A tab is saved when it is left; a save that fails keeps the edit unsaved.
+      await run.app.evaluate(({ ipcMain }) => {
+        const handlers = ipcMain._invokeHandlers;
+        const save = handlers.get('documents:save');
+        handlers.set('documents:save', () => {
+          handlers.set('documents:save', save);
+          throw new Error('disk full');
+        });
+      });
       await page.keyboard.type(' now');
       await page.getByRole('tab', { name: /Release/ }).click();
       expect(await vault.read('Other.md')).toBe('- TODO Elsewhere\n');

@@ -10,13 +10,15 @@ const MAX_FILES = 200;
 
 interface ReplacePanelProps {
   plan: ReplacePlan | null;
+  /** The plan waits for the vault to be indexed. */
+  waiting: boolean;
   excluded: ReadonlySet<string>;
   copy: Dictionary['palette'];
   onToggle: (path: string) => void;
 }
 
-export function ReplacePanel({ plan, excluded, copy, onToggle }: ReplacePanelProps) {
-  if (!plan) return null;
+export function ReplacePanel({ plan, waiting, excluded, copy, onToggle }: ReplacePanelProps) {
+  if (!plan) return waiting ? <p className="palette__empty">{copy.indexing}</p> : null;
   if (plan.files.length === 0) return <p className="palette__empty">{copy.noResults}</p>;
   return (
     <ul className="palette__replace-list">

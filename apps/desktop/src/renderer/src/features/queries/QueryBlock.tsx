@@ -2,6 +2,7 @@ import { memo, useId, useState, type ReactNode } from 'react';
 import type { QueryErrorInfo, QueryShape } from '@doku/application';
 import { Icon, IconButton, type BootstrapIconName } from '@doku/ui';
 import { useDict, useI18n } from '../../i18n/I18nProvider.js';
+import { useEmptyText } from '../vault/indexReady.js';
 import { weekStartOf } from '../journal/dateLabels.js';
 import type { QueryTokenMeta } from './markdownItQueries.js';
 import { countLabel, errorMessage } from './printQueries.js';
@@ -63,6 +64,7 @@ function AdvancedQuery({ text }: { text: string }) {
 
 function RunQuery({ meta, syntax, host }: { meta: QueryTokenMeta; syntax: 'simple' | 'doku'; host: QueryHost }) {
   const copy = useDict().queries;
+  const emptyText = useEmptyText();
   const { language } = useI18n();
   const state = useQueryResult(syntax, meta.text, weekStartOf(language), host.revision);
   const [compact, setCompact] = useState(false);
@@ -74,7 +76,7 @@ function RunQuery({ meta, syntax, host }: { meta: QueryTokenMeta; syntax: 'simpl
   if (state.status === 'failed') body = <p className="query-block__status">{copy.failed}</p>;
   else if (!response) body = <p className="query-block__status">{copy.loading}</p>;
   else if (!response.ok) body = <QueryErrorPanel error={response.error} meta={meta} />;
-  else if (response.rows.length === 0) body = <p className="query-block__status">{copy.empty}</p>;
+  else if (response.rows.length === 0) body = <p className="query-block__status">{emptyText(copy.empty)}</p>;
   else {
     const props = { rows: response.rows, shape: response.query, actions: host.actions, root: host.root };
     switch (response.query.view) {

@@ -1,8 +1,11 @@
+const fs = require('node:fs/promises');
+const { join } = require('node:path');
 const { expect, test } = require('@playwright/test');
 const {
   cleanupDokuE2EContext,
   closeDokuApp,
   createDokuE2EContext,
+  createMarkdownFile,
   launchDokuApp,
   prepareDokuProfile,
   readLogEntries,
@@ -71,7 +74,7 @@ test.describe('startup logging', () => {
       context: {
         elapsedSinceProcessStartMs: expect.any(Number),
         rssBytes: expect.any(Number),
-        appDataDir: context.dataDir,
+        appDataDir: '<data>',
       },
     });
 
@@ -125,5 +128,36 @@ test.describe('startup logging', () => {
     await expect
       .poll(async () => (await readLogEntries(context)).map((entry) => entry.event))
       .toEqual(expect.arrayContaining(['app:before-quit']));
+  });
+
+  // The end of the log goes into the bug report.
+  test('says nothing about the documents of the person', async () => {
+    const path = await createMarkdownFile(context, 'Zeta private.md', '# Omega title\n\nSigma text\n\n![Theta](attachment:Theta.png)\n\n$x\\message{Loading the Lambda}$\n\n```mermaid\nvenn-beta\nset Delta\nset Gamma\nset Theta\nunion Delta,Gamma,Theta\n```\n');
+    const { app, page } = await launchDokuApp(context, path);
+    await expect(page.getByRole('tab', { name: 'Omega title' })).toBeVisible();
+    await expect(page.getByTestId('mermaid-renderer').locator('svg')).toBeVisible({ timeout: 20_000 });
+    await page.locator('.monaco-editor .view-lines').first().click();
+    await page.keyboard.press('Control+End');
+    await page.keyboard.type('Kappa');
+    await expect.poll(() => fs.readFile(path, 'utf-8')).toContain('Kappa');
+    await closeDokuApp(app);
+
+    // The second start restores the tab, whose id is the path of the file.
+    const again = await launchDokuApp(context);
+    await expect(again.page.getByRole('tab', { name: 'Omega title' })).toBeVisible();
+    await expect.poll(async () => (await readLogEntries(context)).filter((entry) => entry.event === 'renderer:workspace-ready').at(-1)?.context.activeTabId)
+      .toMatch(/^file:…\/[0-9a-f]{8}\.md$/);
+    await closeDokuApp(again.app);
+
+    // Written, so the save is in the log: only what it would say about the note is missing.
+    expect((await readLogEntries(context)).map((entry) => entry.event)).toContain('documents:saved');
+    const logsDir = join(context.dataDir, 'logs');
+    const logs = (await Promise.all((await fs.readdir(logsDir)).filter((name) => name.endsWith('.log')).map((name) => fs.readFile(join(logsDir, name), 'utf-8')))).join('\n');
+    expect(logs).not.toMatch(/Zeta|Omega|Sigma|Kappa|Theta|Lambda|Delta|Gamma/);
+    // The browser did name the picture that it does not load, and the formula and the diagram did write.
+    const said = (await readLogEntries(context)).filter((entry) => entry.event === 'renderer:console-message').map((entry) => entry.context.message);
+    expect(said).toContain('Loading the image');
+    expect(said.filter((message) => message === '…').length).toBeGreaterThanOrEqual(2);
+    expect(logs).not.toContain(context.rootDir);
   });
 });

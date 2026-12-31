@@ -5,6 +5,7 @@ import editorWorkerUrl from 'monaco-editor/esm/vs/editor/editor.worker?worker&ur
 import '@doku/ui';
 import './styles/app.css';
 import { BootstrapRoot } from './app/BootstrapRoot.js';
+import { uncaughtError } from './app/uncaughtError.js';
 
 function logRendererBootstrap(event: string, context?: Record<string, unknown>): void {
   void window.doku.system.logEvent(event, context);
@@ -12,23 +13,16 @@ function logRendererBootstrap(event: string, context?: Record<string, unknown>):
 
 window.addEventListener('error', (event) => {
   logRendererBootstrap('renderer-global-error', {
-    message: event.message,
+    // Without an error the browser itself wrote the message.
+    ...(event.error ? { error: uncaughtError(event.error) } : { message: event.message }),
     filename: event.filename,
     lineno: event.lineno,
     colno: event.colno,
-    error: event.error instanceof Error
-      ? { name: event.error.name, message: event.error.message, stack: event.error.stack }
-      : String(event.error),
   });
 });
 
 window.addEventListener('unhandledrejection', (event) => {
-  const reason = event.reason;
-  logRendererBootstrap('renderer-unhandled-rejection', {
-    reason: reason instanceof Error
-      ? { name: reason.name, message: reason.message, stack: reason.stack }
-      : String(reason),
-  });
+  logRendererBootstrap('renderer-unhandled-rejection', { reason: uncaughtError(event.reason) });
 });
 
 if (!window.doku.system.safeMode) {

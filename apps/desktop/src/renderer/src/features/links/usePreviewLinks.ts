@@ -1,11 +1,13 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import type { LinkResolution } from '@doku/application';
 import { blockRefText } from '@doku/domain';
 import { useDict } from '../../i18n/I18nProvider.js';
 import { extractLinkTargets, isPictureEmbed, linkKey, type WrittenLink } from './linkSyntax.js';
-import type { LinkStatus, PreviewLinks } from './previewLinks.js';
+import type { BlockReferences, LinkStatus, PreviewLinks } from './previewLinks.js';
+import type { BesideTarget } from './NoteBeside.js';
 import { invalidateLinkCompletion, type EditorLinkSource } from './monacoLinks.js';
 import { vaultTitle } from './vaultPaths.js';
+import { IndexReady } from '../vault/indexReady.js';
 import { toFileUrl } from '../workspace/fileUrl.js';
 
 export interface HoveredLink {
@@ -26,16 +28,33 @@ interface PreviewLinksInput {
   notify: (message: string | null) => void;
   /** Opens a resolved link to a PDF at its page (`#page=3&hl=id`); false when PDFs do not open. */
   openPdf?: (path: string, fragment: string | null) => boolean;
+  /** Shows a linked note beside the open one (Shift with the click). */
+  openBeside?: (target: BesideTarget) => void;
+  blockReferences?: BlockReferences;
+  /** For the component that provides `IndexReady` itself; the others read it from there. */
+  indexReady?: boolean;
 }
 
 const RESOLVE_DELAY_MS = 250;
 
 /**
  * Owns: where every link of the open note goes (asked to the index after a
- * short pause in typing, and again when the vault changes), what a click on
+ * short pause in typing, and again when the vault changes or its index is
+ * complete), what a click on
  * a link does, and which link is hovered (PLAN K2.3).
  */
-export function usePreviewLinks({ vaultRoot, notePath, content, openNote, createNote, notify, openPdf }: PreviewLinksInput): {
+export function usePreviewLinks({
+  vaultRoot,
+  notePath,
+  content,
+  openNote,
+  createNote,
+  notify,
+  openPdf,
+  openBeside,
+  blockReferences,
+  indexReady,
+}: PreviewLinksInput): {
   links: PreviewLinks | undefined;
   editorLinks: EditorLinkSource | null;
   hovered: HoveredLink | null;
@@ -48,6 +67,8 @@ export function usePreviewLinks({ vaultRoot, notePath, content, openNote, create
   const [vaultRevision, setVaultRevision] = useState(0);
   const [blockTexts, setBlockTexts] = useState<ReadonlyMap<string, string>>(new Map());
   const request = useRef(0);
+  const around = useContext(IndexReady);
+  const ready = indexReady ?? around;
 
   useEffect(() => {
     if (!notePath) return undefined;
@@ -75,13 +96,22 @@ export function usePreviewLinks({ vaultRoot, notePath, content, openNote, create
         .then((answers) => {
           if (id !== request.current) return;
           const map = new Map<string, LinkResolution>();
-          targets.forEach((target, index) => map.set(linkKey(target.kind, target.target), answers[index]!));
+          targets.forEach((target, index) => {
+            const answer = answers[index]!;
+            // Not in the index yet is not missing: the link stays pending until the index is complete.
+            if (ready || answer.status !== 'missing') map.set(linkKey(target.kind, target.target), answer);
+          });
           setResolutions(map);
         })
         .catch(() => undefined);
     }, RESOLVE_DELAY_MS);
     return () => window.clearTimeout(timer);
-  }, [content, notePath, vaultRevision]);
+  }, [content, notePath, ready, vaultRevision]);
+
+  // The completion of `[[` keeps a list for a while: the one of an incomplete index is no longer good.
+  useEffect(() => {
+    if (ready) invalidateLinkCompletion();
+  }, [ready]);
 
   // Text of each resolved `((id))`, shown after the reference in the editor.
   useEffect(() => {
@@ -112,15 +142,17 @@ export function usePreviewLinks({ vaultRoot, notePath, content, openNote, create
     [resolutions],
   );
 
-  const activate = useCallback(
-    (link: WrittenLink) => {
-      const resolution = resolutionOf(link);
-      if (!resolution) return;
+  const follow = useCallback(
+    (link: WrittenLink, resolution: LinkResolution, options?: { newPane: boolean }) => {
       if (resolution.status === 'resolved') {
         if (/\.pdf$/i.test(resolution.path) && openPdf?.(resolution.path, link.heading)) return;
-        openNote(resolution.path);
+        if (options?.newPane && openBeside && isMarkdownNote(resolution.path)) {
+          openBeside({ path: resolution.path, heading: link.heading, blockId: link.blockId });
+        } else openNote(resolution.path);
       } else if (resolution.status === 'ambiguous') {
         notify(copy.ambiguous.replace('{{list}}', resolution.candidates.map(vaultTitleWithFolder).join(', ')));
+      } else if (!ready) {
+        notify(dict.palette.indexing);
       } else if (/\.pdf$/i.test(link.target)) {
         // A missing PDF is not a note to create.
         notify(dict.pdf.missing.replace('{{name}}', link.target));
@@ -131,7 +163,22 @@ export function usePreviewLinks({ vaultRoot, notePath, content, openNote, create
         void createNote(link.target);
       }
     },
-    [copy.ambiguous, copy.missingPicture, createNote, dict.pdf.missing, notify, openNote, openPdf, resolutionOf],
+    [copy.ambiguous, copy.missingPicture, createNote, dict.palette.indexing, dict.pdf.missing, notify, openBeside, openNote, openPdf, ready],
+  );
+
+  const activate = useCallback(
+    (link: WrittenLink, options?: { newPane: boolean }) => {
+      const known = resolutionOf(link);
+      if (known) follow(link, known, options);
+      else if (notePath) {
+        // A click before the pause in typing is over: the index answers for this link alone.
+        void window.doku.index
+          .resolveLinks({ from: notePath, links: [{ kind: link.kind, target: link.target }] })
+          .then(([answer]) => answer && follow(link, answer, options))
+          .catch(() => undefined);
+      }
+    },
+    [follow, notePath, resolutionOf],
   );
 
   const hover = useCallback(
@@ -154,6 +201,7 @@ export function usePreviewLinks({ vaultRoot, notePath, content, openNote, create
             activate,
             hover,
             labels: { missing: copy.missingNote, pdfPage: dict.pdf.pageAria },
+            ...(blockReferences ? { blockReferences } : {}),
             ...(vaultRoot
               ? {
                   picture: (link: Pick<WrittenLink, 'kind' | 'target'>) => {
@@ -167,7 +215,7 @@ export function usePreviewLinks({ vaultRoot, notePath, content, openNote, create
               : {}),
           }
         : undefined,
-    [activate, copy.missingNote, dict.pdf.pageAria, hover, notePath, resolutionOf, vaultRoot],
+    [activate, blockReferences, copy.missingNote, dict.pdf.pageAria, hover, notePath, resolutionOf, vaultRoot],
   );
 
   const editorLinks = useMemo<EditorLinkSource | null>(
@@ -191,6 +239,9 @@ export function usePreviewLinks({ vaultRoot, notePath, content, openNote, create
 
   return { links, editorLinks, hovered: notePath ? hovered : null, resolutions };
 }
+
+/** A canvas is resolved too, but only a note can be read beside another. */
+const isMarkdownNote = (path: string) => /\.(md|markdown|mdown)$/i.test(path);
 
 function vaultTitleWithFolder(path: string): string {
   const slash = path.lastIndexOf('/');

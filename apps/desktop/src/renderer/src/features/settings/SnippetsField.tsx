@@ -178,6 +178,7 @@ function SnippetCard({
             maxLength={120}
             placeholder={copy.namePlaceholder}
             onChange={(event) => setName(event.target.value)}
+            data-draft
             onBlur={commitName}
             onKeyDown={(event) => {
               if (event.key === 'Enter') event.currentTarget.blur();
@@ -245,6 +246,7 @@ function SnippetCard({
           spellCheck={false}
           aria-describedby={`${baseId}-hint`}
           onChange={(event) => setBody(event.target.value)}
+          data-draft
           onBlur={commitBody}
         />
         <span id={`${baseId}-hint`} className="settings-field__hint">

@@ -2,7 +2,9 @@ import { useId, useMemo, useState } from 'react';
 import { Icon, IconButton, SegmentedControl } from '@doku/ui';
 import type { TaskItem } from '@doku/application';
 import { buildAgenda, type AgendaBucket, type AgendaGrouping, type IsoDate } from '@doku/domain';
+import { countText } from '../../i18n/countText.js';
 import { useDict, useI18n } from '../../i18n/I18nProvider.js';
+import { useEmptyText } from '../vault/indexReady.js';
 import { useOverlayView } from './useOverlayView.js';
 import { TaskList, noteLabel, type TaskListActions } from './TaskList.js';
 
@@ -33,6 +35,7 @@ let lastGrouping: AgendaGrouping = 'none';
 export function AgendaView({ tasks, failed, today, actions, onClose }: AgendaViewProps) {
   const dict = useDict();
   const copy = dict.agenda;
+  const emptyText = useEmptyText();
   const { language } = useI18n();
   const [grouping, setGrouping] = useState<AgendaGrouping>(lastGrouping);
   const headingId = useId();
@@ -67,7 +70,7 @@ export function AgendaView({ tasks, failed, today, actions, onClose }: AgendaVie
         </div>
         <div className="overlay-page__toolbar">
           {tasks ? (
-            <p className="overlay-page__summary">{copy.summary.replace('{{count}}', format.format(tasks.length))}</p>
+            <p className="overlay-page__summary">{countText(copy.summaryOne, copy.summary, tasks.length, language)}</p>
           ) : null}
           <div className="agenda__grouping">
             <span className="agenda__grouping-label" aria-hidden="true">
@@ -95,7 +98,7 @@ export function AgendaView({ tasks, failed, today, actions, onClose }: AgendaVie
         ) : tasks === null ? (
           <p className="workspace__panel-meta">{copy.loading}</p>
         ) : sections.length === 0 ? (
-          <p className="overlay-page__empty">{copy.empty}</p>
+          <p className="overlay-page__empty">{emptyText(copy.empty)}</p>
         ) : (
           sections.map((section) => (
             <section

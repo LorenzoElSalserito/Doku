@@ -5,6 +5,8 @@ import './components/styles.css';
 export { ThemeProvider, quoteFontFamily, useTheme } from './theme/ThemeProvider.js';
 export { customThemeAdjustments, customThemeVariables } from './theme/accessibleTheme.js';
 export type { ThemeAdjustment } from './theme/accessibleTheme.js';
+export { DOCUMENT_PAGES, contentColorVariables, contentPalette } from './theme/contentColors.js';
+export type { ContentPalette, DocumentPage } from './theme/contentColors.js';
 export type { ThemePreference, ResolvedTheme, CustomTheme } from './theme/ThemeProvider.js';
 export { Button } from './components/Button.js';
 export type { ButtonProps, ButtonVariant, ButtonSize } from './components/Button.js';

@@ -89,6 +89,9 @@ export function useDocumentOpening(
       await onUpdate({ launcher: result.launcher });
       const nextTabId = resolveDocumentTabId(result.document);
       setTabs((current) => {
+        const open = current.find((tab) => tab.id === nextTabId && tab.id !== tabId)?.document;
+        // Already open with text not saved yet: that tab is the one to keep.
+        if (open && open.content !== open.savedContent) return current.filter((tab) => tab.id !== tabId);
         const withoutDuplicate = current.filter((tab) => tab.id === tabId || tab.id !== nextTabId);
 
         return withoutDuplicate.map((tab) =>

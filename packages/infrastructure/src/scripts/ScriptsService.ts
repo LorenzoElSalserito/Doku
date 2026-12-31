@@ -46,6 +46,10 @@ export interface ScriptVault {
   root(): Promise<string | null>;
   scripts(): Promise<{ file: string; source: string | null; size: number }[]>;
   notes(): Promise<{ path: string; title: string }[]>;
+  /** Whether the vault is fully indexed: a list or a query answered before would leave notes out. */
+  indexed?(): Promise<boolean>;
+  /** Calls back every time a vault becomes fully indexed; returns how to stop. */
+  onIndexed?(listener: () => void): () => void;
   read(path: string): Promise<string>;
   /** The note a write to `path` would change (normalized), whether it exists; refuses what may not be written. */
   target(path: string): Promise<{ path: string; exists: boolean }>;
@@ -106,8 +110,16 @@ export class ScriptsService {
   private readonly active = new Set<string>();
   private activity: ScriptActivity[] = [];
   private work: Promise<unknown> = Promise.resolve();
+  /** The last configuration asked for: applied again when the vault is fully indexed. */
+  private request: ScriptsConfigureRequest | null = null;
+  /** Set once a configuration found the vault still being indexed. */
+  private stopWaiting: (() => void) | null = null;
+  /** `vault:opened` has still to be sent for this vault. */
+  private opening = false;
+  /** The scripts that already heard it. */
+  private readonly heard = new Set<string>();
   /** What the invocation running now has used: questions (and whether one got a no), messages, log lines. */
-  private turn = { asks: 0, refused: false, notices: 0, console: 0 };
+  private turn = { asks: 0, refused: false, notices: 0, console: 0, early: false };
   /** A script is running: what it changes reaches the window once, when it returns (no flood of updates). */
   private invoking = false;
   private stale = false;
@@ -130,13 +142,16 @@ export class ScriptsService {
 
   /** The scripts of the vault at `request.root` this window allows run; the rest stop. */
   configure(request: ScriptsConfigureRequest): Promise<ScriptsState> {
+    // A script that failed is started again once, not at every new index.
+    this.request = { ...request, retry: [] };
     return this.serially(async () => {
       this.locale = request.locale ?? 'en';
       const open = await this.vault.root();
       const asked = request.root === null ? null : await fs.realpath(request.root).catch(() => null);
       const root = asked !== null && asked === open ? open : null;
-      const opened = root !== null && root !== this.root;
       if (root !== this.root) {
+        this.opening = root !== null;
+        this.heard.clear();
         // Another vault: nothing of the last one (states, errors, writes) carries over.
         await this.unloadAll();
         this.infos = [];
@@ -177,6 +192,12 @@ export class ScriptsService {
         const info = this.info(file);
         if (!info || info.status !== 'running' || info.hash !== hash) await this.unload(file);
       }
+      // A script may list the notes as soon as it starts: it starts when the list is whole.
+      const wait = () => {
+        for (const info of infos) if (info.status === 'running' && !this.loaded.has(info.file)) info.status = 'waiting';
+        return this.publish();
+      };
+      if (await this.indexing()) return wait();
       for (const info of infos) {
         if (info.status !== 'running' || this.loaded.has(info.file)) continue;
         const source = files.find((entry) => entry.file === info.file)?.source ?? '';
@@ -185,6 +206,12 @@ export class ScriptsService {
         const failure = await this.invoke(() => this.engine.load(info.file, source));
         if (failure) {
           this.active.delete(info.file);
+          // The vault was closed or opened again while it started: not its fault.
+          if (this.turn.early) {
+            await this.unload(info.file);
+            await this.configureAgain();
+            return wait();
+          }
           this.fail(info, failure);
         } else {
           this.loaded.set(info.file, info.hash);
@@ -192,14 +219,45 @@ export class ScriptsService {
         }
       }
       // The window gets the scripts' state first; the event runs after, like any other.
-      if (opened) void this.serially(() => this.dispatch('vault:opened', { name: basename(root) })).catch(() => undefined);
+      if (this.opening) void this.serially(() => this.announce(root)).catch(() => undefined);
+      this.opening = false;
       return this.publish();
     });
   }
 
+  private async announce(root: string): Promise<void> {
+    if (this.root !== root) return;
+    // A vault opened again meanwhile: who has not heard it yet hears it when the new index is complete.
+    if (!(await this.indexing()) && !(await this.dispatch('vault:opened', { name: basename(root) }, this.heard))) return;
+    this.opening = true;
+    await this.configureAgain();
+  }
+
+  /** Applies the last configuration again: when the vault is fully indexed, or now if it already is. */
+  private async configureAgain(): Promise<void> {
+    this.listen();
+    if (!(await this.indexing())) this.applyRequest();
+  }
+
+  private applyRequest(): void {
+    if (this.request) void this.configure(this.request).catch(() => undefined);
+  }
+
+  private listen(): void {
+    this.stopWaiting ??= this.vault.onIndexed?.(() => this.applyRequest()) ?? null;
+  }
+
+  /** Whether the vault is still being indexed: then the configuration is applied again when it is done. */
+  private async indexing(): Promise<boolean> {
+    if ((await this.vault.indexed?.()) !== false) return false;
+    this.listen();
+    // It may have finished before anyone listened.
+    return (await this.vault.indexed?.()) === false;
+  }
+
   /** An event the window saw (a note saved, a journal created). */
   emit(request: ScriptEmitRequest): Promise<void> {
-    return this.serially(() => this.dispatch(request.event, request.payload));
+    return this.serially(async () => void (await this.dispatch(request.event, request.payload)));
   }
 
   /** Runs a command a script registered. */
@@ -214,16 +272,25 @@ export class ScriptsService {
   }
 
   async dispose(): Promise<void> {
+    this.stopWaiting?.();
     await this.work.catch(() => undefined);
     this.loaded.clear();
     this.active.clear();
     await this.engine.dispose();
   }
 
-  private async dispatch(event: string, payload: unknown): Promise<void> {
+  /** With `heard`, only to the scripts not in it, and answers whether one could not take it because the vault was not ready. */
+  private async dispatch(event: string, payload: unknown, heard?: Set<string>): Promise<boolean> {
     let failed = false;
+    let missed = false;
     for (const file of [...this.loaded.keys()]) {
+      if (heard?.has(file)) continue;
       const failure = await this.invoke(() => this.engine.event(file, event, payload));
+      if (heard && failure && this.turn.early) {
+        missed = true;
+        continue;
+      }
+      heard?.add(file);
       const info = this.info(file);
       if (failure && info) {
         this.fail(info, failure);
@@ -231,6 +298,7 @@ export class ScriptsService {
       }
     }
     if (failed || this.stale) this.publish();
+    return missed;
   }
 
   /** Records a failure, tells the window; a script out of memory is stopped (its engine is spent). */
@@ -283,7 +351,7 @@ export class ScriptsService {
 
   /** One invocation of a script (load, command, event): its own budgets, its changes sent at the end. */
   private async invoke<T>(call: () => Promise<T>): Promise<T> {
-    this.turn = { asks: 0, refused: false, notices: 0, console: 0 };
+    this.turn = { asks: 0, refused: false, notices: 0, console: 0, early: false };
     this.invoking = true;
     try {
       return await call();
@@ -308,6 +376,28 @@ export class ScriptsService {
     return new PersonWait(answer, Date.now() - started);
   }
 
+  /** A command may still run after its vault was closed: it neither reads nor writes in the next one. */
+  private async needsItsVault(waited = 0): Promise<void> {
+    if ((await this.vault.root()) === this.root) return;
+    this.turn.early = true;
+    throw new ScriptHostError('another vault is open', waited);
+  }
+
+  /** What `read` finds in a complete index: checked after it too, since the vault may be opened again in between. */
+  private async fromWholeIndex<T>(read: () => Promise<T>): Promise<T> {
+    await this.needsWholeIndex();
+    const found = await read();
+    await this.needsWholeIndex();
+    return found;
+  }
+
+  /** Refuses a list or a query the index would answer in part: a script that writes in every note must not skip some. */
+  private async needsWholeIndex(): Promise<void> {
+    if ((await this.vault.indexed?.()) !== false) return;
+    this.turn.early = true;
+    throw new ScriptHostError('the vault is still being indexed: try again in a moment');
+  }
+
   /** Whether a message of this invocation is still shown (a few at most). */
   private notice(): boolean {
     return ++this.turn.notices <= MAX_SCRIPT_NOTICES;
@@ -324,11 +414,12 @@ export class ScriptsService {
     const info = this.info(file);
     if (!info || !this.active.has(file)) throw new ScriptHostError('the script is not running');
     try {
+      if (/^(vault|notes|index|templates)\./.test(name)) await this.needsItsVault();
       return await this.answerFor(info, name, args);
     } catch (error) {
       if (error instanceof ScriptHostError) throw error;
       if (error instanceof VaultError) throw new ScriptHostError(VAULT_REFUSALS[error.code] ?? 'the vault refused the call');
-      this.logger?.warn('scripts:call-failed', { file, name });
+      this.logger?.warn('scripts:call-failed', { file, call: name });
       throw new ScriptHostError('the call failed');
     }
   }
@@ -342,13 +433,13 @@ export class ScriptsService {
     };
     switch (name) {
       case 'vault.list':
-        return this.vault.notes();
+        return this.fromWholeIndex(() => this.vault.notes());
       case 'notes.read':
         return this.vault.read(text(0, 'path', 4096));
       case 'notes.write':
         return this.write(info, text(0, 'path', 4096), text(1, 'text'));
       case 'index.query':
-        return this.vault.query(text(0, 'query', 20_000));
+        return this.fromWholeIndex(() => this.vault.query(text(0, 'query', 20_000)));
       case 'ui.notify': {
         const message = text(0, 'message', 100_000).slice(0, MAX_SCRIPT_LABEL_LENGTH);
         if (this.notice()) this.ui.notify(info.file, message);
@@ -400,9 +491,11 @@ export class ScriptsService {
       waited = await this.ask(() => this.ui.confirmWrite(info.file, path, !exists), (yes) => yes);
       if (!waited.value) throw new ScriptHostError('the write was not allowed', waited.ms);
     }
+    // The person may have taken their time to answer.
+    await this.needsItsVault(waited?.ms);
     await this.vault.write(path, content);
     this.activity = [{ time: Date.now(), file: info.file, path }, ...this.activity].slice(0, SCRIPT_LOG_LENGTH);
-    this.logger?.info('scripts:write', { file: info.file, path, length: content.length });
+    this.logger?.info('scripts:write', { file: info.file, length: content.length });
     this.changed();
     return waited && new PersonWait(null, waited.ms);
   }

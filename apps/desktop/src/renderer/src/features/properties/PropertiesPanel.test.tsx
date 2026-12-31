@@ -95,6 +95,23 @@ describe('PropertiesPanel', () => {
     expect(onOpenLink).toHaveBeenCalledWith('Ada');
   });
 
+  it('Escape gives back the value a field had, and writes nothing', () => {
+    const { onChange } = setup();
+    const status = screen.getByRole('combobox', { name: 'status' });
+    status.focus();
+    fireEvent.change(status, { target: { value: 'half typ' } });
+    fireEvent.keyDown(status, { key: 'Escape' });
+    expect(status).toHaveProperty('value', 'open');
+
+    const add = within(row('tags')).getByRole('textbox', { name: 'Add a value to tags' });
+    add.focus();
+    fireEvent.change(add, { target: { value: 'urg' } });
+    fireEvent.keyDown(add, { key: 'Escape' });
+    expect(add).toHaveProperty('value', '');
+    expect(document.activeElement).toBe(document.body);
+    expect(onChange).not.toHaveBeenCalled();
+  });
+
   it('flags a value outside the schema with a text tooltip', () => {
     setup({ content: NOTE.replace('status: open', 'status: blocked') });
     expect(within(row('status')).getByRole('img', { name: 'Not an allowed value. Allowed: open, closed.' })).toBeTruthy();

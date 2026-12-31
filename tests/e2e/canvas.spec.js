@@ -97,7 +97,7 @@ test.describe('canvas', () => {
       await page.mouse.down();
       await page.mouse.move(note.x + note.width / 2, note.y + note.height / 2, { steps: 12 });
       await page.mouse.up();
-      await expect(canvas).toHaveAccessibleName('Canvas Board: 2 cards and 1 connections.');
+      await expect(canvas).toHaveAccessibleName('Canvas Board: 2 cards and 1 connection.');
 
       await expect
         .poll(async () => {
@@ -124,7 +124,7 @@ test.describe('canvas', () => {
     try {
       const { page } = run;
       await leftPanel(page).getByRole('treeitem', { name: /^Board\.canvas/ }).click();
-      await expect(board(page)).toHaveAccessibleName('Canvas Board: 2 cards and 1 connections.');
+      await expect(board(page)).toHaveAccessibleName('Canvas Board: 2 cards and 1 connection.');
       await expect(page.locator('.canvas-node').filter({ hasText: 'MARK_IDEA' })).toBeVisible();
     } finally {
       await closeDokuApp(run.app);
@@ -145,7 +145,7 @@ test.describe('canvas', () => {
       await expect(figure).toBeVisible();
       expect(await figure.evaluate((element) => element.querySelector('svg')?.textContent ?? '')).toContain('MARK_CARD');
       await page.getByRole('button', { name: 'From Trip' }).click();
-      await expect(board(page)).toHaveAccessibleName('Canvas Trip: 3 cards and 1 connections.');
+      await expect(board(page)).toHaveAccessibleName('Canvas Trip: 3 cards and 1 connection.');
       await page.getByRole('tab', { name: /Embed/ }).click();
 
       await page.getByRole('button', { name: 'Export' }).click();
@@ -177,6 +177,55 @@ test.describe('canvas', () => {
     }
   });
 
+  test('a canvas and a PDF that another program adds, changes or removes follow by themselves', async () => {
+    test.setTimeout(120_000);
+    const vault = await prepareLinksVault(context, { defaultMarkdownAppPrompt: { dismissed: true, shown: true } });
+    const run = await launchDokuApp(context, vault.notePath('Home.md'));
+    try {
+      const { page } = run;
+      await waitForIndex(page);
+      const file = (name) => leftPanel(page).getByRole('treeitem', { name, exact: true });
+      await vault.write('Paper.pdf', '%PDF-1.4');
+      await expect(file('Paper.pdf')).toBeVisible();
+      await fs.rm(vault.notePath('Paper.pdf'));
+      await expect(file('Paper.pdf')).toHaveCount(0);
+
+      await vault.write('Trip.canvas', JSON.stringify({ nodes: TRIP.nodes, edges: [] }));
+      await file('Trip.canvas').click();
+      await expect(board(page)).toHaveAccessibleName('Canvas Trip: 3 cards and 0 connections.');
+      // Saved through a temporary copy, as many programs do, and then in place: both are heard.
+      await vault.write('Trip.canvas.tmp', JSON.stringify(TRIP));
+      await fs.rename(vault.notePath('Trip.canvas.tmp'), vault.notePath('Trip.canvas'));
+      await expect(board(page)).toHaveAccessibleName('Canvas Trip: 3 cards and 1 connection.');
+      await vault.write('Trip.canvas', JSON.stringify({ nodes: TRIP.nodes.slice(1), edges: TRIP.edges }));
+      await expect(board(page)).toHaveAccessibleName('Canvas Trip: 2 cards and 1 connection.');
+
+      // A card being written stays, whatever version arrives meanwhile.
+      await board(page).press('n');
+      await page.getByRole('textbox', { name: 'Card text' }).fill('MARK_TYPING');
+      await expect.poll(() => vault.read('Trip.canvas')).toContain('MARK_TYPING');
+      await vault.write('Trip.canvas', JSON.stringify(TRIP));
+      await expect(board(page)).toHaveAccessibleName('Canvas Trip: 4 cards and 1 connection.');
+      await expect(page.getByRole('textbox', { name: 'Card text' })).toHaveValue('MARK_TYPING');
+      await expect.poll(() => vault.read('Trip.canvas')).toContain('MARK_TYPING');
+
+      // Another tab comes to the front while the other program is halfway through writing.
+      const half = JSON.stringify(TRIP).slice(0, 90);
+      await vault.write('Trip.canvas', half);
+      await expect(page.getByRole('button', { name: 'Add card' })).toBeDisabled();
+      await page.getByRole('textbox', { name: 'Card text' }).fill('MARK_LEAVING');
+      await page.getByRole('tab', { name: /Home/ }).click();
+      await expect(board(page)).toHaveCount(0);
+      await expect.poll(() => vault.read('Trip.canvas')).toContain('MARK_LEAVING');
+      expect((await readCanvas(vault, 'Trip.canvas')).nodes).toHaveLength(4);
+      expect(await vault.read('Trip.canvas.bak')).toBe(half);
+      await page.getByRole('tab', { name: /Trip/ }).click();
+      await expect(board(page)).toHaveAccessibleName('Canvas Trip: 4 cards and 1 connection.');
+    } finally {
+      await closeDokuApp(run.app);
+    }
+  });
+
   test('a canvas saves as PNG and SVG, and a broken file is kept aside', async () => {
     test.setTimeout(120_000);
     const vault = await prepareLinksVault(context, { defaultMarkdownAppPrompt: { dismissed: true, shown: true } });
@@ -186,7 +235,7 @@ test.describe('canvas', () => {
     try {
       const { page } = run;
       await leftPanel(page).getByRole('treeitem', { name: /^Trip\.canvas/ }).click();
-      await expect(board(page)).toHaveAccessibleName('Canvas Trip: 3 cards and 1 connections.');
+      await expect(board(page)).toHaveAccessibleName('Canvas Trip: 3 cards and 1 connection.');
 
       const pngPath = join(context.rootDir, 'trip.png');
       await stubSaveDialog(run.app, pngPath);

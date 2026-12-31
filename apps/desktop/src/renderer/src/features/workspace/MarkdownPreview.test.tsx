@@ -33,6 +33,26 @@ describe('MarkdownPreview', () => {
     expect(within(table).getByRole('cell', { name: 'Blocked' })).toBeInTheDocument();
   });
 
+  it('draws formulas in the text, in tables and on their own line', () => {
+    const { container } = render(
+      <MarkdownPreview
+        emptyLabel="Empty"
+        content={'## Energia $E$\n\nVale $E = mc^2$, costa \\$5.\n\n$$\n\\frac{a}{b}\n$$\n\n| f |\n| - |\n| $x^2$ |\n\n$\\nope{$'}
+      />,
+    );
+
+    expect(container.querySelectorAll('.markdown-preview__math--inline .katex')).toHaveLength(3);
+    expect(container.querySelector('.markdown-preview__math-block .katex-display')).not.toBeNull();
+    expect(container.querySelector('td .katex')).not.toBeNull();
+    expect(container.querySelector('h2')?.id).toBe('energia-e');
+    expect(container.textContent).toContain('costa $5.');
+    // A formula KaTeX cannot read stays as written, with no parser message in a tooltip.
+    const unread = container.querySelector('code.markdown-preview__math-source');
+    expect(unread?.textContent).toBe('$\\nope{$');
+    expect(container.querySelector('.katex-error')).toBeNull();
+    expect(container.querySelector('.markdown-preview [title]')).toBeNull();
+  });
+
   it('nests lists, keeps ordered numbering and renders task boxes and footnotes', () => {
     const { container } = render(
       <MarkdownPreview

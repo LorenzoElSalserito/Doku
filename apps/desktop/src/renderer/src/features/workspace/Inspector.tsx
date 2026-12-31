@@ -4,7 +4,7 @@
  * panes a tab strip of icons appears on top (WAI-ARIA tabs, arrows move,
  * the choice is remembered); with one pane the rail shows it directly.
  */
-import { useState, type KeyboardEvent, type ReactNode } from 'react';
+import { useCallback, useMemo, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { Icon, Rail, useTooltip, type BootstrapIconName } from '@doku/ui';
 
 export interface InspectorPane {
@@ -12,6 +12,8 @@ export interface InspectorPane {
   label: string;
   icon: BootstrapIconName;
   content: ReactNode;
+  /** Gone at the next start: choosing it is not remembered. */
+  transient?: boolean;
 }
 
 const STORAGE_KEY = 'doku.inspector.pane';
@@ -24,19 +26,33 @@ function readPane(): string | null {
   }
 }
 
-export function Inspector({ label, panes }: { label: string; panes: InspectorPane[] }) {
-  const [selected, setSelected] = useState<string | null>(readPane);
-  const active = panes.find((pane) => pane.id === selected) ?? panes[0];
-  if (!active) return null;
+export interface InspectorSelection {
+  selected: string | null;
+  /** `remember: false` for a pane that is not there at the next start. */
+  select: (id: string, options?: { remember: boolean }) => void;
+}
 
-  const select = (id: string) => {
+/** The chosen pane, for who opens one from outside the Inspector. */
+export function useInspectorSelection(): InspectorSelection {
+  const [selected, setSelected] = useState<string | null>(readPane);
+  const select = useCallback<InspectorSelection['select']>((id, { remember } = { remember: true }) => {
     setSelected(id);
+    if (!remember) return;
     try {
       window.localStorage.setItem(STORAGE_KEY, id);
     } catch {
       // Storage unavailable: the choice lasts for this session only.
     }
-  };
+  }, []);
+  return useMemo(() => ({ selected, select }), [select, selected]);
+}
+
+export function Inspector({ label, panes, selection }: { label: string; panes: InspectorPane[]; selection?: InspectorSelection }) {
+  const own = useInspectorSelection();
+  const { selected, select } = selection ?? own;
+  const active = panes.find((pane) => pane.id === selected) ?? panes[0];
+  if (!active) return null;
+  const choose = (pane: InspectorPane) => select(pane.id, { remember: !pane.transient });
 
   const handleKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     const index = panes.indexOf(active);
@@ -50,7 +66,7 @@ export function Inspector({ label, panes }: { label: string; panes: InspectorPan
     const next = targets[event.key];
     if (next === undefined) return;
     event.preventDefault();
-    select(panes[next]!.id);
+    choose(panes[next]!);
     event.currentTarget
       .querySelector<HTMLButtonElement>(`[data-pane="${panes[next]!.id}"]`)
       ?.focus();
@@ -66,7 +82,7 @@ export function Inspector({ label, panes }: { label: string; panes: InspectorPan
           onKeyDown={handleKeyDown}
         >
           {panes.map((pane) => (
-            <InspectorTab key={pane.id} pane={pane} selected={pane === active} onSelect={select} />
+            <InspectorTab key={pane.id} pane={pane} selected={pane === active} onSelect={choose} />
           ))}
         </div>
       )}
@@ -89,7 +105,7 @@ function InspectorTab({
 }: {
   pane: InspectorPane;
   selected: boolean;
-  onSelect: (id: string) => void;
+  onSelect: (pane: InspectorPane) => void;
 }) {
   const tooltip = useTooltip(pane.label);
   return (
@@ -104,7 +120,7 @@ function InspectorTab({
         aria-selected={selected}
         aria-controls={`inspector-pane-${pane.id}`}
         tabIndex={selected ? 0 : -1}
-        onClick={() => onSelect(pane.id)}
+        onClick={() => onSelect(pane)}
         {...tooltip.triggerProps}
       >
         <Icon name={pane.icon} size={16} />

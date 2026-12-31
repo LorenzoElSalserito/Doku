@@ -2,6 +2,7 @@ import { useEffect, type MutableRefObject } from 'react';
 import type { DocumentSession, Settings, SettingsPatch } from '@doku/application';
 import type { Dictionary } from '../../../i18n/keys.js';
 import { useWorkspaceStore } from '../state/workspaceStore.js';
+import type { WorkspaceDocumentTab } from '../workspaceTypes.js';
 import {
   createDraftDocumentId,
   logWorkspaceEvent,
@@ -41,7 +42,8 @@ export function useDocumentLoader(
       return undefined;
     }
 
-    let cancelled = false;
+    // A newer request came: this one still fills the tab it opened, and says nothing.
+    let superseded = false;
     const requestedDraftId = draftRequestId ?? createDraftDocumentId();
     const requestedTabId = activeSummary
       ? resolveSummaryTabId(activeSummary)
@@ -50,9 +52,7 @@ export function useDocumentLoader(
     const existingTab = tabsRef.current.find((tab) => tab.id === requestedTabId);
     if (existingTab?.loadState === 'ready') {
       setActiveTabId(requestedTabId);
-      return () => {
-        cancelled = true;
-      };
+      return undefined;
     }
 
     setTabs((current) => {
@@ -76,6 +76,9 @@ export function useDocumentLoader(
     });
     setActiveTabId(requestedTabId);
 
+    /** The tab that waits for this read, unless the text of a failed save came back in it meanwhile. */
+    const isLoading = (tab: WorkspaceDocumentTab) => tab.id === requestedTabId && tab.loadState === 'loading';
+
     const load = async () => {
       try {
         if (!activeSummary) {
@@ -89,12 +92,9 @@ export function useDocumentLoader(
             lastOpenedAt: now,
             lastSavedAt: null,
           };
-          if (cancelled) {
-            return;
-          }
           setTabs((current) =>
             current.map((tab) =>
-              tab.id === requestedTabId
+              isLoading(tab)
                 ? {
                     ...tab,
                     document: draftDocument,
@@ -111,16 +111,10 @@ export function useDocumentLoader(
         }
 
         const next = await window.doku.documents.loadDocument(activeSummary);
-        if (cancelled) {
-          return;
-        }
         if (!next) {
           const nextLauncher = removeSummaryFromLauncher(launcherRef.current, activeSummary);
           await onUpdate({ launcher: nextLauncher });
-          if (cancelled) {
-            return;
-          }
-          setNoticeMessage(dict.workspace.missingDocumentNotice);
+          if (!superseded) setNoticeMessage(dict.workspace.missingDocumentNotice);
           logWorkspaceEvent('document-recent-missing', {
             id: activeSummary.id,
             path: activeSummary.path,
@@ -133,7 +127,7 @@ export function useDocumentLoader(
           });
           setTabs((current) =>
             current.map((tab) =>
-              tab.id === requestedTabId
+              isLoading(tab)
                 ? {
                     ...tab,
                     summary: activeSummary,
@@ -147,7 +141,7 @@ export function useDocumentLoader(
         }
         setTabs((current) =>
           current.map((tab) =>
-            tab.id === requestedTabId
+            isLoading(tab)
               ? {
                   ...tab,
                   document: next,
@@ -159,7 +153,7 @@ export function useDocumentLoader(
               : tab,
           ),
         );
-        setNoticeMessage(null);
+        if (!superseded) setNoticeMessage(null);
         logWorkspaceEvent('document-loaded', {
           id: next.id,
           kind: next.kind,
@@ -167,12 +161,9 @@ export function useDocumentLoader(
           path: next.path,
         });
       } catch (error: unknown) {
-        if (cancelled) {
-          return;
-        }
         setTabs((current) =>
           current.map((tab) =>
-            tab.id === requestedTabId
+            isLoading(tab)
               ? {
                   ...tab,
                   loadState: 'error',
@@ -191,7 +182,7 @@ export function useDocumentLoader(
     void load();
 
     return () => {
-      cancelled = true;
+      superseded = true;
     };
   }, [
     activeSummary,

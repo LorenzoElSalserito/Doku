@@ -118,7 +118,14 @@ export function registerVaultChannel(
       if (!window.isDestroyed()) window.webContents.send(channel, payload);
     }
   };
-  const disposeStatus = host.onStatus((status) => broadcast(IPC_CHANNELS.indexStatusChanged, status));
+  let indexed = false;
+  const disposeStatus = host.onStatus((status) => {
+    const ready = status.state === 'ready';
+    // What a window read from the index while it was being built may be incomplete: it reads it again, as after a change.
+    if (ready && !indexed) broadcast(IPC_CHANNELS.vaultChanged, { added: [], changed: [], removed: [] });
+    indexed = ready;
+    broadcast(IPC_CHANNELS.indexStatusChanged, status);
+  });
   const disposeChange = host.onChange((change) => broadcast(IPC_CHANNELS.vaultChanged, change));
 
   /** Validates input, runs `task`, and turns any failure into a `VaultErrorCode`. */

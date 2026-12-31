@@ -7,6 +7,7 @@ import {
   type MutableRefObject,
 } from 'react';
 import type { ContentColors, Settings, SettingsPatch } from '@doku/application';
+import { DOCUMENT_PAGES, contentColorVariables, contentPalette, customThemeVariables, useTheme } from '@doku/ui';
 import type { MonacoEditorHandle } from '../MonacoEditor.js';
 import { MARKDOWN_ACTION_SPECS, buildMarkdownTable } from '../markdownActions.js';
 import type { ViewMode } from '../workspaceTypes.js';
@@ -15,6 +16,8 @@ import { logWorkspaceEvent } from '../workspaceDocuments.js';
 interface QuickActionsOptions {
   settings: Settings;
   viewMode: ViewMode;
+  /** The Preview page shows its dark sheet. */
+  previewInverted: boolean;
   onUpdate: (patch: SettingsPatch) => Promise<void>;
   monacoEditorRef: MutableRefObject<MonacoEditorHandle | null>;
 }
@@ -28,9 +31,11 @@ interface QuickActionsOptions {
 export function useQuickActions({
   settings,
   viewMode,
+  previewInverted,
   onUpdate,
   monacoEditorRef,
 }: QuickActionsOptions) {
+  const { resolved: appTheme } = useTheme();
   const [quickActionsVisible, setQuickActionsVisible] = useState(
     settings.workspaceQuickActionsVisible,
   );
@@ -57,10 +62,7 @@ export function useQuickActions({
     (next: ContentColors) => {
       setContentColors(next);
       logWorkspaceEvent('workspace-content-colors-changed', {
-        link: next.link,
-        heading: next.heading,
-        code: next.code,
-        quote: next.quote,
+        ...next,
       });
       void onUpdate({ contentColors: next });
     },
@@ -68,21 +70,15 @@ export function useQuickActions({
   );
 
   const contentColorStyle = useMemo<CSSProperties>(() => {
-    const style: Record<string, string> = {};
-    if (contentColors.link) {
-      style['--content-color-link'] = contentColors.link;
-    }
-    if (contentColors.heading) {
-      style['--content-color-heading'] = contentColors.heading;
-    }
-    if (contentColors.code) {
-      style['--content-color-code-bg'] = contentColors.code;
-    }
-    if (contentColors.quote) {
-      style['--content-color-quote-bg'] = contentColors.quote;
-    }
-    return style as CSSProperties;
-  }, [contentColors]);
+    const dark = viewMode === 'preview' ? previewInverted : appTheme === 'dark';
+    const page = DOCUMENT_PAGES[dark ? 'dark' : 'light'];
+    // Split sits on the surfaces of a custom theme; the Preview sheet never does.
+    const custom = settings.theme === 'custom' && viewMode !== 'preview' ? customThemeVariables(settings.customTheme) : null;
+    const backgrounds = custom
+      ? (['--color-base', '--color-surface', '--color-elevated', '--color-doc-quote', '--color-doc-table-head'] as const).map((name) => custom[name])
+      : page.backgrounds;
+    return contentColorVariables(contentPalette(contentColors, { ...page, backgrounds })) as CSSProperties;
+  }, [appTheme, contentColors, previewInverted, settings.customTheme, settings.theme, viewMode]);
 
   const handleMarkdownAction = useCallback(
     (actionId: (typeof MARKDOWN_ACTION_SPECS)[number]['id']) => {

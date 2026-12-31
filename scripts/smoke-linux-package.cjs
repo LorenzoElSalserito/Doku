@@ -1,9 +1,12 @@
 #!/usr/bin/env node
 
-const { existsSync, readdirSync, readFileSync, statSync } = require('node:fs');
+const { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync } = require('node:fs');
+const { execFileSync } = require('node:child_process');
+const { tmpdir } = require('node:os');
 const { join } = require('node:path');
 const { listPackage } = require('@electron/asar');
 const { certifyExportRuntime } = require('./lib/smoke-export-runtime.cjs');
+const { certifyAssistantServer } = require('./lib/smoke-assistant-server.cjs');
 
 const rootDir = process.cwd();
 const outputDir = join(rootDir, 'build/desktop');
@@ -18,6 +21,8 @@ const requiredFiles = [
   'doku',
   'resources/app.asar',
   'resources/export-runtime/printStylesheet.css',
+  'resources/export-runtime/katex/katex.min.css',
+  'resources/export-runtime/katex/fonts/KaTeX_Main-Regular.woff2',
   'resources/export-runtime/scripts/render_weasy_pdf.py',
   'resources/export-runtime/weasy-python/bin/python',
   'resources/export-runtime/latex/bin/pandoc',
@@ -41,9 +46,22 @@ if (asarEntries.some((entry) => entry === '/node_modules' || entry.startsWith('/
 console.log('- app.asar senza node_modules runtime');
 certifyExportRuntime(join(unpackedDir, 'resources/export-runtime'));
 
-console.log(`Certificazione bundle Linux superata: ${appImage}`);
-console.log(`Dimensione: ${formatBytes(statSync(appImage).size)}`);
-console.log('Runtime applicativi richiesti inclusi: Electron, Pandoc, LuaLaTeX, Python, WeasyPrint.');
+// The AppImage itself, as assistants start it; where it cannot mount (CI without FUSE), its content.
+const mounts = existsSync('/dev/fuse') && /libfuse\.so\.2/.test(execFileSync('sh', ['-c', 'PATH="$PATH:/sbin:/usr/sbin" ldconfig -p'], { encoding: 'utf8' }));
+const extracted = mounts ? null : mkdtempSync(join(tmpdir(), 'doku-appimage-'));
+if (extracted) execFileSync(appImage, ['--appimage-extract'], { cwd: extracted, stdio: 'ignore' });
+certifyAssistantServer({
+  executable: extracted ? join(extracted, 'squashfs-root/AppRun') : appImage,
+  asar: join(unpackedDir, 'resources/app.asar'),
+  appImage: true,
+}).finally(() => extracted && rmSync(extracted, { recursive: true, force: true })).then(
+  () => {
+    console.log(`Certificazione bundle Linux superata: ${appImage}`);
+    console.log(`Dimensione: ${formatBytes(statSync(appImage).size)}`);
+    console.log('Runtime applicativi richiesti inclusi: Electron, Pandoc, LuaLaTeX, Python, WeasyPrint.');
+  },
+  (error) => fail(error.message),
+);
 
 function assertExists(path, label) {
   if (!existsSync(path)) fail(`${label}: mancante in ${path}`);

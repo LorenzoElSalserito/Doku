@@ -116,7 +116,28 @@ export const CUSTOM_THEME_VARIABLE_NAMES = [
   '--color-border',
   '--color-border-strong',
   '--color-focus-ring',
+  '--color-doc-line',
+  '--color-doc-table-head',
+  '--color-doc-quote',
+  '--color-doc-code',
+  '--color-doc-inline-code',
 ] as const;
+
+/**
+ * `surface` tinted with `share` of `tint`, less of it when the texts would no
+ * longer read on the result (primary 7:1, secondary 4.5:1): a dark soft accent
+ * on a light theme gives a faint tint, never an unreadable table header.
+ */
+function readableTint(tint: string, surface: string, share: number, primary: string, secondary: string): string {
+  const from = toRgb(tint);
+  const to = toRgb(surface);
+  if (!from || !to) return surface;
+  for (let amount = share; amount > 0; amount -= 0.05) {
+    const mixed = toHex([0, 1, 2].map((i) => from[i]! * amount + to[i]! * (1 - amount)) as unknown as Rgb);
+    if (contrastRatio(primary, mixed) >= 7 && contrastRatio(secondary, mixed) >= 4.5) return mixed;
+  }
+  return surface;
+}
 
 export function customThemeVariables(
   theme: CustomTheme,
@@ -140,6 +161,8 @@ export function customThemeVariables(
     Math.min(contrastRatio(fill, onAccent) + 1.2, 12),
     fillToward,
   );
+  const tint = (color: string, share: number) =>
+    readableTint(color, theme.surface, share, textPrimary, textSecondary);
 
   return {
     '--color-base': theme.base,
@@ -157,6 +180,11 @@ export function customThemeVariables(
     '--color-border': theme.border,
     '--color-border-strong': ensureContrast(theme.border, surfaces, 3, away),
     '--color-focus-ring': ensureContrast(theme.focusRing, surfaces, 3, away),
+    '--color-doc-line': ensureContrast(theme.border, surfaces, 1.5, away),
+    '--color-doc-table-head': tint(theme.accentSoft, 0.54),
+    '--color-doc-quote': tint(theme.accentSoft, 0.4),
+    '--color-doc-code': tint(textPrimary, 0.04),
+    '--color-doc-inline-code': tint(theme.accentSoft, 1),
   };
 }
 

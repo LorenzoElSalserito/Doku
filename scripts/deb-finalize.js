@@ -6,6 +6,8 @@ const path = require('node:path')
 const zlib = require('node:zlib')
 const { spawnSync } = require('node:child_process')
 const meta = require('./lib/release-meta')
+const { copyright } = require('./linux-files.cjs')
+const { runtimeGlibc } = require('./lib/glibc.cjs')
 
 const PKG_NAME = 'doku'
 const SECTION = 'misc'
@@ -55,18 +57,16 @@ function normalizeDescription(value) {
   while (body.at(-1) === ' .') body.pop()
   return [synopsis, ...body].join('\n')
 }
-function fixControl(file, version) {
+function fixControl(file, version, glibc) {
   const fields = parseControl(fs.readFileSync(file, 'utf8'))
   for (const key of [...fields.keys()]) if (['license', 'vendor'].includes(key.toLowerCase())) fields.delete(key)
   const set = (name, value) => { const key = [...fields.keys()].find((item) => item.toLowerCase() === name.toLowerCase()); fields.set(key || name, value) }
   set('Version', version); set('Section', SECTION); set('Priority', 'optional')
+  // The oldest glibc the PDF programs run on depends on the system they were built on.
+  if (glibc) set('Depends', fields.get('Depends').replace(/\blibc6\b(?: \([^)]*\))?/, `libc6 (>= ${glibc})`))
   const description = [...fields.keys()].find((key) => key.toLowerCase() === 'description')
   if (description) set(description, normalizeDescription(fields.get(description)))
   fs.writeFileSync(file, renderControl(fields))
-}
-function buildCopyright(pkg) {
-  const holder = `${pkg.author.name} <${pkg.author.email}>`
-  return `Format: https://www.debian.org/doc/packaging-manuals/copyright-format/1.0/\nUpstream-Name: Doku\nUpstream-Contact: ${holder}\nSource: ${pkg.homepage}\n\nFiles: *\nCopyright: 2024-2026 ${holder}\nLicense: AGPL-3\n\nLicense: AGPL-3\n This program is free software: you can redistribute it and/or modify\n it under the terms of the GNU Affero General Public License version 3\n as published by the Free Software Foundation.\n .\n On Debian systems, the complete license text is available in\n /usr/share/common-licenses/AGPL-3.\n`
 }
 function buildAutostartEntry(pkg) {
   return `[Desktop Entry]\nType=Application\nName=Doku\nComment=Your Second Mind\nExec=/opt/Doku/doku %U\nIcon=doku\nTerminal=false\nStartupWMClass=doku\nCategories=Office;\nHidden=true\nNoDisplay=true\nX-GNOME-Autostart-enabled=false\n`
@@ -123,14 +123,14 @@ function finalize(deb) {
     const docs = `usr/share/doc/${PKG_NAME}`
     for (const stale of ['changelog.gz', 'changelog.Debian.gz', 'LICENSE']) { const file = path.join(root, docs, stale); if (fs.existsSync(file)) fs.unlinkSync(file) }
     const changelog = meta.renderDebianChangelog(history, PKG_NAME, `${pkg.author.name} <${pkg.author.email}>`); verifyChangelog(changelog, pkg.version)
-    installFile(root, `${docs}/${changelogFileName(pkg.version)}`, gzipDeterministic(changelog)); installFile(root, `${docs}/copyright`, buildCopyright(pkg))
+    installFile(root, `${docs}/${changelogFileName(pkg.version)}`, gzipDeterministic(changelog)); installFile(root, `${docs}/copyright`, copyright())
     const icon = path.join(meta.paths.repoRoot, 'apps', 'desktop', 'src', 'assets', 'icon.png'); installFile(root, `usr/share/pixmaps/${PKG_NAME}.png`, fs.readFileSync(icon))
     installFile(root, `etc/xdg/autostart/${PKG_NAME}.desktop`, buildAutostartEntry(pkg))
-    normalizePermissions(root); fixControl(path.join(root, 'DEBIAN', 'control'), pkg.version); writeConffiles(root); regenerateMd5sums(root)
+    normalizePermissions(root); fixControl(path.join(root, 'DEBIAN', 'control'), pkg.version, runtimeGlibc(path.join(root, 'opt/Doku/resources'))); writeConffiles(root); regenerateMd5sums(root)
     sh('md5sum', ['-c', '--quiet', path.join(root, 'DEBIAN', 'md5sums')], { cwd: root }); sh('dpkg-deb', ['--build', root, deb])
     if (hasCommand('lintian')) { const result = spawnSync('lintian', [deb], { encoding: 'utf8' }); log(`${result.stdout || ''}${result.stderr || ''}`.trim() || 'lintian: clean') }
     log(`done: ${deb}`)
   } finally { fs.rmSync(root, { recursive: true, force: true }) }
 }
 if (require.main === module) try { if (!process.argv[2]) throw new Error('usage: fakeroot node scripts/deb-finalize.js <package.deb>'); finalize(process.argv[2]) } catch (error) { console.error(`[deb-finalize] ${error.message}`); process.exit(1) }
-module.exports = { finalize, parseControl, renderControl, normalizeDescription, normalizePermissions, changelogFileName, buildCopyright, buildAutostartEntry, gzipDeterministic, PKG_NAME, SECTION }
+module.exports = { finalize, parseControl, renderControl, normalizeDescription, normalizePermissions, changelogFileName, buildAutostartEntry, gzipDeterministic, PKG_NAME, SECTION }

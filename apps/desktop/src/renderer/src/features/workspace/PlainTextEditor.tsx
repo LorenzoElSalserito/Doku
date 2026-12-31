@@ -77,10 +77,12 @@ export const PlainTextEditor = forwardRef<MonacoEditorHandle, TextEditorProps>(
         focus: () => textareaRef.current?.focus(),
         layout: () => undefined,
         scrollBy: (deltaY) => {
-          if (textareaRef.current) {
-            textareaRef.current.scrollTop += deltaY;
-            emitScrollSnapshot();
-          }
+          const textarea = textareaRef.current;
+          if (!textarea) return false;
+          const before = textarea.scrollTop;
+          textarea.scrollTop += deltaY;
+          emitScrollSnapshot();
+          return textarea.scrollTop !== before;
         },
         insertText: (text) => replaceSelection(text),
         replaceSelection,

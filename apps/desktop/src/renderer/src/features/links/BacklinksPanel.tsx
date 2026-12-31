@@ -1,7 +1,9 @@
 import { useId, useMemo, useState } from 'react';
 import { Button, RailSection } from '@doku/ui';
 import type { BacklinkHit, UnlinkedHit } from '@doku/application';
-import { useDict } from '../../i18n/I18nProvider.js';
+import { countText } from '../../i18n/countText.js';
+import { useDict, useI18n } from '../../i18n/I18nProvider.js';
+import { useEmptyText } from '../vault/indexReady.js';
 import { writtenLinkLabel } from './linkLabel.js';
 import { noteHrefTarget, parseWikiInner } from './linkSyntax.js';
 
@@ -13,6 +15,9 @@ interface BacklinksPanelProps {
   loading: boolean;
   onOpenNote: (path: string) => void;
   onLinkMention: (hit: UnlinkedHit) => void;
+  /** Only the references to this block of the note. */
+  blockId?: string | null;
+  onShowAll?: () => void;
 }
 
 /**
@@ -27,9 +32,12 @@ export function BacklinksPanel({
   loading,
   onOpenNote,
   onLinkMention,
+  blockId = null,
+  onShowAll,
 }: BacklinksPanelProps) {
-  const dict = useDict();
+  const { dict, language } = useI18n();
   const copy = dict.links;
+  const emptyText = useEmptyText();
   const filterId = useId();
   const [filter, setFilter] = useState('');
   const query = filter.trim().toLowerCase();
@@ -37,13 +45,14 @@ export function BacklinksPanel({
   const groups = useMemo(() => {
     const byNote = new Map<string, { title: string; hits: BacklinkHit[] }>();
     for (const hit of backlinks) {
+      if (blockId && !hit.blockIds?.includes(blockId)) continue;
       if (query && !`${hit.sourceTitle} ${hit.context ?? ''}`.toLowerCase().includes(query)) continue;
       const group = byNote.get(hit.sourcePath) ?? { title: hit.sourceTitle, hits: [] };
       group.hits.push(hit);
       byNote.set(hit.sourcePath, group);
     }
     return [...byNote.entries()];
-  }, [backlinks, query]);
+  }, [backlinks, blockId, query]);
 
   const mentions = useMemo(
     () =>
@@ -75,10 +84,19 @@ export function BacklinksPanel({
         />
       </div>
 
+      {blockId ? (
+        <div className="links-panel__scope" role="status">
+          <span>{copy.blockReferences.only}</span>
+          <Button variant="ghost" size="sm" onClick={onShowAll}>
+            {copy.blockReferences.all}
+          </Button>
+        </div>
+      ) : null}
+
       <RailSection id="inspector-links-linked" title={copy.linkedTitle} count={linkedCount}>
         {groups.length === 0 ? (
           <p className="workspace__panel-meta">
-            {loading ? copy.loading : query ? copy.emptyFilter : copy.emptyLinked}
+            {loading ? copy.loading : query ? copy.emptyFilter : emptyText(copy.emptyLinked)}
           </p>
         ) : (
           <ul className="links-panel__groups">
@@ -94,7 +112,7 @@ export function BacklinksPanel({
                   <span className="links-panel__note-count" aria-hidden="true">
                     {group.hits.length}
                   </span>
-                  <span className="sr-only">{copy.countLabel.replace('{{count}}', String(group.hits.length))}</span>
+                  <span className="sr-only">{countText(copy.countLabelOne, copy.countLabel, group.hits.length, language)}</span>
                 </button>
                 <ul className="links-panel__hits">
                   {group.hits.map((hit) => (
@@ -111,40 +129,42 @@ export function BacklinksPanel({
         )}
       </RailSection>
 
-      <RailSection id="inspector-links-unlinked" title={copy.unlinkedTitle} count={mentions.length}>
-        {mentions.length === 0 ? (
-          <p className="workspace__panel-meta">
-            {loading ? copy.loading : query ? copy.emptyFilter : copy.emptyUnlinked}
-          </p>
-        ) : (
-          <ul className="links-panel__mentions">
-            {mentions.map((hit) => (
-              <li key={`${hit.sourcePath}:${hit.line}:${hit.start}`} className="links-panel__mention">
-                <button
-                  type="button"
-                  className="links-panel__note links-panel__note--small"
-                  title={hit.sourcePath}
-                  onClick={() => onOpenNote(hit.sourcePath)}
-                >
-                  <span className="links-panel__note-title">{hit.sourceTitle}</span>
-                </button>
-                <p className="links-panel__context">
-                  <Highlighted context={hit.context} text={hit.text} />
-                </p>
-                <Button
-                  variant="secondary"
-                  size="sm"
-                  className="links-panel__link"
-                  aria-label={`${copy.link}: ${hit.text} — ${hit.sourceTitle}`}
-                  onClick={() => onLinkMention(hit)}
-                >
-                  {copy.link}
-                </Button>
-              </li>
-            ))}
-          </ul>
-        )}
-      </RailSection>
+      {blockId ? null : (
+        <RailSection id="inspector-links-unlinked" title={copy.unlinkedTitle} count={mentions.length}>
+          {mentions.length === 0 ? (
+            <p className="workspace__panel-meta">
+              {loading ? copy.loading : query ? copy.emptyFilter : emptyText(copy.emptyUnlinked)}
+            </p>
+          ) : (
+            <ul className="links-panel__mentions">
+              {mentions.map((hit) => (
+                <li key={`${hit.sourcePath}:${hit.line}:${hit.start}`} className="links-panel__mention">
+                  <button
+                    type="button"
+                    className="links-panel__note links-panel__note--small"
+                    title={hit.sourcePath}
+                    onClick={() => onOpenNote(hit.sourcePath)}
+                  >
+                    <span className="links-panel__note-title">{hit.sourceTitle}</span>
+                  </button>
+                  <p className="links-panel__context">
+                    <Highlighted context={hit.context} text={hit.text} />
+                  </p>
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    className="links-panel__link"
+                    aria-label={`${copy.link}: ${hit.text} — ${hit.sourceTitle}`}
+                    onClick={() => onLinkMention(hit)}
+                  >
+                    {copy.link}
+                  </Button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </RailSection>
+      )}
     </div>
   );
 }

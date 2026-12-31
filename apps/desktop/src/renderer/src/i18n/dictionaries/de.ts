@@ -125,6 +125,8 @@ export const de: Dictionary = {
       quote: 'Zitat',
       inlineCode: 'Inline-Code',
       codeBlock: 'Codeblock',
+      inlineFormula: 'Inline-Formel',
+      formulaBlock: 'Formelblock',
       divider: 'Trenner',
       mermaidDiagram: 'Diagramm',
       markmapMindmap: 'Mindmap',
@@ -141,6 +143,10 @@ export const de: Dictionary = {
       heading: 'Überschriften',
       code: 'Codeblöcke',
       quote: 'Zitate',
+      tableHeader: 'Tabellenkopf',
+      tableText: 'Tabellentext',
+      math: 'Formeln',
+      readable: 'Gelten auch im PDF Web/Print. Ist eine Farbe auf der Seite schlecht lesbar, hellt Doku sie auf oder dunkelt sie ab.',
       reset: 'Zurücksetzen',
     },
     previewZoom: {
@@ -168,6 +174,7 @@ export const de: Dictionary = {
       title: 'Workspace',
       body: 'Die Dateien des aktuellen Ordners bleiben nah, damit du dich durch das Projekt bewegen kannst, ohne die Seite zu verlassen.',
       empty: 'In diesem Ordner gibt es noch keine sichtbaren Dateien.',
+      unreadable: 'Dieser Ordner konnte nicht gelesen werden. Prüfe, ob er noch da ist und ob du ihn öffnen darfst.',
       draftHint: 'Speichere diesen Entwurf, damit die linke Leiste zu einem echten Workspace-Explorer wird.',
       openFolder: 'Aktueller Ordner',
       newFile: 'Neue Datei',
@@ -202,6 +209,13 @@ export const de: Dictionary = {
     editorLoading: 'Die Seite wird vorbereitet…',
     editorErrorTitle: 'Das Dokument konnte nicht geladen werden',
     editorErrorBody: 'Prüfe den Dateipfad oder öffne es erneut aus dem Launcher.',
+    outsideEditKept: 'Diese Notiz wurde auch außerhalb des Editors an denselben Zeilen geändert. Dein Text ist geblieben; die andere Version steht im Verlauf der Notiz.',
+    outsideEditReplaced: 'Diese Datei wurde auch außerhalb des Editors geändert. Deine Version ist geblieben und hat die andere ersetzt.',
+    leaveUnsavedTitle: 'Ohne Speichern schließen?',
+    leaveUnsavedMessage:
+      'Einige Änderungen konnten nicht gespeichert werden. Prüfe, ob der Ordner verfügbar ist und ob du darin schreiben darfst. Wenn du Doku jetzt schließt, gehen diese Änderungen verloren.',
+    leaveUnsavedConfirm: 'Ohne Speichern schließen',
+    leaveUnsavedCancel: 'Doku offen lassen',
     missingDocumentNotice:
       'Das gewählte Dokument ist nicht mehr verfügbar. Doku hat den Tab geöffnet gelassen und den veralteten Eintrag aus den zuletzt verwendeten Dokumenten entfernt.',
     save: 'Speichern',
@@ -259,8 +273,8 @@ export const de: Dictionary = {
     themeLabel: 'Thema',
     themeHint: 'Hell, dunkel oder nach Systemeinstellung.',
     zoomLabel: 'App-Zoom',
-    zoomHint: 'Skaliert die gesamte Oberflache, ohne die gewahlte Doku-Schrift zu andern.',
-    restartNotice: 'Starte Doku neu, um visuelle Anderungen sauber anzuwenden.',
+    zoomHint: 'Skaliert die gesamte Oberfläche, ohne die gewählte Doku-Schrift zu ändern.',
+    restartNotice: 'Starte Doku neu, um visuelle Änderungen sauber anzuwenden.',
     fontLabel: 'Typografie',
     fontHint: 'Alle Schriften sind in Doku enthalten und funktionieren offline, nach Art gruppiert.',
     fontLoading: 'Systemschriften werden geladen…',
@@ -271,7 +285,7 @@ export const de: Dictionary = {
     fontPdfLabel: 'PDF und Vorschau',
     fontMonoLabel: 'Code',
     fontAccessibilityLabel: 'Barrierefreiheit',
-    fontAccessibilityMode: 'Barrierefreie Schrift fur Oberflache und Schreibbereich verwenden',
+    fontAccessibilityMode: 'Barrierefreie Schrift für Oberfläche und Schreibbereich verwenden',
     fontProfiles: {
       professional: 'Professionell',
       allPurpose: 'Allround',
@@ -452,7 +466,7 @@ export const de: Dictionary = {
       indexingUnknown: 'Indexierung…',
       reconciling: 'Index wird aktualisiert…',
       ready: 'Index aktuell',
-      readyAnnouncement: 'Index bereit: {{count}} Notizen',
+      readyAnnouncement: 'Index bereit. Notizen: {{count}}',
     },
     errors: {
       title: 'Vault kann nicht gelesen werden',
@@ -513,6 +527,7 @@ export const de: Dictionary = {
     emptyFilter: 'Kein Verweis passt zum Filter.',
     notInVault: 'Öffne eine Notiz aus dem Vault, um zu sehen, wer sie erwähnt.',
     countLabel: '{{count}} Verweise',
+    countLabelOne: '{{count}} Verweis',
     openNote: '„{{note}}“ öffnen',
     link: 'Verlinken',
     linkConfirmTitle: 'Diese Erwähnung verlinken?',
@@ -528,10 +543,11 @@ export const de: Dictionary = {
     filesHeading: 'Zu aktualisierende Notizen',
     noFiles: 'Keine andere Notiz verlinkt hierher: Nur die Datei ändert sich.',
     fileLinks: '{{count}} Links',
+    fileLinksOne: "{{count}} Link",
     renameConfirm: 'Umbenennen und aktualisieren',
     cancel: 'Abbrechen',
     snapshotNote: 'Vor dem Schreiben legt Doku eine Kopie jeder Datei in .doku/history ab.',
-    renameDone: 'Notiz umbenannt, {{count}} Notizen aktualisiert.',
+    renameDone: 'Notiz umbenannt. Aktualisierte Notizen: {{count}}.',
     planning: 'Suche die zu aktualisierenden Links…',
     missingNote: 'Fehlende Notiz: zum Erstellen klicken',
     missingPicture: "Im Vault gibt es kein Bild namens {{name}}.",
@@ -542,6 +558,18 @@ export const de: Dictionary = {
     aliasOf: 'Alias von {{title}}',
     blockRef: 'Block',
     followHint: 'Strg+Klick zum Öffnen',
+    beside: {
+      pane: "Notiz daneben",
+      open: "In einem Tab öffnen",
+      close: "Schließen",
+      missing: "Diese Notiz oder dieser Abschnitt ist nicht mehr im Vault.",
+    },
+    blockReferences: {
+      one: "1 Verweis auf diesen Block",
+      other: "{{count}} Verweise auf diesen Block",
+      only: "Nur die Verweise auf einen Block",
+      all: "Alle anzeigen",
+    },
   },
   properties: {
     pane: "Eigenschaften",
@@ -683,11 +711,13 @@ export const de: Dictionary = {
     dueOn: "Fällig am {{date}}",
     nothingDue: "An diesem Tag ist nichts fällig.",
     summary: "{{count}} Tagesnotizen",
+    summaryOne: "{{count}} Tagesnotiz",
     noToday: "Für heute gibt es noch keine Notiz.",
     createToday: "Heutige Notiz schreiben",
     loadOlder: "Ältere Tage anzeigen",
     loading: "Wird geladen…",
     empty: "Noch keine Tagesnotizen: Strg/Cmd+Umschalt+D öffnet die von heute.",
+    emptyDay: "Diese Notiz ist leer.",
     error: "Doku konnte diesen Tag nicht lesen.",
     dueTitle: "Fristen und Geplantes",
     dueHint: "Aus allen Notizen des Vaults; wird nicht in diese Datei geschrieben.",
@@ -696,6 +726,7 @@ export const de: Dictionary = {
   agenda: {
     title: "Agenda",
     summary: "{{count}} offene Aufgaben",
+    summaryOne: "{{count}} offene Aufgabe",
     groupBy: "Gruppieren nach",
     groups: {
       none: "Datum",
@@ -839,6 +870,30 @@ export const de: Dictionary = {
     noEditor: "Öffne eine Notiz im Editor, um eine Vorlage einzufügen.",
     hint: "↑ ↓ zum Wählen, Eingabe zum Bestätigen, Esc zum Schließen",
   },
+  assistants: {
+    title: "KI-Assistenten",
+    description: "Erlaube einem Assistenten auf diesem Computer, etwa Claude oder Codex, über MCP mit einem Vault zu arbeiten. Doku teilt nichts, bis du hier einen Vault freigibst.",
+    notice: "Was ein Assistent liest, wird an das Unternehmen gesendet, das ihn betreibt.",
+    empty: "Öffne zuerst einen Vault: Er erscheint dann hier.",
+    accessLabel: "Zugriff auf {{name}}",
+    off: "Aus",
+    read: "Lesen",
+    write: "Lesen und schreiben",
+    readHint: "Er kann die Notizen durchsuchen und lesen, aber nicht ändern.",
+    writeHint: "Er kann auch Notizen anlegen, Text hinzufügen, Eigenschaften setzen und Aufgaben erledigen. Löschen oder umbenennen kann er nicht. Der vorherige Text bleibt im Verlauf der Notiz.",
+    connect: "Assistenten verbinden",
+    formatLabel: "Assistent",
+    others: "Andere",
+    formats: {
+      claude: "Führe diesen Befehl einmal in einem Terminal aus.",
+      codex: "Füge diese Zeilen in ~/.codex/config.toml ein.",
+      json: "Für Claude Desktop, Gemini CLI und andere Assistenten: Füge dies in ihre MCP-Konfigurationsdatei ein.",
+    },
+    configLabel: "Konfiguration zum Kopieren",
+    copy: "Kopieren",
+    copied: "Kopiert",
+    unavailable: "Doku konnte den Server für Assistenten nicht vorbereiten. Starte Doku neu und versuche es noch einmal.",
+  },
   snippets: {
     title: "Textbausteine",
     description: "Texte, die du oft einfügst. Jeder ist ein Befehl der Palette, mit optionalem Tastenkürzel, und kennt dieselben Variablen wie Vorlagen.",
@@ -909,7 +964,7 @@ export const de: Dictionary = {
     right: "Jetzt",
     same: "Diese Version entspricht der Notiz von jetzt.",
     summary: "Geänderte Zeilen: {{removed}} in dieser Version, {{added}} jetzt",
-    unchanged: "{{count}} unveränderte Zeilen zeigen",
+    unchanged: "Unveränderte Zeilen zeigen ({{count}})",
     restore: "Diese Version wiederherstellen",
     restoreTitle: "Version vom {{time}} wiederherstellen?",
     restoreMessage: "Die Notiz kehrt zu diesem Text zurück. Was sie jetzt enthält, bleibt im Verlauf.",
@@ -928,7 +983,7 @@ export const de: Dictionary = {
     autoCommitOn: "Doku committet diesen Vault auf diesem Computer alle {{minutes}} Minuten in Git.",
     autoCommitStop: "Commits beenden",
     autoCommitBlocked: "Dieser Vault wünscht alle {{minutes}} Minuten einen Git-Commit, aber sein Repository führt eigene Filterbefehle aus oder hat seine Git-Daten woanders, daher macht Doku hier keine automatischen Commits.",
-    more: "{{count}} weitere Zeilen zeigen",
+    more: "Weitere Zeilen zeigen ({{count}})",
   },
   trash: {
     title: "Papierkorb",
@@ -1050,8 +1105,8 @@ export const de: Dictionary = {
     preparing: "Notizen werden vorbereitet",
     writing: "Dateien werden geschrieben",
     progress: "{{done}} von {{total}}",
-    doneSite: "Website fertig: {{pages}} Seiten und {{files}} Dateien.",
-    doneMarkdown: "Export fertig: {{pages}} Notizen und {{files}} weitere Dateien.",
+    doneSite: "Website fertig: {{pages}} {{pages:Seite|Seiten}} und {{files}} {{files:Datei|Dateien}}.",
+    doneMarkdown: "Export fertig: {{pages}} {{pages:Notiz|Notizen}} und {{files}} weitere {{files:Datei|Dateien}}.",
     site: {
       search: "Suchen",
       searchPlaceholder: "In den Notizen suchen",
@@ -1140,7 +1195,7 @@ export const de: Dictionary = {
     importAction: "Importieren",
     writing: "Import läuft",
     progress: "{{done}} von {{total}} Dateien geschrieben",
-    done: "{{notes}} Notizen und {{attachments}} andere Dateien importiert.",
+    done: "{{notes}} {{notes:Notiz|Notizen}} und {{attachments}} andere {{attachments:Datei|Dateien}} importiert.",
     openVault: "Vault öffnen",
     bookmarksTitle: "Lesezeichen",
     errors: {
@@ -1191,7 +1246,7 @@ export const de: Dictionary = {
     writeDeny: "Nicht erlauben",
     commandCategory: "Skripte",
     listAria: "Skripte des Vaults",
-    status: { off: "Nicht erlaubt", running: "Aktiv", changed: "Geändert", failed: "Angehalten", 'too-large': "Zu groß" },
+    status: { off: "Nicht erlaubt", waiting: "Wartet auf den Index", running: "Aktiv", changed: "Geändert", failed: "Angehalten", 'too-large': "Zu groß" },
   },
   pdf: {
     fileLabel: "PDF",
@@ -1241,7 +1296,7 @@ export const de: Dictionary = {
     newCanvasPrompt: "Name der neuen Leinwand",
     createError: "Die Leinwand konnte nicht erstellt werden.",
     fileLabel: "Leinwand",
-    label: "Leinwand {{name}}: {{nodes}} Karten und {{edges}} Verbindungen.",
+    label: "Leinwand {{name}}: {{nodes}} {{nodes:Karte|Karten}} und {{edges}} {{edges:Verbindung|Verbindungen}}.",
     keys: "Doppelklick auf die Leinwand oder N fügt eine Karte hinzu. Tab wechselt zwischen den Karten und dann den Verbindungen, die Pfeiltasten verschieben die ausgewählten und Umschalt mit den Pfeiltasten ändert die Größe einer Karte, Eingabe bearbeitet oder öffnet sie, Entf entfernt sie. C verbindet die zwei ausgewählten Karten. Plus und Minus zoomen, 0 passt die Leinwand an die Ansicht an.",
     nodeRole: "Karte",
     selectedCount: "{{count}} Karten ausgewählt",
@@ -1329,7 +1384,7 @@ export const de: Dictionary = {
     exportMenu: "Als Bild speichern",
     exported: "Graph gespeichert unter {{path}}.",
     exportFailed: "Der Graph konnte nicht gespeichert werden.",
-    canvasLabel: "Graph mit {{notes}} Notizen und {{links}} Links. Pfeiltasten verschieben ihn, Plus und Minus zoomen, 0 passt ihn an die Ansicht an.",
+    canvasLabel: "Graph mit {{notes}} {{notes:Notiz|Notizen}} und {{links}} {{links:Link|Links}}. Pfeiltasten verschieben ihn, Plus und Minus zoomen, 0 passt ihn an die Ansicht an.",
     hover: "Backlinks: {{backlinks}} · ausgehende Links: {{outlinks}}",
     hoverTag: "Notizen: {{count}}",
     local: {
@@ -1414,6 +1469,8 @@ export const de: Dictionary = {
     noVault: 'Öffne einen Vault, um Notizen zu finden und ihren Text zu durchsuchen.',
     openVault: 'Vault öffnen…',
     indexing: 'Doku indiziert den Vault: Die Ergebnisse kommen gleich.',
+    tryAfterIndexing: 'Doku indiziert den Vault noch: Versuche es gleich noch einmal.',
+    exportWhileIndexing: 'Doku indiziert den Vault noch. Exportiere gleich noch einmal: Jetzt würden Links und eingebettete Inhalte fehlen.',
     createNote: 'Notiz „{{name}}“ anlegen',
     notesCount: 'Notizen: {{count}}',
     resultsCount: 'Notizen: {{count}} · Zeilen: {{lines}}',
@@ -1566,6 +1623,7 @@ export const de: Dictionary = {
     turnOn: "Einschalten",
     turnOnLabel: "{{name}} einschalten",
     resultsCount: '{{count}} Abschnitte',
+    resultsCountOne: "{{count}} Abschnitt",
     outlineTitle: 'Inhalt',
     outlineBody: 'Springe zu jedem Kapitel des Handbuchs.',
     shortcutKeysHeader: 'Tasten',
@@ -1610,6 +1668,7 @@ Schreibe den ersten Absatz ohne Eile.
           'Nutze `#` und `##`, um schon vor dem langen Text eine klare Hierarchie aufzubauen.',
           'Listen und Zitate eignen sich gut für Notizen, Gliederungen, Revisionen und Begleitmaterial.',
           'Inline-Code und Codeblöcke helfen, wenn Syntax oder Pfade exakt bleiben müssen.',
+          'Formeln schreibst du wie auf GitHub und Obsidian: `$E = mc^2$` in einer Zeile, `$$ … $$` in einer eigenen Zeile. Ein Preis wie $5 bleibt Text. Beide Befehle stehen in der Schnellaktionsleiste und im Menü `/`.',
         ],
         snippetLabel: 'Markdown-Beispiel',
         snippet: `# Kapitel eins
@@ -1880,6 +1939,25 @@ doku.events.on('journal:created', ({ path }) => {
           { keys: "Alt+↑ / Alt+↓", action: "Das fokussierte Kapitel im Buch verschieben" },
         ],
       },
+      assistants: {
+        title: "KI-Assistenten",
+        summary: "Lass Claude, Codex oder einen anderen Assistenten einen Vault durchsuchen und lesen, wenn du willst.",
+        intro: "Assistenten, die MCP unterstützen, können über Doku mit deinen Notizen arbeiten: Sie suchen, lesen, folgen Links und listen deine Aufgaben auf. Das ist aus, bis du es einschaltest, Vault für Vault.",
+        bullets: [
+          "Alles geschieht auf diesem Computer: Doku öffnet keinen Port und verbindet sich mit nichts. Der Assistent startet den Server von Doku selbst, auch wenn Doku geschlossen ist.",
+          "Was der Assistent liest, wird an das Unternehmen gesendet, das ihn betreibt: Teile nur Vaults, die du senden möchtest.",
+          "Mit Lesen sucht er, liest Notizen, führt Abfragen aus und listet Aufgaben, Tags und Backlinks auf.",
+          "Mit Lesen und schreiben legt er auch Notizen an, fügt Text am Ende einer Notiz hinzu, setzt Eigenschaften und erledigt Aufgaben. Er löscht nie und benennt nie um, und der vorherige Text bleibt im Verlauf der Notiz.",
+          "Schalte den Vault in den Einstellungen aus, und der Assistent verliert sofort den Zugriff.",
+        ],
+        steps: [
+          "Öffne die Einstellungen und gehe zu KI-Assistenten.",
+          "Wähle Lesen für den Vault, den du teilen willst.",
+          "Wähle unter Assistenten verbinden deinen Assistenten und kopiere die Konfiguration.",
+          "Führe für Claude Code den Befehl in einem Terminal aus; füge bei den anderen den Text in ihre Konfigurationsdatei ein und starte sie neu.",
+          "Frag den Assistenten etwas zu deinen Notizen, zum Beispiel welche Aufgaben diese Woche fällig sind.",
+        ],
+      },
       pdf: {
         title: "PDF",
         summary: "PDFs im Vault lesen und Wichtiges markieren.",
@@ -1956,7 +2034,7 @@ doku.events.on('journal:created', ({ path }) => {
           { keys: 'Esc', action: 'Schließt Menüs, Dialoge und den Immersiv-Modus' },
           { keys: '↑ ↓ / Bild↑ Bild↓ / Pos1 Ende / Leertaste', action: 'Scrollt die Vorschauseite' },
           { keys: '← →', action: 'Scrollt die Vorschau seitlich, wenn sie überläuft' },
-          { keys: "Strg/Cmd + Klick auf einen Link", action: "Öffnet die verlinkte Notiz (Vault)" },
+          { keys: "Strg/Cmd + Klick auf einen Link", action: "Öffnet die verlinkte Notiz (Vault); mit Umschalt erscheint sie im rechten Bereich" },
         ],
       },
       visualBlocks: {
@@ -1971,38 +2049,38 @@ doku.events.on('journal:created', ({ path }) => {
           'Füge eine fertige Vorlage aus der Schnellaktionsleiste ein; ungültige Blöcke zeigen einen klaren Fehler statt die Seite zu zerstören.',
         ],
         snippetLabel: 'Drei Blöcke zum Kopieren',
-        snippet: `## Diagramma
+        snippet: `## Diagramm
 
 \`\`\`mermaid
 flowchart LR
-  A[Idea] --> B[Bozza]
-  B --> C[Revisione]
+  A[Idee] --> B[Entwurf]
+  B --> C[Überarbeitung]
   C --> D[PDF]
 \`\`\`
 
-## Mappa mentale
+## Mindmap
 
 \`\`\`markmap
-# Progetto
-## Ricerca
-## Scrittura
-### Capitoli
-## Pubblicazione
+# Projekt
+## Recherche
+## Schreiben
+### Kapitel
+## Veröffentlichung
 \`\`\`
 
-## Grafico
+## Säulendiagramm
 
 \`\`\`chart
 {
   "kind": "chart",
   "chartType": "bar",
-  "title": "Parole per capitolo",
-  "xKey": "capitolo",
-  "yKeys": ["parole"],
+  "title": "Wörter pro Kapitel",
+  "xKey": "Kapitel",
+  "yKeys": ["Wörter"],
   "data": [
-    { "capitolo": "1", "parole": 1200 },
-    { "capitolo": "2", "parole": 1850 },
-    { "capitolo": "3", "parole": 940 }
+    { "Kapitel": "1", "Wörter": 1200 },
+    { "Kapitel": "2", "Wörter": 1850 },
+    { "Kapitel": "3", "Wörter": 940 }
   ]
 }
 \`\`\``,
@@ -2051,11 +2129,11 @@ flowchart LR
         bullets: [
           "Zum Einstieg: Datei → Vault öffnen… und einen Ordner wählen, auch einen, den du schon mit Obsidian oder Logseq nutzt. Die Karte links zählt Notizen, Tags und offene Aufgaben; der Index folgt auch Änderungen außerhalb von Doku.",
           "Verlinken: Tippe `[[`, und Doku schlägt Notizen nach Titel oder Alias vor; `[[Notiz#` schlägt ihre Überschriften vor, `((` die Blöcke mit einer ID. Mit `[[Notiz|anderer Text]]` zeigt der Link einen anderen Text.",
-          "Folgen: In der Vorschau genügt ein Klick, im Editor Strg+Klick (⌘+Klick auf dem Mac). Bleibst du auf einem Link stehen, siehst du den Anfang der Notiz, ohne sie zu öffnen.",
+          "Folgen: In der Vorschau genügt ein Klick, im Editor Strg+Klick (⌘+Klick auf dem Mac). Bleibst du auf einem Link stehen, siehst du den Anfang der Notiz, ohne sie zu öffnen. Umschalt+Klick (im Editor Strg+Umschalt+Klick) zeigt die Notiz im rechten Bereich neben der, die du gerade liest.",
           "Ein gestrichelter Link führt zu einer Notiz, die es noch nicht gibt: Klick darauf, und Doku fragt, ob und wo sie angelegt werden soll. So wächst eine Idee am schnellsten.",
           "Verweise: Im rechten Bereich zeigt der Reiter mit dem Link-Symbol die Notizen, die auf die geöffnete verweisen, mit der Zeile des Links, und jene, die sie ohne Link nennen; „Verlinken“ macht die Erwähnung nach einer Bestätigung zum Link.",
           "Umbenennen oder verschieben: Datei → Umbenennen oder verschieben…, oder die Notiz auf einen Ordner ziehen. Doku listet zuerst die betroffenen Notizen auf, korrigiert dann alle Links und legt eine Kopie der Dateien in .doku/history ab.",
-          "Eine `^id` am Zeilenende benennt diesen Block, damit du ihn anderswo mit `((id))` oder `[[Notiz#^id]]` zitieren kannst. Die ID bleibt in der Datei, ist aber in der Vorschau und im PDF unsichtbar.",
+          "Eine `^id` am Zeilenende benennt diesen Block, damit du ihn anderswo mit `((id))` oder `[[Notiz#^id]]` zitieren kannst. Die ID bleibt in der Datei, ist aber in der Vorschau und im PDF unsichtbar. Die Zahl hinter einem Block sagt, wie oft andere Notizen auf ihn verweisen: Klick darauf, um zu sehen, wo.",
           "Bilder: `![[karte.png]]` zeigt ein Bild des Vaults, wo immer es liegt, gefunden über seinen Namen; `![[karte.png|Eine Karte]]` ergänzt den vorgelesenen Text und `![[karte.png|300]]` legt die Breite fest. PDFs drucken es so, wie die Vorschau es zeigt.",
           "In PDFs von Vault-Notizen erscheinen Links als Text ohne Adresse. Vault und Links lassen sich unter Einstellungen → Vorschaufunktionen abschalten; „Notizen mit Warnungen“ auf der Karte weist auf Front Matter hin, das korrigiert werden sollte.",
         ],

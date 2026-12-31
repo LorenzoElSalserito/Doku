@@ -120,6 +120,10 @@ export function MarkdownActionIcon({ actionId }: { actionId: MarkdownActionId })
       return <InlineCodeIcon />;
     case 'code-block':
       return <CodeBlockIcon />;
+    case 'inline-formula':
+      return <InlineFormulaIcon />;
+    case 'formula-block':
+      return <FormulaBlockIcon />;
     case 'divider':
       return <DividerIcon />;
     case 'mermaid-diagram':
@@ -184,6 +188,14 @@ export function InlineCodeIcon() {
 
 export function CodeBlockIcon() {
   return <Icon name="code-square" className="workspace__quick-action-icon" />;
+}
+
+export function InlineFormulaIcon() {
+  return <Icon name="superscript" className="workspace__quick-action-icon" />;
+}
+
+export function FormulaBlockIcon() {
+  return <Icon name="plus-slash-minus" className="workspace__quick-action-icon" />;
 }
 
 export function DividerIcon() {

@@ -2,7 +2,7 @@ import { promises as fs } from 'node:fs';
 import { mkdtemp } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { VaultService } from './VaultService.js';
 
 const BOARD = {
@@ -119,6 +119,9 @@ describe('VaultService canvas', () => {
     expect(await read(second.path)).toBe('{ still not json');
     expect(await service.setAside('boards/Broken.canvas')).toEqual(second);
     expect(second.path).toMatch(/^boards\/Broken\.canvas\..+\.bak$/);
+    await write('boards/Broken.canvas', '{ asked twice');
+    const [one, other] = await Promise.all([service.setAside('boards/Broken.canvas'), service.setAside('boards/Broken.canvas')]);
+    expect(other).toEqual(one);
     await expect(service.setAside('../outside.canvas')).rejects.toMatchObject({ code: 'outside-vault' });
   });
 
@@ -170,5 +173,28 @@ describe('VaultService canvas', () => {
     await service.rename('boards/Board.canvas', 'Plans.canvas');
     expect(JSON.parse(await read('Index.canvas')).nodes[0].file).toBe('Plans.canvas');
     expect(JSON.parse(await read('Plans.canvas'))).toEqual(BOARD);
+  });
+
+  it('finds the files of a folder with a dot in its name when it moves in, is renamed and moves out', async () => {
+    const outside = await mkdtemp(join(tmpdir(), 'doku-outside-'));
+    const live = new VaultService({ useCache: false });
+    await (await live.open(root)).ready;
+    const targets = async () => (await live.resolveLinksWithCanvases('Other.md', [
+      { kind: 'wikilink', target: 'Paper.pdf' },
+      { kind: 'wikilink', target: 'B.canvas' },
+    ])).map((link) => (link.status === 'resolved' ? link.path : null));
+    const settles = (paths: (string | null)[]) => vi.waitFor(async () => expect(await targets()).toEqual(paths), { timeout: 2000 });
+    await settles([null, null]);
+    await fs.mkdir(join(outside, 'Docs v1.2'));
+    await fs.writeFile(join(outside, 'Docs v1.2', 'Paper.pdf'), '%PDF-1.4');
+    await fs.writeFile(join(outside, 'Docs v1.2', 'B.canvas'), '{}');
+    await fs.rename(join(outside, 'Docs v1.2'), join(root, 'Docs v1.2'));
+    await settles(['Docs v1.2/Paper.pdf', 'Docs v1.2/B.canvas']);
+    await fs.rename(join(root, 'Docs v1.2'), join(root, 'Docs v1.3'));
+    await settles(['Docs v1.3/Paper.pdf', 'Docs v1.3/B.canvas']);
+    await fs.rename(join(root, 'Docs v1.3'), join(outside, 'Docs v1.3'));
+    await settles([null, null]);
+    await live.close();
+    await fs.rm(outside, { recursive: true });
   });
 });

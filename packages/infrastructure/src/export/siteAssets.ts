@@ -203,8 +203,12 @@ a:focus-visible, button:focus-visible, input:focus-visible {
 .site-main pre code { padding: 0; background: none; }
 
 .site-main .doku-table { overflow-x: auto; }
-.site-main table { width: 100%; border-collapse: collapse; font-size: var(--font-size-sm); }
-.site-main th, .site-main td { padding: var(--space-2) var(--space-3); border-bottom: 1px solid var(--color-border-subtle); text-align: left; vertical-align: top; }
+.site-main table { width: 100%; border-collapse: collapse; border: 1px solid var(--color-doc-line); font-size: var(--font-size-sm); }
+.site-main th, .site-main td { padding: var(--space-2) var(--space-3); border-bottom: 1px solid var(--color-doc-line); text-align: left; vertical-align: top; }
+.site-main th { background: var(--color-doc-table-head); }
+
+.site-main math { color: var(--color-text-primary); font-size: 1.08em; }
+.site-main math[display='block'] { max-width: 100%; padding: var(--space-2) 0; overflow-x: auto; overflow-y: hidden; }
 
 .site-main hr { margin: var(--space-6) 0; border: 0; border-top: 1px solid var(--color-border-subtle); }
 

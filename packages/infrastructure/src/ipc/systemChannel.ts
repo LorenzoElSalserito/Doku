@@ -124,18 +124,20 @@ async function cleanupAndQuit(
   protectedDirs: string[],
   logger?: SessionLogger,
 ): Promise<void> {
+  // Doku quits with its last window: here it waits until the folders are gone.
+  app.on('will-quit', (event) => event.preventDefault());
   try {
-    BrowserWindow.getAllWindows().forEach((window) => window.close());
-    for (const dir of cleanupDirs) {
-      const kept = await removeExcept(dir, protectedDirs);
-      if (kept.length > 0) logger?.warn('system:prepare-for-uninstall-kept-vaults', { kept });
-    }
+    // The page has already saved its text: `close` would let it write again.
+    BrowserWindow.getAllWindows().forEach((window) => window.destroy());
+    // The processes that stop with the windows still have something to log.
+    await logger?.close();
+    for (const dir of cleanupDirs) await removeExcept(dir, protectedDirs);
   } catch (error: unknown) {
-    logger?.error('system:prepare-for-uninstall-cleanup-failed', {
+    logger?.writeSync('error', 'system:prepare-for-uninstall-cleanup-failed', {
       error: serializeErrorForLog(error),
     });
   } finally {
-    app.quit();
+    app.exit();
   }
 }
 

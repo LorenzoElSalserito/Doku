@@ -333,6 +333,7 @@ function AppShell({
               noteLinks={exportDraft?.noteLinks ?? false}
               book={exportDraft?.book}
               typography={normalizeUnifiedTypography(settings.typography)}
+              contentColors={settings.contentColors}
             />
           ) : null}
         </Suspense>

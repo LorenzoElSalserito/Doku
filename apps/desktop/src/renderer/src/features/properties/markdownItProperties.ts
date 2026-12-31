@@ -1,5 +1,6 @@
 import type MarkdownIt from 'markdown-it';
 import { matchBlockProperty, matchTag } from '@doku/domain';
+import { blockIdToken } from '../links/markdownItWikilinks.js';
 
 type InlineRule = Parameters<MarkdownIt['inline']['ruler']['before']>[2];
 type StateCore = Parameters<Parameters<MarkdownIt['core']['ruler']['after']>[2]>[0];
@@ -65,8 +66,10 @@ function moveBlockProperties(state: StateCore): void {
 
     const properties: PreviewBlockProperty[] = [];
     const kept: Token[][] = [];
+    let blockId = '';
     lines.forEach((line, i) => {
       const match = matches[i];
+      if (match?.key.toLowerCase() === 'id') blockId = match.raw.trim();
       if (!match) kept.push(line);
       else if (!HIDDEN_KEYS.has(match.key.toLowerCase())) properties.push({ key: match.key, raw: match.raw });
     });
@@ -84,6 +87,7 @@ function moveBlockProperties(state: StateCore): void {
       if (i > 0) children.push(new state.Token('softbreak', 'br', 0));
       children.push(...line);
     });
+    if (blockId) children.push(blockIdToken(state, blockId));
     inline.children = children;
     if (properties.length > 0) tokens.splice(index + 2, 0, row);
   }

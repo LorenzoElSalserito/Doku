@@ -137,8 +137,10 @@ test.describe('tab persistence', () => {
     await expect
       .poll(async () => {
         const events = await readLogEntries(context);
+        const missing = events.find((entry) => entry.event === 'renderer:workspace-restore-tab-missing');
         return {
-          missing: events.some((entry) => entry.event === 'renderer:workspace-restore-tab-missing'),
+          missing: Boolean(missing),
+          missingIsActive: missing?.context.tabId === events.find((entry) => entry.event === 'renderer:workspace-ready')?.context.activeTabId,
           ready: events.some((entry) => entry.event === 'renderer:app-ready'),
           healthy: events.some((entry) => entry.event === 'startup:healthy'),
           workspaceReady: events.find((entry) => entry.event === 'renderer:workspace-ready')
@@ -147,6 +149,7 @@ test.describe('tab persistence', () => {
       })
       .toMatchObject({
         missing: true,
+        missingIsActive: true,
         ready: true,
         healthy: true,
         workspaceReady: {
@@ -154,7 +157,8 @@ test.describe('tab persistence', () => {
           readyTabs: 1,
           missingTabs: 1,
           erroredTabs: 0,
-          activeTabId: tabIdForPath(deletedFile),
+          // The log never says which file it is.
+          activeTabId: expect.stringMatching(/^file:…\/[0-9a-f]{8}\.md$/),
           activeTabState: 'missing',
         },
       });

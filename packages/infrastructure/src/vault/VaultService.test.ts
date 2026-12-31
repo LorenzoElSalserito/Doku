@@ -3,7 +3,7 @@ import { mkdtemp } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { IndexStatus } from '@doku/application';
+import type { IndexStatus, VaultChange } from '@doku/application';
 import { VaultService } from './VaultService.js';
 import { InProcessVaultHost } from './vaultHost.js';
 import { VaultWatcher } from '../watcher/VaultWatcher.js';
@@ -93,6 +93,51 @@ describe('VaultService', () => {
     await live.notifyChanged(['c.md']);
     expect(live.status().counts.notes).toBe(3);
     expect(changes).toEqual([{ added: ['c.md'], changed: [], removed: [] }]);
+    await live.close();
+  });
+
+  it('reports a canvas, a PDF or a folder that another program adds or removes, and no hidden file', async () => {
+    const changes: unknown[] = [];
+    const live = new VaultService({ watch: false, useCache: false, onChange: (c) => changes.push(c) });
+    await (await live.open(root)).ready;
+    await fs.writeFile(join(root, 'Board.canvas'), '{}', 'utf-8');
+    await live.notifyChanged(['Board.canvas', '.hidden', 'Folder/.part.pdf']);
+    await fs.rm(join(root, 'Board.canvas'));
+    await live.notifyChanged(['Board.canvas']);
+    await live.notifyChanged(['.hidden', 'a.md']);
+    const seen = { added: [], changed: [], removed: [], others: ['Board.canvas'] };
+    expect(changes).toEqual([seen, seen]);
+    expect(live.status().counts.notes).toBe(2);
+    await live.close();
+  });
+
+  it('reports a file being copied at most once a second, and a changed note at once', async () => {
+    const changes: VaultChange[] = [];
+    const live = new VaultService({ watch: false, useCache: false, onChange: (c) => changes.push(c) });
+    await (await live.open(root)).ready;
+    for (let piece = 0; piece < 20; piece += 1) await live.notifyChanged(['Film.mp4']);
+    expect(changes).toHaveLength(1);
+    await fs.writeFile(join(root, 'c.md'), 'new', 'utf-8');
+    await live.notifyChanged(['c.md']);
+    expect(changes.slice(1)).toEqual([{ added: ['c.md'], changed: [], removed: [], others: ['Film.mp4'] }]);
+    await live.notifyChanged(['Film.mp4']);
+    expect(changes).toHaveLength(2);
+    // A canvas may be open with someone writing in it: it does not wait.
+    await live.notifyChanged(['Board.canvas']);
+    expect(changes.slice(2)).toEqual([{ added: [], changed: [], removed: [], others: ['Film.mp4', 'Board.canvas'] }]);
+    await live.notifyChanged(['Film.mp4']);
+    await live.close();
+    await new Promise((resolve) => setTimeout(resolve, 1100));
+    expect(changes).toHaveLength(3);
+  });
+
+  it('follows a note written in place after Doku replaced its file', async () => {
+    await fs.writeFile(join(root, 'Tasks.md'), '# T\n\n- TODO one\n', 'utf-8');
+    const live = new VaultService({ useCache: false });
+    await (await live.open(root)).ready;
+    await live.setTask({ path: 'Tasks.md', line: 2, text: '- TODO one', done: true });
+    await fs.writeFile(join(root, 'Tasks.md'), '# T\n\nWritten afterwards MARK_LATER\n', 'utf-8');
+    await vi.waitFor(async () => expect(await live.search('MARK_LATER', 5)).toHaveLength(1), { timeout: 2000 });
     await live.close();
   });
 

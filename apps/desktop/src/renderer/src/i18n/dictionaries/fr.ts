@@ -124,6 +124,8 @@ export const fr: Dictionary = {
       quote: 'Citation',
       inlineCode: 'Code inline',
       codeBlock: 'Bloc code',
+      inlineFormula: 'Formule inline',
+      formulaBlock: 'Bloc formule',
       divider: 'Séparateur',
       mermaidDiagram: 'Diagramme',
       markmapMindmap: 'Carte mentale',
@@ -140,6 +142,10 @@ export const fr: Dictionary = {
       heading: 'Titres',
       code: 'Blocs de code',
       quote: 'Citations',
+      tableHeader: 'En-tête des tableaux',
+      tableText: 'Texte des tableaux',
+      math: 'Formules',
+      readable: 'Valent aussi pour le PDF Web/impression. Si une couleur est peu lisible sur la page, Doku l’éclaircit ou l’assombrit.',
       reset: 'Réinitialiser',
     },
     previewZoom: {
@@ -167,6 +173,7 @@ export const fr: Dictionary = {
       title: 'Workspace',
       body: 'Les fichiers du dossier courant restent proches pour que vous puissiez avancer dans le projet sans quitter la page.',
       empty: 'Aucun fichier visible dans ce dossier pour le moment.',
+      unreadable: 'Ce dossier n’a pas pu être lu. Vérifiez qu’il existe toujours et que vous pouvez l’ouvrir.',
       draftHint: 'Enregistrez ce brouillon pour transformer le panneau gauche en véritable explorateur de workspace.',
       openFolder: 'Dossier courant',
       newFile: 'Nouveau fichier',
@@ -201,6 +208,13 @@ export const fr: Dictionary = {
     editorLoading: 'Préparation de la page…',
     editorErrorTitle: 'Impossible de charger le document',
     editorErrorBody: 'Vérifiez le chemin du fichier ou rouvrez-le depuis le launcher.',
+    outsideEditKept: 'Cette note a aussi changé hors de l’éditeur, sur les mêmes lignes. Votre texte est resté ; l’autre version est dans l’historique de la note.',
+    outsideEditReplaced: 'Ce fichier a aussi changé hors de l’éditeur. Votre version est restée et a remplacé l’autre.',
+    leaveUnsavedTitle: 'Fermer sans enregistrer ?',
+    leaveUnsavedMessage:
+      'Certaines modifications n’ont pas pu être enregistrées. Vérifiez que le dossier est disponible et que vous pouvez y écrire. Si vous fermez Doku maintenant, ces modifications seront perdues.',
+    leaveUnsavedConfirm: 'Fermer sans enregistrer',
+    leaveUnsavedCancel: 'Garder Doku ouvert',
     missingDocumentNotice:
       'Le document sélectionné n’est plus disponible. Doku a gardé l’onglet ouvert et supprimé l’entrée obsolète des récents.',
     save: 'Enregistrer',
@@ -258,8 +272,8 @@ export const fr: Dictionary = {
     themeLabel: 'Thème',
     themeHint: 'Clair, sombre ou aligné sur le système.',
     zoomLabel: 'Zoom de l’app',
-    zoomHint: 'Agrandit toute l’interface sans changer la police Doku selectionnee.',
-    restartNotice: 'Redemarrez Doku pour appliquer proprement les changements visuels.',
+    zoomHint: 'Agrandit toute l’interface sans changer la police Doku sélectionnée.',
+    restartNotice: 'Redémarrez Doku pour appliquer proprement les changements visuels.',
     fontLabel: 'Typographie',
     fontHint: 'Toutes les polices sont incluses dans Doku et fonctionnent hors ligne, regroupées par type.',
     fontLoading: 'Chargement des polices système…',
@@ -267,10 +281,10 @@ export const fr: Dictionary = {
     fontLatexNotice: 'L’export PDF utilise la même police pour le texte ; le code reste à chasse fixe (JetBrains Mono si la police choisie ne l’est pas).',
     fontProfileLabel: 'Configuration des polices',
     fontUiLabel: 'UI',
-    fontPdfLabel: 'PDF et apercu',
+    fontPdfLabel: 'PDF et aperçu',
     fontMonoLabel: 'Code',
-    fontAccessibilityLabel: 'Accessibilite',
-    fontAccessibilityMode: 'Utiliser la police accessible dans l’interface et la zone d’ecriture',
+    fontAccessibilityLabel: 'Accessibilité',
+    fontAccessibilityMode: 'Utiliser la police accessible dans l’interface et la zone d’écriture',
     fontProfiles: {
       professional: 'Professionnel',
       allPurpose: 'Polyvalent',
@@ -310,8 +324,8 @@ export const fr: Dictionary = {
           description: 'Recherche plein texte avec opérateurs, sélecteur rapide et palette de commandes.',
         },
         properties: {
-          label: 'Propriétés et étiquettes',
-          description: 'Front matter typé, étiquettes et espaces de noms.',
+          label: 'Propriétés et tags',
+          description: 'Front matter typé, tags et espaces de noms.',
         },
         outline: {
           label: 'Plan et blocs',
@@ -451,7 +465,7 @@ export const fr: Dictionary = {
       indexingUnknown: 'Indexation…',
       reconciling: 'Mise à jour de l’index…',
       ready: 'Index à jour',
-      readyAnnouncement: 'Index prêt : {{count}} notes',
+      readyAnnouncement: 'Index prêt. Notes : {{count}}',
     },
     errors: {
       title: 'Impossible de lire le coffre',
@@ -510,8 +524,9 @@ export const fr: Dictionary = {
     emptyLinked: 'Aucune note ne renvoie ici pour l’instant.',
     emptyUnlinked: 'Aucune mention sans lien.',
     emptyFilter: 'Aucune référence ne correspond au filtre.',
-    notInVault: 'Ouvrez une note du vault pour voir qui la mentionne.',
+    notInVault: 'Ouvrez une note du coffre pour voir qui la mentionne.',
     countLabel: '{{count}} références',
+    countLabelOne: '{{count}} référence',
     openNote: 'Ouvrir « {{note}} »',
     link: 'Lier',
     linkConfirmTitle: 'Lier cette mention ?',
@@ -523,14 +538,15 @@ export const fr: Dictionary = {
     renameSubtitle: 'Les liens des autres notes sont mis à jour.',
     nameLabel: 'Nom',
     folderLabel: 'Dossier',
-    rootFolder: 'Dossier racine du vault',
+    rootFolder: 'Dossier racine du coffre',
     filesHeading: 'Notes à mettre à jour',
     noFiles: 'Aucune autre note ne renvoie ici : seul le fichier change.',
     fileLinks: '{{count}} liens',
+    fileLinksOne: "{{count}} lien",
     renameConfirm: 'Renommer et mettre à jour',
     cancel: 'Annuler',
     snapshotNote: 'Avant d’écrire, Doku garde une copie de chaque fichier dans .doku/history.',
-    renameDone: 'Note renommée, {{count}} notes mises à jour.',
+    renameDone: 'Note renommée. Notes mises à jour : {{count}}.',
     planning: 'Recherche des liens à mettre à jour…',
     missingNote: 'Note inexistante : cliquez pour la créer',
     missingPicture: "Le coffre ne contient aucune image nommée {{name}}.",
@@ -541,6 +557,18 @@ export const fr: Dictionary = {
     aliasOf: 'alias de {{title}}',
     blockRef: 'bloc',
     followHint: 'Ctrl+clic pour ouvrir',
+    beside: {
+      pane: "Note en regard",
+      open: "Ouvrir dans un onglet",
+      close: "Fermer",
+      missing: "Cette note ou cette section n’est plus dans le coffre.",
+    },
+    blockReferences: {
+      one: "1 référence à ce bloc",
+      other: "{{count}} références à ce bloc",
+      only: "Seulement les références à un bloc",
+      all: "Tout afficher",
+    },
   },
   properties: {
     pane: "Propriétés",
@@ -682,19 +710,22 @@ export const fr: Dictionary = {
     dueOn: "À échéance le {{date}}",
     nothingDue: "Rien à échéance ce jour-là.",
     summary: "{{count}} notes du jour",
+    summaryOne: "{{count}} note du jour",
     noToday: "Pas encore de note pour aujourd’hui.",
     createToday: "Écrire la note du jour",
     loadOlder: "Afficher les jours précédents",
     loading: "Chargement…",
     empty: "Pas encore de note du jour : Ctrl/Cmd+Maj+D ouvre celle d’aujourd’hui.",
+    emptyDay: "Cette note est vide.",
     error: "Doku n’a pas pu lire ce jour.",
     dueTitle: "Échéances et planifiées",
-    dueHint: "Tirées de toutes les notes du vault ; rien n’est écrit dans ce fichier.",
+    dueHint: "Tirées de toutes les notes du coffre ; rien n’est écrit dans ce fichier.",
     openNote: "Ouvrir {{title}}",
   },
   agenda: {
     title: "Agenda",
     summary: "{{count}} tâches ouvertes",
+    summaryOne: "{{count}} tâche ouverte",
     groupBy: "Regrouper par",
     groups: {
       none: "Date",
@@ -783,7 +814,7 @@ export const fr: Dictionary = {
     next: "Suivant",
     today: "Aujourd’hui",
     openDay: "Ouvrir la note du {{date}}",
-    more: "+{{count}} autres",
+    more: "Autres : {{count}}",
     dayHint: "Faites glisser un élément vers un autre jour, ou appuyez sur Alt avec les flèches sur lui. Cliquez sur un jour pour ouvrir sa note.",
     advanced: "Les requêtes avancées (#+BEGIN_QUERY) ne sont pas prises en charge : la requête est affichée comme du code. Réécrivez-la en {{query …}} ou en bloc doku-query.",
     errorTitle: "Cette requête contient une erreur",
@@ -819,9 +850,9 @@ export const fr: Dictionary = {
     namePlaceholder: "Réunion avec Acme",
     nameRequired: "Donne un nom à la nouvelle note.",
     inFolder: "Dossier : {{folder}}",
-    root: "racine du vault",
+    root: "racine du coffre",
     untitled: "Sans titre",
-    empty: "Pas encore de modèles. Les notes du dossier templates du vault sont des modèles.",
+    empty: "Pas encore de modèles. Les notes du dossier templates du coffre sont des modèles.",
     noMatch: "Aucun modèle ne correspond.",
     loading: "Chargement…",
     count: "{{count}} modèles",
@@ -838,9 +869,33 @@ export const fr: Dictionary = {
     noEditor: "Ouvre une note dans l'éditeur pour insérer un modèle.",
     hint: "↑ ↓ pour choisir, Entrée pour valider, Échap pour fermer",
   },
+  assistants: {
+    title: "Assistants IA",
+    description: "Autorisez un assistant de cet ordinateur, comme Claude ou Codex, à travailler avec un coffre via MCP. Doku ne partage rien tant que vous n’activez pas un coffre ici.",
+    notice: "Ce qu’un assistant lit est envoyé à l’entreprise qui le gère.",
+    empty: "Ouvrez d’abord un coffre : il apparaîtra ici.",
+    accessLabel: "Accès à {{name}}",
+    off: "Désactivé",
+    read: "Lecture",
+    write: "Lecture et écriture",
+    readHint: "Il peut chercher et lire les notes, pas les modifier.",
+    writeHint: "Il peut aussi créer des notes, ajouter du texte, définir des propriétés et terminer des tâches. Il ne peut ni supprimer ni renommer. Le texte précédent reste dans l’historique de la note.",
+    connect: "Connecter un assistant",
+    formatLabel: "Assistant",
+    others: "Autres",
+    formats: {
+      claude: "Exécutez cette commande dans un terminal, une seule fois.",
+      codex: "Ajoutez ces lignes à ~/.codex/config.toml.",
+      json: "Pour Claude Desktop, Gemini CLI et d’autres assistants : ajoutez ceci à leur fichier de configuration MCP.",
+    },
+    configLabel: "Configuration à copier",
+    copy: "Copier",
+    copied: "Copié",
+    unavailable: "Doku n’a pas pu préparer le serveur pour les assistants. Redémarrez Doku et réessayez.",
+  },
   snippets: {
     title: "Extraits",
-    description: "Des textes que tu insères souvent. Chacun est une commande de la palette, avec un raccourci facultatif, et accepte les mêmes variables que les modèles.",
+    description: "Des textes que vous insérez souvent. Chacun est une commande de la palette, avec un raccourci facultatif, et accepte les mêmes variables que les modèles.",
     empty: "Pas encore d'extraits.",
     add: "Ajouter un extrait",
     untitled: "Nouvel extrait",
@@ -908,7 +963,7 @@ export const fr: Dictionary = {
     right: "Maintenant",
     same: "Cette version est identique à la note actuelle.",
     summary: "Lignes modifiées : {{removed}} dans cette version, {{added}} maintenant",
-    unchanged: "Afficher {{count}} lignes inchangées",
+    unchanged: "Afficher les lignes inchangées ({{count}})",
     restore: "Restaurer cette version",
     restoreTitle: "Restaurer la version du {{time}} ?",
     restoreMessage: "La note revient à ce texte. Ce qu'elle contient maintenant reste dans son historique.",
@@ -922,12 +977,12 @@ export const fr: Dictionary = {
     failedOpen: "Impossible d'enregistrer la version comme note.",
     noteUnsaved: "Enregistrez d'abord {{title}} : l'historique travaille sur la note enregistrée.",
     failedVersion: "Impossible de lire cette version.",
-    autoCommitAsk: "Ce vault demande un commit Git toutes les {{minutes}} minutes. Doku ne les fait qu'une fois autorisés sur cet ordinateur.",
+    autoCommitAsk: "Ce coffre demande un commit Git toutes les {{minutes}} minutes. Doku ne les fait qu'une fois autorisés sur cet ordinateur.",
     autoCommitAllow: "Autoriser sur cet ordinateur",
-    autoCommitOn: "Doku fait un commit Git de ce vault toutes les {{minutes}} minutes sur cet ordinateur.",
+    autoCommitOn: "Doku fait un commit Git de ce coffre toutes les {{minutes}} minutes sur cet ordinateur.",
     autoCommitStop: "Arrêter les commits",
-    autoCommitBlocked: "Ce vault demande un commit Git toutes les {{minutes}} minutes, mais son dépôt exécute ses propres commandes de filtre ou garde ses données Git ailleurs : Doku ne fait donc pas de commits automatiques ici.",
-    more: "Afficher {{count}} lignes de plus",
+    autoCommitBlocked: "Ce coffre demande un commit Git toutes les {{minutes}} minutes, mais son dépôt exécute ses propres commandes de filtre ou garde ses données Git ailleurs : Doku ne fait donc pas de commits automatiques ici.",
+    more: "Afficher plus de lignes ({{count}})",
   },
   trash: {
     title: "Corbeille",
@@ -939,14 +994,14 @@ export const fr: Dictionary = {
     restoredAs: "{{name}} est de retour sous {{path}} : sa place était prise.",
     deleteAria: "Supprimer {{name}} définitivement",
     deleteTitle: "Supprimer {{name}} définitivement ?",
-    deleteMessage: "Il quitte le vault et ne pourra pas être restauré.",
+    deleteMessage: "Il quitte le coffre et ne pourra pas être restauré.",
     emptyTrash: "Vider la corbeille",
     emptyTitle: "Vider la corbeille ?",
-    emptyMessage: "Tout ce qui est dans la corbeille quitte le vault et ne pourra pas être restauré.",
+    emptyMessage: "Tout ce qui est dans la corbeille quitte le coffre et ne pourra pas être restauré.",
     deleteConfirm: "Supprimer",
     cancel: "Annuler",
     deletedAt: "Supprimé {{time}} de {{folder}}",
-    root: "la racine du vault",
+    root: "la racine du coffre",
     failed: "Impossible de mettre {{name}} à la corbeille.",
     failedRestore: "Impossible de restaurer {{name}}.",
     failedDelete: "La suppression de la corbeille a échoué.",
@@ -1049,8 +1104,8 @@ export const fr: Dictionary = {
     preparing: "Préparation des notes",
     writing: "Écriture des fichiers",
     progress: "{{done}} sur {{total}}",
-    doneSite: "Site prêt : {{pages}} pages et {{files}} fichiers.",
-    doneMarkdown: "Export prêt : {{pages}} notes et {{files}} autres fichiers.",
+    doneSite: "Site prêt : {{pages}} {{pages:page|pages}} et {{files}} {{files:fichier|fichiers}}.",
+    doneMarkdown: "Export prêt : {{pages}} {{pages:note|notes}} et {{files}} {{files:autre fichier|autres fichiers}}.",
     site: {
       search: "Rechercher",
       searchPlaceholder: "Rechercher dans les notes",
@@ -1139,7 +1194,7 @@ export const fr: Dictionary = {
     importAction: "Importer",
     writing: "Importation",
     progress: "{{done}} fichiers écrits sur {{total}}",
-    done: "{{notes}} notes et {{attachments}} autres fichiers importés.",
+    done: "Importation terminée : {{notes}} {{notes:note|notes}} et {{attachments}} {{attachments:autre fichier|autres fichiers}}.",
     openVault: "Ouvrir le coffre",
     bookmarksTitle: "Signets",
     errors: {
@@ -1190,7 +1245,7 @@ export const fr: Dictionary = {
     writeDeny: "Ne pas autoriser",
     commandCategory: "Scripts",
     listAria: "Scripts du coffre",
-    status: { off: "Non autorisé", running: "Actif", changed: "Modifié", failed: "Arrêté", 'too-large': "Trop volumineux" },
+    status: { off: "Non autorisé", waiting: "En attente de l’index", running: "Actif", changed: "Modifié", failed: "Arrêté", 'too-large': "Trop volumineux" },
   },
   pdf: {
     fileLabel: "PDF",
@@ -1240,7 +1295,7 @@ export const fr: Dictionary = {
     newCanvasPrompt: "Nom du nouveau tableau",
     createError: "Impossible de créer le tableau.",
     fileLabel: "Tableau",
-    label: "Tableau {{name}} : {{nodes}} cartes et {{edges}} liaisons.",
+    label: "Tableau {{name}} : {{nodes}} {{nodes:carte|cartes}} et {{edges}} {{edges:liaison|liaisons}}.",
     keys: "Double-cliquez sur le tableau ou appuyez sur N pour ajouter une carte. Tab passe d'une carte à l'autre puis aux liens, les flèches déplacent celles sélectionnées et Maj avec les flèches redimensionne une carte, Entrée les modifie ou les ouvre, Suppr les retire. C relie les deux cartes sélectionnées. Plus et moins changent le zoom, 0 ajuste le tableau à la vue.",
     nodeRole: "carte",
     selectedCount: "{{count}} cartes sélectionnées",
@@ -1328,7 +1383,7 @@ export const fr: Dictionary = {
     exportMenu: "Enregistrer comme image",
     exported: "Graphe enregistré dans {{path}}.",
     exportFailed: "Impossible d’enregistrer le graphe.",
-    canvasLabel: "Graphe de {{notes}} notes et {{links}} liens. Les flèches le déplacent, plus et moins zooment, 0 l’ajuste à la vue.",
+    canvasLabel: "Graphe de {{notes}} {{notes:note|notes}} et {{links}} {{links:lien|liens}}. Les flèches le déplacent, plus et moins zooment, 0 l’ajuste à la vue.",
     hover: "Rétroliens : {{backlinks}} · liens sortants : {{outlinks}}",
     hoverTag: "Notes : {{count}}",
     local: {
@@ -1413,6 +1468,8 @@ export const fr: Dictionary = {
     noVault: 'Ouvrez un coffre pour trouver des notes et chercher dans leur texte.',
     openVault: 'Ouvrir un coffre…',
     indexing: 'Doku indexe le coffre : les résultats arrivent dans un instant.',
+    tryAfterIndexing: 'Doku indexe encore le coffre : réessayez dans un instant.',
+    exportWhileIndexing: 'Doku indexe encore le coffre. Exportez de nouveau dans un instant : il manquerait des liens et des contenus intégrés.',
     createNote: 'Créer la note « {{name}} »',
     notesCount: 'Notes : {{count}}',
     resultsCount: 'Notes : {{count}} · lignes : {{lines}}',
@@ -1431,7 +1488,7 @@ export const fr: Dictionary = {
       },
       {
         syntax: 'tag:nom',
-        description: 'les notes avec cette étiquette ou une étiquette imbriquée dessous',
+        description: 'les notes avec ce tag ou un tag imbriqué dessous',
       },
       {
         syntax: 'path:dossier',
@@ -1561,10 +1618,11 @@ export const fr: Dictionary = {
     liveQueriesNeedVault: "Ouvrez un coffre pour voir ces requêtes sur vos notes.",
     stepsTitle: "Pas à pas",
     offTitle: "Fonctions que vous pouvez activer",
-    offBody: "Ces parties de Doku sont désactivées pour l’instant. Activez-en une ici, ou dans Préférences → Fonctions en avant-première : sa section rejoint aussitôt ce guide, avec un tutoriel pas à pas. Chacune fonctionne dans un vault, donc le vault s’active avec elle.",
+    offBody: "Ces parties de Doku sont désactivées pour l’instant. Activez-en une ici, ou dans Préférences → Fonctions en avant-première : sa section rejoint aussitôt ce guide, avec un tutoriel pas à pas. Chacune fonctionne dans un coffre, donc le coffre s’active avec elle.",
     turnOn: "Activer",
     turnOnLabel: "Activer {{name}}",
     resultsCount: '{{count}} sections',
+    resultsCountOne: "{{count}} section",
     outlineTitle: 'Sommaire',
     outlineBody: 'Accédez à n’importe quel chapitre du manuel.',
     shortcutKeysHeader: 'Touches',
@@ -1578,7 +1636,7 @@ export const fr: Dictionary = {
         bullets: [
           'Utilisez Fichier pour créer un nouveau document ou ouvrir un Markdown existant.',
           'Écrivez au centre, surveillez l’état et le mode d’affichage dans l’en-tête, puis laissez l’auto-enregistrement gérer la routine.',
-          'Passez entre Écriture, Aperçu et Split selon le moment de rédaction ou de révision.',
+          'Passez entre Écrire, Aperçu et Split selon le moment de rédaction ou de révision.',
         ],
         snippetLabel: 'Extrait de départ',
         snippet: `# Titre du document
@@ -1609,6 +1667,7 @@ export const fr: Dictionary = {
           'Utilisez `#` et `##` pour poser une hiérarchie claire avant même le texte long.',
           'Listes et citations servent bien pour les notes, plans, révisions et matériaux d’appui.',
           'Le code inline et les blocs délimités sont utiles quand la syntaxe ou les chemins doivent rester précis.',
+          'Les formules s’écrivent comme sur GitHub et Obsidian : `$E = mc^2$` dans une ligne, `$$ … $$` sur une ligne à part. Un prix comme $5 reste du texte. Les deux commandes sont dans la barre d’actions rapides et dans le menu `/`.',
         ],
         snippetLabel: 'Exemple Markdown',
         snippet: `# Chapitre un
@@ -1633,7 +1692,7 @@ Un paragraphe avec **accent** et \`code inline\`.
           "Le texte hors de la liste reste tel quel ; Convertir en blocs transforme chaque paragraphe et titre en bloc. Dans les PDF, les intégrations sont imprimées en entier comme citations et les références aux blocs deviennent leur texte, avec une note de bas de page qui indique la note.",
         ],
         steps: [
-          "Ouvrez une note de votre vault et exécutez Activer ou désactiver le mode plan depuis la palette de commandes : chaque élément de liste devient un bloc avec une puce. Les notes quotidiennes s’ouvrent déjà ainsi.",
+          "Ouvrez une note de votre coffre et exécutez Activer ou désactiver le mode plan depuis la palette de commandes : chaque élément de liste devient un bloc avec une puce. Les notes quotidiennes s’ouvrent déjà ainsi.",
           "Écrivez une ligne et appuyez sur Entrée pour le bloc suivant ; Tab place le bloc sous celui du dessus, Maj+Tab le ressort.",
           "Appuyez sur Ctrl/Cmd+↑ pour replier un bloc avec ses enfants, et sur Ctrl/Cmd+↓ pour le déplier.",
           "Cliquez sur une puce pour zoomer sur son bloc ; le chemin au-dessus de l’éditeur ramène à la note entière.",
@@ -1653,21 +1712,21 @@ Un paragraphe avec **accent** et \`code inline\`.
       journal: {
         title: "Journal, tâches et agenda",
         summary: "Une note pour chaque jour, des tâches datées, une seule liste de ce qui arrive à échéance.",
-        intro: "Dans un vault, chaque jour a sa propre note dans le dossier journals, nommée d’après la date. Les tâches sont des blocs qui commencent par TODO, DOING, LATER, NOW, WAITING ou DONE, ou des cases à cocher GitHub : elles peuvent porter une priorité ([#A], [#B], [#C]) et une date planifiée ou une échéance sur la ligne suivante, comme les écrit Logseq. Le fichier reste du Markdown simple.",
+        intro: "Dans un coffre, chaque jour a sa propre note dans le dossier journals, nommée d’après la date. Les tâches sont des blocs qui commencent par TODO, DOING, LATER, NOW, WAITING ou DONE, ou des cases à cocher GitHub : elles peuvent porter une priorité ([#A], [#B], [#C]) et une date planifiée ou une échéance sur la ligne suivante, comme les écrit Logseq. Le fichier reste du Markdown simple.",
         bullets: [
-          "Ctrl/Cmd+Maj+D ouvre la note du jour et la crée à partir de templates/Journal.md quand le vault a ce fichier. La vue Journal affiche les jours les uns après les autres, du plus récent au plus ancien.",
+          "Ctrl/Cmd+Maj+D ouvre la note du jour et la crée à partir de templates/Journal.md quand le coffre a ce fichier. La vue Journal affiche les jours les uns après les autres, du plus récent au plus ancien.",
           "L’onglet Calendrier du panneau de droite signale les jours qui ont une note et ceux qui ont des tâches à échéance ; cliquez sur un jour pour ouvrir sa note.",
           "Ctrl/Cmd+Entrée fait avancer une tâche : TODO, DOING, DONE, puis plus de marqueur. Dans l’aperçu, cochez la case pour terminer une tâche.",
           "Tapez /scheduled ou /deadline pour choisir une date dans un calendrier.",
-          "L’Agenda réunit toutes les tâches ouvertes du vault : en retard, aujourd’hui, 7 prochains jours, plus tard et sans date, regroupées par note, tag ou priorité si vous le souhaitez. La note du jour se termine par les tâches à échéance jusqu’à aujourd’hui ; cette section n’est pas écrite dans le fichier.",
+          "L’Agenda réunit toutes les tâches ouvertes du coffre : en retard, aujourd’hui, 7 prochains jours, plus tard et sans date, regroupées par note, tag ou priorité si vous le souhaitez. La note du jour se termine par les tâches à échéance jusqu’à aujourd’hui ; cette section n’est pas écrite dans le fichier.",
           "Dans .doku/config.json, \"journal\": {\"format\": \"yyyy_MM_dd\"} nomme les notes du jour comme Logseq, et \"tasks\": {\"workflow\": \"now\"} commence le cycle par LATER au lieu de TODO.",
         ],
         steps: [
-          "Avec un vault ouvert, appuyez sur Ctrl/Cmd+Maj+D, ou cliquez sur Aujourd’hui dans le panneau du vault : la note du jour s’ouvre, et elle est créée si elle n’existe pas encore.",
+          "Avec un coffre ouvert, appuyez sur Ctrl/Cmd+Maj+D, ou cliquez sur Aujourd’hui dans le panneau du coffre : la note du jour s’ouvre, et elle est créée si elle n’existe pas encore.",
           "Écrivez une tâche : `- TODO Appeler l’imprimeur`.",
           "Sur la ligne suivante, tapez `/deadline` et choisissez un jour dans le calendrier.",
           "Placez le curseur sur la tâche et appuyez sur Ctrl/Cmd+Entrée : TODO devient DOING, puis DONE.",
-          "Ouvrez Agenda, dans le panneau du vault ou dans la palette, pour voir toutes les tâches ouvertes par date ; l’onglet Calendrier du panneau de droite montre le mois.",
+          "Ouvrez Agenda, dans le panneau du coffre ou dans la palette, pour voir toutes les tâches ouvertes par date ; l’onglet Calendrier du panneau de droite montre le mois.",
         ],
         items: [
           { keys: "Ctrl/Cmd+Maj+D", action: "Ouvrir la note du jour" },
@@ -1691,11 +1750,11 @@ Un paragraphe avec **accent** et \`code inline\`.
           "Les erreurs indiquent la ligne et la colonne ; dans les PDF, chaque vue est imprimée en tableau ou en liste.",
         ],
         steps: [
-          "Ouvrez une note de votre vault et choisissez la vue Split, pour avoir l’aperçu à côté du texte.",
+          "Ouvrez une note de votre coffre et choisissez la vue Split, pour avoir l’aperçu à côté du texte.",
           "Cliquez sur Copier l’extrait dans l’exemple ci-dessous et collez-le dans la note.",
           "L’aperçu affiche le tableau de vos tâches ouvertes : cliquez sur le titre d’une colonne pour la trier.",
           "Remplacez `view: table` par `view: kanban`, `list`, `calendar` ou `gallery` pour voir les mêmes tâches autrement.",
-          "Cliquez sur Ouvrir comme note dans l’en-tête de la requête pour la garder comme vue, listée sous Vues dans le panneau du vault.",
+          "Cliquez sur Ouvrir comme note dans l’en-tête de la requête pour la garder comme vue, listée sous Vues dans le panneau du coffre.",
         ],
         items: [
           { keys: "Entrée", action: "Modifier une cellule du tableau, puis l’écrire" },
@@ -1708,16 +1767,16 @@ Un paragraphe avec **accent** et \`code inline\`.
       },
       templates: {
         title: "Modèles et extraits",
-        summary: "Des notes qui commencent déjà structurées, et du texte que tu ne tapes jamais deux fois.",
-        intro: "Chaque note du dossier templates d'un vault est un modèle. En l'insérant, ou en créant une note à partir de lui, ses variables sont remplies : {{title}}, {{date}} ou {{date:dddd D MMMM}}, {{time}}, {{today}}, {{tomorrow}}, {{yesterday}}, {{vault}}, {{folder}}, {{selection}}, {{prop:clé}}, {{uuid}} et {{cursor}} pour l'endroit où va le curseur. Le <% today %> de Logseq fonctionne aussi.",
+        summary: "Des notes qui commencent déjà structurées, et du texte que vous ne tapez jamais deux fois.",
+        intro: "Chaque note du dossier templates d'un coffre est un modèle. En l'insérant, ou en créant une note à partir de lui, ses variables sont remplies : {{title}}, {{date}} ou {{date:dddd D MMMM}}, {{time}}, {{today}}, {{tomorrow}}, {{yesterday}}, {{vault}}, {{folder}}, {{selection}}, {{prop:clé}}, {{uuid}} et {{cursor}} pour l'endroit où va le curseur. Le <% today %> de Logseq fonctionne aussi.",
         bullets: [
           "Tape /template dans une note, ou lance Insérer un modèle depuis la palette, pour placer un modèle au curseur ; ses propriétés s'ajoutent au front matter de la note quand elles manquent.",
-          "Nouvelle note depuis un modèle demande un nom et crée la note à côté de celle que tu lis.",
+          "Nouvelle note depuis un modèle demande un nom et crée la note à côté de celle que vous lisez.",
           "Les notes du jour partent de templates/Journal.md. Dans .doku/config.json, \"templates\": { \"journal\": \"…\", \"byFolder\": { \"Projets\": \"templates/Projet.md\" } } en choisit un autre et donne aux nouvelles notes d'un dossier le leur.",
           "Les extraits sont dans les Préférences : un nom pour la palette, un raccourci facultatif et un texte avec les mêmes variables.",
         ],
         steps: [
-          "Ouvrez une note à la racine de votre vault, appuyez sur Ctrl/Cmd+O, tapez `templates/Réunion` et choisissez la dernière ligne : Doku crée le dossier templates et la note.",
+          "Ouvrez une note à la racine de votre coffre, appuyez sur Ctrl/Cmd+O, tapez `templates/Réunion` et choisissez la dernière ligne : Doku crée le dossier templates et la note.",
           "Cliquez sur Copier l’extrait dans l’exemple ci-dessous et collez-le dans la nouvelle note.",
           "Ouvrez une autre note, tapez `/template` et choisissez Réunion : il est inséré avec la date du jour et le titre de la note.",
           "Pour démarrer une note entière à partir de lui, exécutez Nouvelle note depuis un modèle dans la palette et donnez un nom à la note.",
@@ -1743,9 +1802,9 @@ Un paragraphe avec **accent** et \`code inline\`.
           "Dans les PDF, les cartes sortent comme des blocs ordinaires, avec les mots masqués à leur place.",
         ],
         steps: [
-          "Dans une note de votre vault, écrivez une question sous forme d’élément de liste qui se termine par `#card`.",
+          "Dans une note de votre coffre, écrivez une question sous forme d’élément de liste qui se termine par `#card`.",
           "En dessous, écrivez la réponse sous forme d’élément de liste en retrait d’un cran.",
-          "Ouvrez la section Cartes du panneau du vault et cliquez sur Réviser.",
+          "Ouvrez la section Cartes du panneau du coffre et cliquez sur Réviser.",
           "Appuyez sur Espace pour afficher la réponse, puis sur une touche de 1 à 4 pour dire à quel point vous vous en souveniez.",
           "Revenez les jours suivants : la section Cartes compte les cartes à revoir aujourd’hui.",
         ],
@@ -1769,9 +1828,9 @@ Un paragraphe avec **accent** et \`code inline\`.
           "Enregistrer comme image produit un PNG ou un SVG de tout le tableau.",
         ],
         steps: [
-          "Avec un vault ouvert, cliquez sur Nouveau tableau dans le panneau du vault et donnez un nom au tableau.",
+          "Avec un coffre ouvert, cliquez sur Nouveau tableau dans le panneau du coffre et donnez un nom au tableau.",
           "Double-cliquez sur le tableau, ou appuyez sur N, pour ajouter une carte, et écrivez un peu de Markdown dedans.",
-          "Faites glisser une note du panneau du vault sur le tableau pour l’y afficher.",
+          "Faites glisser une note du panneau du coffre sur le tableau pour l’y afficher.",
           "Faites glisser depuis le point sur le côté d’une carte vers une autre carte pour les relier.",
           "Appuyez sur 0 pour ajuster tout le tableau à la vue ; Enregistrer comme image vous donne un PNG ou un SVG.",
         ],
@@ -1787,23 +1846,23 @@ Un paragraphe avec **accent** et \`code inline\`.
       history: {
         title: "Historique et corbeille",
         summary: "Revenez à une version antérieure d'une note et récupérez les notes supprimées.",
-        intro: "Chaque fois qu'une note change, Doku garde le nouveau texte dans le vault (.doku/versions). Les notes et dossiers supprimés vont dans la corbeille, elle aussi dans le vault, jusqu'à ce que vous la vidiez.",
+        intro: "Chaque fois qu'une note change, Doku garde le nouveau texte dans le coffre (.doku/versions). Les notes et dossiers supprimés vont dans la corbeille, elle aussi dans le coffre, jusqu'à ce que vous la vidiez.",
         bullets: [
           "Ouvrez Historique depuis le menu ⋯ ou la palette : choisissez une version pour voir, mot à mot, ce qui a changé depuis.",
           "Restaurer remet ce texte ; ce que la note disait juste avant est gardé comme version, rien ne se perd.",
           "Ouvrir comme nouvelle note enregistre l'ancienne version à côté de la note, pour y copier des passages.",
           "Doku garde une version par minute pendant dix minutes, une toutes les dix minutes pendant l'heure, une par heure pendant la journée, puis une par jour, jusqu'à 100 par note et 30 jours (history.keep et history.days dans .doku/config.json).",
-          "Si le vault est dans un dépôt Git et que Git est installé, l'historique liste aussi les commits qui ont touché la note ; si git.autoCommitMinutes dans .doku/config.json demande des commits automatiques, Doku ne les fait qu'une fois autorisés sur cet ordinateur, depuis l'historique.",
+          "Si le coffre est dans un dépôt Git et que Git est installé, l'historique liste aussi les commits qui ont touché la note ; si git.autoCommitMinutes dans .doku/config.json demande des commits automatiques, Doku ne les fait qu'une fois autorisés sur cet ordinateur, depuis l'historique.",
         ],
         steps: [
-          "Ouvrez une note de votre vault, changez quelques mots et attendez qu’elle soit enregistrée.",
+          "Ouvrez une note de votre coffre, changez quelques mots et attendez qu’elle soit enregistrée.",
           "Ouvrez le menu ⋯ et choisissez Historique, ou exécutez Historique de la note depuis la palette de commandes.",
           "Choisissez une version antérieure : les mots qui ont changé depuis sont marqués.",
           "Cliquez sur Restaurer cette version et confirmez pour retrouver ce texte ; ce que la note disait juste avant est aussi gardé comme version.",
-          "Pour supprimer une note, sélectionnez-la dans le panneau du vault et appuyez sur Suppr : elle va dans la section Corbeille, où Restaurer la ramène.",
+          "Pour supprimer une note, sélectionnez-la dans le panneau du coffre et appuyez sur Suppr : elle va dans la section Corbeille, où Restaurer la ramène.",
         ],
         items: [
-          { keys: "Suppr, ou Cmd+Retour arrière sur macOS (dans le panneau du vault)", action: "Mettre le fichier ou le dossier sélectionné à la corbeille" },
+          { keys: "Suppr, ou Cmd+Retour arrière sur macOS (dans le panneau du coffre)", action: "Mettre le fichier ou le dossier sélectionné à la corbeille" },
           { keys: "⋯ › Historique", action: "Versions de la note ouverte" },
           { keys: "Échap", action: "Fermer l'historique" },
         ],
@@ -1821,7 +1880,7 @@ Un paragraphe avec **accent** et \`code inline\`.
           "Un script qui dure plus de 2 secondes ou utilise trop de mémoire est arrêté. Si son texte change, il attend que vous autorisiez la nouvelle version.",
         ],
         steps: [
-          "Avec votre gestionnaire de fichiers ou un autre éditeur, créez le dossier `.doku/scripts` dans votre vault, et un fichier `bonjour.js` à l’intérieur.",
+          "Avec votre gestionnaire de fichiers ou un autre éditeur, créez le dossier `.doku/scripts` dans votre coffre, et un fichier `bonjour.js` à l’intérieur.",
           "Copiez l’un des exemples ci-dessous dans le fichier et enregistrez-le.",
           "Dans Doku, exécutez Gérer les scripts… depuis la palette de commandes : le script est listé, mais il ne s’exécute pas encore.",
           "Autorisez-le sur cet ordinateur et choisissez si ses écritures vous demandent d’abord confirmation.",
@@ -1867,16 +1926,35 @@ doku.events.on('journal:created', ({ path }) => {
         ],
         steps: [
           "Exécutez Importer des notes… depuis la palette de commandes et choisissez d’où viennent les notes : Obsidian, Logseq ou Notion.",
-          "Choisissez le dossier du vault, le graphe Logseq ou l’export Notion (son archive .zip convient aussi).",
-          "Lisez ce qui sera importé et ce qui reste dehors, choisissez un dossier neuf ou vide et cliquez sur Importer : il s’ouvre comme votre vault.",
+          "Choisissez le dossier du coffre, le graphe Logseq ou l’export Notion (son archive .zip convient aussi).",
+          "Lisez ce qui sera importé et ce qui reste dehors, choisissez un dossier neuf ou vide et cliquez sur Importer : il s’ouvre comme votre coffre.",
           "Pour imprimer plusieurs notes en un seul PDF, exécutez Exporter un livre…, ajoutez les notes ou un dossier, faites glisser les chapitres dans l’ordre et exportez.",
-          "Pour publier le vault comme un site web qui fonctionne sans réseau, exécutez Exporter le coffre… et choisissez un dossier vide.",
+          "Pour publier le coffre comme un site web qui fonctionne sans réseau, exécutez Exporter le coffre… et choisissez un dossier vide.",
         ],
         items: [
           { keys: "Palette › Importer des notes…", action: "Importer depuis Obsidian, Logseq ou Notion" },
           { keys: "Palette › Exporter un livre…", action: "Imprimer plusieurs notes en un seul PDF" },
           { keys: "Palette › Exporter le coffre…", action: "Écrire le coffre en site web ou en Markdown" },
           { keys: "Alt+↑ / Alt+↓", action: "Déplacer le chapitre sélectionné du livre" },
+        ],
+      },
+      assistants: {
+        title: "Assistants IA",
+        summary: "Laissez Claude, Codex ou un autre assistant chercher et lire dans un coffre, si vous le voulez.",
+        intro: "Les assistants compatibles avec MCP peuvent travailler avec vos notes à travers Doku : ils cherchent, lisent, suivent les liens et listent vos tâches. C’est désactivé tant que vous ne l’activez pas, coffre par coffre.",
+        bullets: [
+          "Tout se passe sur cet ordinateur : Doku n’ouvre aucun port et ne se connecte à rien. C’est l’assistant qui démarre le serveur de Doku, même quand Doku est fermé.",
+          "Ce que l’assistant lit est envoyé à l’entreprise qui le gère : ne partagez que les coffres que vous acceptez d’envoyer.",
+          "Avec Lecture, il cherche, lit les notes, exécute des requêtes et liste les tâches, les tags et les rétroliens.",
+          "Avec Lecture et écriture, il crée aussi des notes, ajoute du texte à la fin d’une note, définit des propriétés et termine des tâches. Il ne supprime et ne renomme jamais, et le texte précédent reste dans l’historique de la note.",
+          "Désactivez le coffre dans les Préférences et l’assistant perd aussitôt l’accès.",
+        ],
+        steps: [
+          "Ouvrez les Préférences et allez à Assistants IA.",
+          "Choisissez Lecture pour le coffre à partager.",
+          "Sous Connecter un assistant, choisissez le vôtre et copiez la configuration.",
+          "Pour Claude Code, exécutez la commande dans un terminal ; pour les autres, collez le texte dans leur fichier de configuration et redémarrez-les.",
+          "Posez à l’assistant une question sur vos notes, par exemple quelles tâches arrivent à échéance cette semaine.",
         ],
       },
       pdf: {
@@ -1891,7 +1969,7 @@ doku.events.on('journal:created', ({ path }) => {
           "Inverser les couleurs rend la lecture d'un PDF clair confortable en thème sombre.",
         ],
         steps: [
-          "Avec votre gestionnaire de fichiers, copiez un PDF dans le dossier de votre vault : il apparaît dans le panneau du vault.",
+          "Avec votre gestionnaire de fichiers, copiez un PDF dans le dossier de votre coffre : il apparaît dans le panneau du coffre.",
           "Cliquez dessus : la visionneuse s’ouvre au-dessus de l’éditeur.",
           "Sélectionnez une phrase et appuyez sur H : le surlignage est enregistré dans la couleur choisie.",
           "Ouvrez la note « nom.annotations.md » que Doku écrit à côté du PDF : chaque surlignage est une ligne avec un lien vers sa page.",
@@ -1921,7 +1999,7 @@ doku.events.on('journal:created', ({ path }) => {
           "Enregistrer comme image garde le graphe en PNG ou en SVG.",
         ],
         steps: [
-          "Avec un vault ouvert, cliquez sur Graphe dans le panneau du vault, ou exécutez Graphe depuis la palette de commandes.",
+          "Avec un coffre ouvert, cliquez sur Graphe dans le panneau du coffre, ou exécutez Graphe depuis la palette de commandes.",
           "Pointez un point pour voir ses liens, et cliquez dessus pour ouvrir cette note.",
           "Tapez dans le champ de recherche du graphe pour mettre en évidence les notes correspondantes ; Entrée ouvre la première.",
           "Utilisez les filtres pour garder un dossier ou un tag, ou activez Tags comme nœuds.",
@@ -1955,7 +2033,7 @@ doku.events.on('journal:created', ({ path }) => {
           { keys: 'Échap', action: 'Ferme menus, boîtes de dialogue et mode immersif' },
           { keys: '↑ ↓ / PgPréc PgSuiv / Début Fin / Espace', action: 'Fait défiler la page d’aperçu' },
           { keys: '← →', action: 'Fait défiler l’aperçu horizontalement lorsqu’il déborde' },
-          { keys: "Ctrl/Cmd + clic sur un lien", action: "Ouvre la note liée (coffre)" },
+          { keys: "Ctrl/Cmd + clic sur un lien", action: "Ouvre la note liée (coffre) ; avec Maj, l’affiche dans le panneau de droite" },
         ],
       },
       visualBlocks: {
@@ -1970,38 +2048,38 @@ doku.events.on('journal:created', ({ path }) => {
           'Insérez un modèle prêt depuis la barre d’actions rapides ; les blocs invalides affichent une erreur claire au lieu de casser la page.',
         ],
         snippetLabel: 'Trois blocs à copier',
-        snippet: `## Diagramma
+        snippet: `## Diagramme
 
 \`\`\`mermaid
 flowchart LR
-  A[Idea] --> B[Bozza]
-  B --> C[Revisione]
+  A[Idée] --> B[Brouillon]
+  B --> C[Révision]
   C --> D[PDF]
 \`\`\`
 
-## Mappa mentale
+## Carte mentale
 
 \`\`\`markmap
-# Progetto
-## Ricerca
-## Scrittura
-### Capitoli
-## Pubblicazione
+# Projet
+## Recherche
+## Rédaction
+### Chapitres
+## Publication
 \`\`\`
 
-## Grafico
+## Graphique
 
 \`\`\`chart
 {
   "kind": "chart",
   "chartType": "bar",
-  "title": "Parole per capitolo",
-  "xKey": "capitolo",
-  "yKeys": ["parole"],
+  "title": "Mots par chapitre",
+  "xKey": "chapitre",
+  "yKeys": ["mots"],
   "data": [
-    { "capitolo": "1", "parole": 1200 },
-    { "capitolo": "2", "parole": 1850 },
-    { "capitolo": "3", "parole": 940 }
+    { "chapitre": "1", "mots": 1200 },
+    { "chapitre": "2", "mots": 1850 },
+    { "chapitre": "3", "mots": 940 }
   ]
 }
 \`\`\``,
@@ -2050,17 +2128,17 @@ flowchart LR
         bullets: [
           "Pour commencer : Fichier → Ouvrir un coffre… et choisissez un dossier, même un dossier que vous utilisez déjà avec Obsidian ou Logseq. La carte de gauche compte les notes, les tags et les tâches ouvertes ; l’index suit aussi les modifications faites hors de Doku.",
           "Relier : tapez `[[` et Doku propose les notes par titre ou alias ; `[[Note#` propose ses titres, `((` les blocs qui ont un id. Avec `[[Note|autre texte]]` le lien affiche un autre texte.",
-          "Suivre : dans l’aperçu un clic suffit ; dans l’éditeur, Ctrl+clic (⌘+clic sur Mac). En vous arrêtant sur un lien, vous voyez le début de la note sans l’ouvrir.",
+          "Suivre : dans l’aperçu un clic suffit ; dans l’éditeur, Ctrl+clic (⌘+clic sur Mac). En vous arrêtant sur un lien, vous voyez le début de la note sans l’ouvrir. Maj+clic (Ctrl+Maj+clic dans l’éditeur) affiche la note dans le panneau de droite, à côté de celle que vous lisez.",
           "Un lien en pointillés mène à une note qui n’existe pas encore : cliquez et Doku demande s’il faut la créer, et où. C’est le moyen le plus rapide de faire grandir une idée.",
           "Références : dans le panneau de droite, l’onglet à l’icône de lien liste les notes qui renvoient à la note ouverte, avec la ligne du lien, et celles qui la nomment sans lien ; « Lier » transforme la mention en lien après confirmation.",
           "Renommer ou déplacer : Fichier → Renommer ou déplacer…, ou glissez la note sur un dossier. Doku liste d’abord les notes à mettre à jour, puis corrige tous les liens et garde une copie des fichiers dans .doku/history.",
-          "Un `^id` en fin de ligne nomme ce bloc, pour le citer ailleurs avec `((id))` ou `[[Note#^id]]`. L’id reste dans le fichier mais ne s’affiche ni dans l’aperçu ni dans le PDF.",
+          "Un `^id` en fin de ligne nomme ce bloc, pour le citer ailleurs avec `((id))` ou `[[Note#^id]]`. L’id reste dans le fichier mais ne s’affiche ni dans l’aperçu ni dans le PDF. Le nombre après un bloc indique combien de fois les autres notes y renvoient : cliquez dessus pour voir où.",
           "Images : `![[carte.png]]` affiche une image du coffre où qu'elle soit, trouvée par son nom ; `![[carte.png|Une carte]]` ajoute le texte lu à voix haute et `![[carte.png|300]]` fixe sa largeur. Les PDF l'impriment comme l'aperçu la montre.",
           "Dans les PDF des notes du coffre, les liens se lisent comme du texte, sans adresse. Coffre et liens se désactivent dans Préférences → Fonctions en avant-première ; « Notes avec avertissements » sur la carte signale un front matter à corriger.",
         ],
         steps: [
           "Dans le menu Fichier, choisissez Ouvrir un coffre… et sélectionnez un dossier pour vos notes : un dossier vide, ou un que vous utilisez déjà avec Obsidian ou Logseq.",
-          "Attendez que la carte du vault, à gauche, indique que l’index est à jour, puis cliquez sur une note dans le panneau du vault pour l’ouvrir.",
+          "Attendez que la carte du coffre, à gauche, indique que l’index est à jour, puis cliquez sur une note dans le panneau du coffre pour l’ouvrir.",
           "Pour écrire une nouvelle note, appuyez sur Ctrl/Cmd+O, tapez son nom et choisissez la dernière ligne : Doku la crée et l’ouvre.",
           "Dans la note, tapez `[[`, choisissez une autre note dans la liste et appuyez sur Entrée : le lien est écrit pour vous.",
           "Ouvrez le panneau de droite et choisissez l’onglet à l’icône de lien : il liste les notes qui pointent vers celle que vous lisez.",
@@ -2086,12 +2164,12 @@ Dans une autre note, ((objectif)) reprend la phrase portant l’id.`,
           "Rechercher (Ctrl+Maj+F) : des mots dans n’importe quel ordre, des « phrases exactes » entre guillemets, -mot pour écarter les notes qui le contiennent. Chaque note montre les lignes trouvées ; Entrée ouvre la note à cette ligne.",
           "Les opérateurs affinent la recherche : tag:projet, path:Archives/, prop:statut=brouillon, task:todo ou task:done, has:link, has:image… Un moins devant exclut. Champ vide, la liste des opérateurs s’affiche, et un clic en insère un.",
           "Remplacer (Ctrl+Maj+H) : saisissez ce qu’il faut chercher et ce qu’il faut mettre à la place, vérifiez l’aperçu note par note et décochez celles à laisser telles quelles. Doku ne remplace que des mots entiers, ne touche ni au front matter ni aux liens (pour renommer une note, utilisez Renommer ou déplacer…, qui met ses liens à jour) et garde d’abord une copie des fichiers dans .doku/history.",
-          "Les notes et la recherche demandent un coffre ouvert ; les commandes marchent toujours. Recherche et palette se désactivent dans Préférences → Fonctions en aperçu.",
+          "Les notes et la recherche demandent un coffre ouvert ; les commandes marchent toujours. Recherche et palette se désactivent dans Préférences → Fonctions en avant-première.",
         ],
         steps: [
           "Appuyez sur Ctrl/Cmd+K, ou cliquez sur la loupe de la barre d’outils : la palette de commandes s’ouvre.",
           "Tapez quelques lettres d’une action, par exemple « exp » pour Exporter en PDF…, puis appuyez sur Entrée pour l’exécuter.",
-          "Avec un vault ouvert, appuyez sur Ctrl/Cmd+O et tapez une partie du nom d’une note pour y aller directement.",
+          "Avec un coffre ouvert, appuyez sur Ctrl/Cmd+O et tapez une partie du nom d’une note pour y aller directement.",
           "Appuyez sur Ctrl/Cmd+Maj+F, tapez un mot ou un opérateur comme `tag:projet`, puis appuyez sur Entrée sur une ligne pour ouvrir la note à cet endroit.",
           "Pour changer un mot dans de nombreuses notes à la fois, appuyez sur Ctrl/Cmd+Maj+H, vérifiez l’aperçu note par note et confirmez.",
         ],
@@ -2119,9 +2197,9 @@ Dans une autre note, ((objectif)) reprend la phrase portant l’id.`,
           "Espace de noms : une note dans Projet/Client/ affiche les dossiers au-dessus d’elle et les notes du dossier qui porte son nom. Un schéma facultatif dans .doku/config.json fixe les types et les valeurs autorisées ; une valeur qui ne convient pas reçoit une icône d’avertissement. Propriétés et tags se désactivent dans Préférences → Fonctions en avant-première.",
         ],
         steps: [
-          "Ouvrez une note de votre vault et affichez le panneau de droite.",
+          "Ouvrez une note de votre coffre et affichez le panneau de droite.",
           "Choisissez l’onglet Propriétés et cliquez sur Ajouter une propriété : nommez-la `statut` et donnez-lui la valeur `brouillon`. Doku écrit le front matter pour vous.",
-          "Écrivez `#idée` n’importe où dans le texte : le tag apparaît dans la section Tags du panneau du vault, avec le nombre de notes qui le portent.",
+          "Écrivez `#idée` n’importe où dans le texte : le tag apparaît dans la section Tags du panneau du coffre, avec le nombre de notes qui le portent.",
           "Cliquez sur le tag, dans cet arbre ou dans l’aperçu, pour ouvrir sa page avec toutes les notes et tous les blocs qui le portent ; Esc la ferme.",
           "Sous un élément de liste, écrivez `page:: 12` sur la ligne suivante, en retrait : avec le curseur dans ce bloc, l’onglet Propriétés affiche aussi sa propriété.",
         ],

@@ -1,4 +1,5 @@
 import { useCallback } from 'react';
+import { moveViewState } from '../workspace/editorViewStates.js';
 import { useWorkspaceStore } from '../workspace/state/workspaceStore.js';
 import { resolveDocumentTabId, toDocumentSummary } from '../workspace/workspaceDocuments.js';
 import { toHostPath } from './vaultPaths.js';
@@ -48,6 +49,7 @@ export function useLinkRewrites(root: string | null): LinkRewrites {
         const result = await window.doku.documents.openDocumentAtPath(next).catch(() => null);
         if (!result) continue;
         const id = resolveDocumentTabId(result.document);
+        if (id !== tab.id) moveViewState(tab.document!.id, result.document.id);
         setTabs((list) =>
           list
             .filter((item) => item.id === tab.id || item.id !== id)

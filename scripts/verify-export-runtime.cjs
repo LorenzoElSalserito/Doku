@@ -7,6 +7,7 @@ function verifyExportRuntime(runtime, platform) {
   const suffix = windows ? '.exe' : '';
   const required = [
     'fontconfig.conf', 'printStylesheet.css', 'latexPreamble.tex', 'tableWidths.lua', 'scripts/render_weasy_pdf.py', 'fonts/Inter.ttf',
+    'katex/katex.min.css', 'katex/fonts/KaTeX_Main-Regular.woff2',
     `weasy-python/${windows ? 'python.exe' : 'bin/python'}`,
     `latex/bin/pandoc${suffix}`, `latex/bin/lualatex${suffix}`,
     'latex/share/pandoc',

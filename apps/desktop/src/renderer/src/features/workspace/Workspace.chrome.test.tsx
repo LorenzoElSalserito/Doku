@@ -106,7 +106,7 @@ describe('Workspace chrome', () => {
     });
 
     const previewPane = view.container.querySelector('.workspace__editor-pane--preview');
-    expect(previewPane?.getAttribute('style')).toContain('--content-color-link: #FF0000');
+    expect(previewPane?.getAttribute('style')).toContain('--content-color-link: #e00000');
   });
 
   it('separates panel toggles and the view switcher into distinct button groups', async () => {

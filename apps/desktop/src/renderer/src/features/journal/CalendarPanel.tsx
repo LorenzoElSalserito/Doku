@@ -3,6 +3,7 @@ import { Button, Icon, RailSection } from '@doku/ui';
 import type { JournalEntry, TaskItem } from '@doku/application';
 import { sortTasks, taskDueDate, type IsoDate } from '@doku/domain';
 import { useDict, useI18n } from '../../i18n/I18nProvider.js';
+import { useEmptyText } from '../vault/indexReady.js';
 import { MiniCalendar, type DayMarks } from './MiniCalendar.js';
 import { TaskList, type TaskListActions } from './TaskList.js';
 import { longDate } from './dateLabels.js';
@@ -25,6 +26,7 @@ interface CalendarPanelProps {
  */
 export function CalendarPanel({ today, journals, tasks, actions, openDay, openJournal, openAgenda }: CalendarPanelProps) {
   const copy = useDict().journal;
+  const emptyText = useEmptyText();
   const { language } = useI18n();
   const [selected, setSelected] = useState(today);
 
@@ -71,7 +73,7 @@ export function CalendarPanel({ today, journals, tasks, actions, openDay, openJo
       />
       <RailSection id="calendar-due" title={copy.dueOn.replace('{{date}}', longDate(selected, language))} count={dueOnDay.length}>
         {dueOnDay.length === 0 ? (
-          <p className="workspace__panel-meta">{copy.nothingDue}</p>
+          <p className="workspace__panel-meta">{emptyText(copy.nothingDue)}</p>
         ) : (
           <TaskList tasks={dueOnDay} today={today} actions={actions} />
         )}

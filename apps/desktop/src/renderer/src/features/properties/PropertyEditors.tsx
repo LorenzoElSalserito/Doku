@@ -1,4 +1,5 @@
 import { useEffect, useId, useState, type KeyboardEvent } from 'react';
+import { flushSync } from 'react-dom';
 import { Icon, IconButton, Switch } from '@doku/ui';
 import { normalizeTag, type PropertyType, type PropertyValue } from '@doku/domain';
 import { useDict } from '../../i18n/I18nProvider.js';
@@ -73,7 +74,8 @@ function ScalarEditor({ view, labelId, onCommit, onOpenLink, noteTitles, autoFoc
       event.preventDefault();
       commit(event.currentTarget.value);
     } else if (event.key === 'Escape') {
-      setDraft(written);
+      // At once: leaving the field commits what it shows.
+      flushSync(() => setDraft(written));
       event.currentTarget.blur();
     }
   };
@@ -87,6 +89,7 @@ function ScalarEditor({ view, labelId, onCommit, onOpenLink, noteTitles, autoFoc
         type={INPUT_TYPES[type] ?? 'text'}
         step={type === 'number' ? 'any' : undefined}
         aria-labelledby={labelId}
+        data-draft
         value={draft}
         placeholder={type === 'link' ? dict.linkPlaceholder : dict.emptyValue}
         list={suggestions.length > 0 ? listId : undefined}
@@ -138,7 +141,7 @@ function ListEditor({ view, labelId, onCommit, onOpenLink, onOpenTag, noteTitles
       event.preventDefault();
       write(items.slice(0, -1));
     } else if (event.key === 'Escape') {
-      setDraft('');
+      flushSync(() => setDraft(''));
       event.currentTarget.blur();
     }
   };
@@ -177,6 +180,7 @@ function ListEditor({ view, labelId, onCommit, onOpenLink, onOpenTag, noteTitles
         className="doku-input property-input property-input--add"
         aria-label={dict.addItem.replace('{{key}}', view.key)}
         placeholder={dict.addItemPlaceholder}
+        data-draft
         value={draft}
         list={suggestions.length > 0 ? listId : undefined}
         autoFocus={autoFocus}

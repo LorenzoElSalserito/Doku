@@ -41,7 +41,11 @@ function shardOf(path: string): number {
 export class IndexStore {
   readonly dir: string;
 
-  constructor(vaultRoot: string) {
+  constructor(
+    vaultRoot: string,
+    /** Another process owns the cache: it is read, never written. */
+    private readonly readOnly = false,
+  ) {
     this.dir = join(vaultRoot, '.doku', 'index');
   }
 
@@ -74,6 +78,7 @@ export class IndexStore {
    * the manifest. Each file goes through a temp file and a rename.
    */
   async save(records: Iterable<NoteRecord>, dirtyPaths: Iterable<string> | null): Promise<void> {
+    if (this.readOnly) return;
     const dirty = new Set<number>();
     if (dirtyPaths === null) {
       for (let i = 0; i < SHARD_COUNT; i += 1) dirty.add(i);

@@ -87,7 +87,7 @@ function setup(content: string = JSON.stringify(BOARD)) {
 describe('canvas editor', () => {
   it('draws every card, the group, the edge label and the note shown', async () => {
     const { node, viewport } = setup();
-    expect(viewport()).toHaveAccessibleName('Canvas Trip: 4 cards and 1 connections.');
+    expect(viewport()).toHaveAccessibleName('Canvas Trip: 4 cards and 1 connection.');
     expect(node('a')).toHaveTextContent('Plan the trip');
     expect(node('g')).toHaveTextContent('Trip');
     expect(node('c')).toHaveTextContent('example.org');

@@ -1,4 +1,5 @@
 export const IPC_CHANNELS = {
+  assistantsLaunch: 'assistants:launch',
   settingsGet: 'settings:get',
   settingsSet: 'settings:set',
   systemAppInfo: 'system:app-info',
@@ -9,6 +10,8 @@ export const IPC_CHANNELS = {
   systemDiagnostics: 'system:diagnostics',
   systemLogEvent: 'system:log-event',
   systemPrepareForUninstall: 'system:prepare-for-uninstall',
+  systemWindowClosing: 'system:window-closing',
+  systemWindowClosingAnswer: 'system:window-closing-answer',
   documentsOpenMarkdownFile: 'documents:open-markdown-file',
   documentsOpenFileRequest: 'documents:open-file-request',
   documentsOpenDocumentAtPath: 'documents:open-document-at-path',

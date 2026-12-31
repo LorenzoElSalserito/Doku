@@ -16,7 +16,9 @@ import {
 import type { SiteExportRequest, VaultExportError, VaultExportProgress } from '@doku/schemas';
 import { checkEmptyDestination, DestinationError } from '../import/destination.js';
 import { progressTicker } from '../progress.js';
-import { pandocFilterEnv, pandocInputFormat } from './pandocInput.js';
+import { drawFormulas } from './formulas.js';
+import { escapeHtml } from './htmlText.js';
+import { joinFormulaLines, pandocFilterEnv, pandocInputFormat } from './pandocInput.js';
 import { materializeVisualAssets } from './visualAssets.js';
 import { offlineMedia, SITE_FONTS, SITE_SCRIPT, SITE_THEME_BOOT, siteContentPolicy, siteStylesheet } from './siteAssets.js';
 
@@ -131,8 +133,6 @@ export interface SiteExportOptions {
   fontsDir: string;
 }
 
-const escapeHtml = (text: string) =>
-  text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
 const hrefOf = (path: string) => path.split('/').map(encodeURIComponent).join('/');
 
@@ -240,7 +240,8 @@ export class SiteExportService {
         .split(`](${absolute}/`)
         .join(`](${rootFrom(page.htmlPath)}${own}/visual/${index + 1}/`);
     }
-    return offlineMedia(await this.pandoc(markdown));
+    // MathML, which browsers draw by themselves: no stylesheet or fonts to carry along.
+    return drawFormulas(offlineMedia(await this.pandoc(markdown)), 'mathml');
   }
 
   private pandoc(markdown: string): Promise<string> {
@@ -257,7 +258,7 @@ export class SiteExportService {
         { env: { ...process.env, ...pandocFilterEnv({ noteLinks: true }) }, maxBuffer: 256 * 1024 * 1024 },
         (error, stdout) => (error ? reject(new VaultExportFailure('write-failed')) : resolve(stdout)),
       );
-      child.stdin?.end(markdown);
+      child.stdin?.end(joinFormulaLines(markdown));
     });
   }
 
@@ -356,6 +357,8 @@ export class SiteExportService {
 /** The words of a page, for the search. */
 function plainText(html: string): string {
   return html
+    // The TeX source kept inside a formula: the drawn symbols are enough to find it.
+    .replace(/<annotation\b[^>]*>[^<]*<\/annotation>/g, '')
     .replace(/<[^>]+>/g, ' ')
     .replace(/&lt;/g, '<')
     .replace(/&gt;/g, '>')

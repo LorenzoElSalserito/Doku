@@ -8,6 +8,15 @@ import {
   shouldPreviewHandleKeyboardScroll,
 } from '../previewKeyboardScroll.js';
 
+/** Whether a box between the pointer and the `preview` still scrolls in the direction of the wheel. */
+function scrollsInside(event: WheelEvent, preview: HTMLElement): boolean {
+  for (let box = event.target as Element | null; box && box !== preview; box = box.parentElement) {
+    const room = event.deltaY < 0 ? box.scrollTop : box.scrollHeight - box.clientHeight - box.scrollTop;
+    if (room >= 1 && /auto|scroll/.test(getComputedStyle(box).overflowY)) return true;
+  }
+  return false;
+}
+
 /**
  * Owns: the write / preview / split mode and the editor ↔ preview scrolling.
  * Exposes: the mode, its change handler (persisted), the split-view scroll
@@ -65,15 +74,17 @@ export function useViewMode(
   );
 
   const handlePreviewWheel = useCallback(
-    (event: React.WheelEvent<HTMLDivElement>) => {
-      if (viewMode !== 'split') {
+    (event: WheelEvent) => {
+      const preview = previewScrollRef.current;
+      // Zoom gestures, sideways scrolling and boxes that scroll by themselves (query tables) keep the wheel.
+      const sideways = event.shiftKey || Math.abs(event.deltaX) > Math.abs(event.deltaY);
+      if (viewMode !== 'split' || !preview || event.ctrlKey || sideways || scrollsInside(event, preview)) {
         return;
       }
-
-      event.preventDefault();
-      monacoEditorRef.current?.scrollBy(event.deltaY);
+      // Only when the text moves: at its end, or when it is shorter than the page, the preview scrolls alone.
+      if (monacoEditorRef.current?.scrollBy(event.deltaY)) event.preventDefault();
     },
-    [monacoEditorRef, viewMode],
+    [monacoEditorRef, previewScrollRef, viewMode],
   );
 
   // Entering the full preview hands the keyboard focus to the page scroller.

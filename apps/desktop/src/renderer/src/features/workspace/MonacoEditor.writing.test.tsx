@@ -3,6 +3,7 @@
 import { render } from '@testing-library/react';
 import { ThemeProvider } from '@doku/ui';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { moveViewState } from './editorViewStates.js';
 import { MonacoEditor } from './MonacoEditor.js';
 
 /** A Monaco whose view state is the caret line, so a test can see where it is. */
@@ -95,10 +96,12 @@ describe('MonacoEditor while writing', () => {
     monacoMock.state.text = 'a\nb\nc';
     const { rerender } = render(view('a\nb\nc', 'old.md'));
     monacoMock.state.caretLine = 2;
+    moveViewState('old.md', 'new.md');
     rerender(view('a\nb\nc', 'new.md'));
     expect(monacoMock.state.caretLine).toBe(2);
 
     monacoMock.state.caretLine = 3;
+    moveViewState('new.md', 'old.md');
     rerender(view('a\nb\nc', 'old.md'));
     expect(monacoMock.state.caretLine).toBe(3);
     expect(monacoMock.editorInstance.setValue).not.toHaveBeenCalled();

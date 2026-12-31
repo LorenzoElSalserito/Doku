@@ -9,10 +9,10 @@ const lock = meta.readJson(meta.paths.packageLock)
 const problems = []
 const rpm = desktop.build?.rpm
 if (rpm?.compression !== 'gzip') problems.push('RPM compression must be gzip to avoid unbounded xzmt memory usage')
-if (!Array.isArray(rpm?.depends) || rpm.depends.length !== 0 ||
-    !rpm?.fpm?.includes('--no-rpm-autoreqprov') ||
+if (!rpm?.depends?.length || !rpm.depends.every((name) => name === 'xdg-utils' || /^lib\S+\.so[.\d]*\(\)\(64bit\)$/.test(name)) ||
+    !rpm.fpm?.includes('--no-rpm-autoreqprov') ||
     rpm.fpm.some((arg) => /^--rpm-auto(req|prov)/.test(arg))) {
-  problems.push('RPM must disable automatic runtime dependencies and declare depends: []')
+  problems.push('RPM must disable automatic runtime dependencies and declare the system libraries by name')
 }
 // Repository checks run before compilation on a fresh CI checkout.
 const required = ['apps/desktop/src/assets/icon.png', 'apps/desktop/src/assets/icon.ico', 'apps/desktop/src/assets/icon.icns']
@@ -44,6 +44,9 @@ for (const name of ['quickjs-emscripten-core', '@jitl/quickjs-singlefile-cjs-rel
   if (root.dependencies?.[name] || desktop.dependencies?.[name]) problems.push(`${name} must not be a runtime dependency`)
   if (!desktop.devDependencies?.[name]) problems.push(`${name} devDependency missing (script sandbox)`)
 }
+// Formulas (KaTeX) are bundled into the renderer at build time, fonts included.
+if (root.dependencies?.katex || desktop.dependencies?.katex) problems.push('katex must not be a runtime dependency')
+if (!desktop.devDependencies?.katex) problems.push('katex devDependency missing (formulas in the preview)')
 if (!fs.existsSync(path.join(meta.paths.repoRoot, 'packages/ui/src/icons/bootstrapIcons.generated.ts'))) problems.push('embedded icon registry missing: run npm run icons:bootstrap')
 if (!meta.readHistory().releases.some((release) => release.version === root.version)) problems.push(`release-history.json has no ${root.version}`)
 if (!meta.readChangelog().includes(`## [${root.version}]`)) problems.push(`CHANGELOG.md has no ${root.version}`)
@@ -63,6 +66,15 @@ if (process.argv.includes('--require-build') && missing.length === 0) {
     if (!worker) problems.push('main is missing the script worker (out/main/scriptWorker.js)')
     else if (!worker.includes('QuickJSRaw') || !['\\0asm', '\\x00asm', '\0asm'].some((magic) => worker.includes(magic))) problems.push('out/main/scriptWorker.js does not embed the QuickJS WebAssembly')
   }
+  // A main bundle that gives assistants the MCP server must ship it, whole: it runs outside the app, with Node's modules only.
+  if (fs.readFileSync(path.join(mainDir, 'index.js'), 'utf8').includes('doku-mcp.cjs')) {
+    const serverFile = path.join(mainDir, 'mcp/doku-mcp.cjs')
+    if (!fs.existsSync(serverFile)) problems.push('main is missing the assistant server (out/main/mcp/doku-mcp.cjs)')
+    else {
+      const outside = [...fs.readFileSync(serverFile, 'utf8').matchAll(/\brequire\(["']([^"']+)["']\)/g)].map((match) => match[1]).filter((name) => !require('node:module').isBuiltin(name))
+      if (outside.length) problems.push(`out/main/mcp/doku-mcp.cjs is not self-contained: ${outside.join(', ')}`)
+    }
+  }
   // A bundle with the PDF viewer (its code asks for `pdfjs/<folder>/`) must carry the worker, fonts,
   // character maps and decoders it loads (never from a CDN).
   const assets = path.join(rendererDir, 'assets')
@@ -74,6 +86,9 @@ if (process.argv.includes('--require-build') && missing.length === 0) {
     if (pdfjsMissing.length) problems.push(`renderer is missing the PDF viewer assets: pdfjs/${pdfjsMissing.join(', pdfjs/')}`)
     if (!assetNames.some((name) => /^pdf\.worker\.min-.*\.mjs$/.test(name))) problems.push('renderer is missing the PDF viewer worker (assets/pdf.worker.min-*.mjs)')
   }
+  // A renderer that draws formulas (KaTeX rules in its stylesheet) must carry the KaTeX fonts (never from a CDN).
+  const drawsFormulas = assetNames.some((name) => name.endsWith('.css') && fs.readFileSync(path.join(assets, name), 'utf8').includes('.katex-display'))
+  if (drawsFormulas && !assetNames.some((name) => /^KaTeX_Main-Regular-.*\.woff2$/.test(name))) problems.push('renderer is missing the KaTeX fonts (assets/KaTeX_*.woff2)')
 }
 if (problems.length) { console.error('[verify-packaging-assets] Packaging inconsistent:'); for (const problem of problems) console.error(`  - ${problem}`); process.exit(1) }
 console.log(`[verify-packaging-assets] Packaging coherent (Doku ${root.version}).`)

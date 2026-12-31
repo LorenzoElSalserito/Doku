@@ -51,6 +51,35 @@ describe('tableColumnLayout', () => {
     expect(layout.fractions[2]).toBeGreaterThan(0.5);
   });
 
+  it('keeps the words of the header whole while there is room, tighter cells included', () => {
+    const table = [
+      { header: 'Task', cells: ['Draft the brief', 'Review with the team'] },
+      { header: 'Owner', cells: ['Ada', 'Linus'] },
+      { header: 'Due', cells: ['2027-01-10'] },
+      { header: 'Effort', cells: ['3', '8'] },
+    ];
+    for (const [available, mode] of [[24, 'fit'], [20, 'dense']] as const) {
+      const layout = layoutTableColumns(table, available);
+      expect(layout.mode).toBe(mode);
+      table.forEach(({ header }, index) => {
+        expect(tokenFits(header, layout.contentWidthsEm[index]!), `${header} at ${available}`).toBe(true);
+      });
+    }
+    // Without room for both, the body wins over a long header.
+    const narrow = layoutTableColumns([{ header: 'Incomprehensibilities', cells: ['42'] }, { header: 'n', cells: ['certificate'] }], 12);
+    expect(tokenFits('certificate', narrow.contentWidthsEm[1]!)).toBe(true);
+  });
+
+  it('leaves the shares alone when every header already fits', () => {
+    // A single short word in the first column is no reason to give all the room left to the second.
+    const layout = layoutTableColumns([
+      { header: 'Victor', cells: ['Xray'] },
+      { header: 'Whisky', cells: ['Yankee b'] },
+    ], 60);
+    expect(layout.fractions[0]).toBeGreaterThan(0.4);
+    expect(layout.fractions[1]).toBeGreaterThan(0.4);
+  });
+
   it('keeps short columns readable in a seven column table on A4', () => {
     const layout = layoutTableColumns(
       [

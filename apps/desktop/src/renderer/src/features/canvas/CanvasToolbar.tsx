@@ -1,8 +1,9 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useContext, useEffect, useMemo, useState } from 'react';
 import { Icon, IconButton, Menu, Popover, Toolbar, usePopover } from '@doku/ui';
 import { CANVAS_PRESET_COLORS, type AlignMode, type CanvasColor } from '@doku/domain';
-import type { NoteSummary } from '@doku/application';
+import { vaultErrorCodeOf, type NoteSummary } from '@doku/application';
 import { useDict } from '../../i18n/I18nProvider.js';
+import { IndexReady } from '../vault/indexReady.js';
 import { normalizeUrl } from './canvasInteractions.js';
 
 export interface CanvasToolbarProps {
@@ -234,9 +235,12 @@ function LinkField({ disabled, onAdd }: { disabled: boolean; onAdd: (url: string
 const PICKER_LIMIT = 50;
 
 function NotePicker({ disabled, onPick }: { disabled: boolean; onPick: (path: string) => void }) {
-  const copy = useDict().canvas;
+  const dict = useDict();
+  const copy = dict.canvas;
   const popover = usePopover();
+  const ready = useContext(IndexReady);
   const [notes, setNotes] = useState<NoteSummary[] | null>(null);
+  const [problem, setProblem] = useState<string | null>(null);
   const [query, setQuery] = useState('');
   useEffect(() => {
     if (!popover.open) {
@@ -247,15 +251,17 @@ function NotePicker({ disabled, onPick }: { disabled: boolean; onPick: (path: st
     window.doku.index
       .listNotes({ limit: 5000 })
       .then((list) => {
-        if (!cancelled) setNotes(list);
+        if (cancelled) return;
+        setNotes(list);
+        setProblem(null);
       })
-      .catch(() => {
-        if (!cancelled) setNotes([]);
+      .catch((error: unknown) => {
+        if (!cancelled) setProblem(dict.vault.errors[vaultErrorCodeOf(error)].replace('{{name}}', ''));
       });
     return () => {
       cancelled = true;
     };
-  }, [popover.open]);
+  }, [popover.open, ready, dict]);
   const shown = useMemo(() => {
     const needle = query.trim().toLowerCase();
     const matching = (notes ?? []).filter(
@@ -292,8 +298,10 @@ function NotePicker({ disabled, onPick }: { disabled: boolean; onPick: (path: st
             }
           }}
         />
-        {notes === null ? null : shown.length === 0 ? (
-          <p className="canvas-picker__empty">{copy.noNotes}</p>
+        {problem ? (
+          <p className="canvas-picker__empty" role="alert">{problem}</p>
+        ) : notes === null ? null : shown.length === 0 ? (
+          <p className="canvas-picker__empty">{ready ? copy.noNotes : dict.palette.indexing}</p>
         ) : (
           <ul className="canvas-picker__list">
             {shown.map((note) => (

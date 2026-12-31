@@ -5,7 +5,7 @@
 // versions differ. So the runtime ships every other library it needs and none
 // of glibc's, and records the oldest glibc its programs can run on.
 const { spawnSync } = require('node:child_process');
-const { closeSync, openSync, readSync, readdirSync, statSync } = require('node:fs');
+const { closeSync, existsSync, openSync, readFileSync, readSync, readdirSync, statSync } = require('node:fs');
 const { join, relative } = require('node:path');
 
 /** The shared objects glibc itself installs (x86_64 and aarch64). */
@@ -104,6 +104,12 @@ function glibcFloor(runtime) {
   return { glibc: floor, setBy };
 }
 
+/** The glibc a packaged runtime declares for itself, under the `resources` of the app; nothing when it has none. */
+function runtimeGlibc(resources) {
+  const file = join(resources, 'export-runtime/linux-runtime.json');
+  return existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')).glibc : null;
+}
+
 /**
  * What the runtime takes from the host: every library its ELF objects resolve
  * outside `runtime`, with `LD_LIBRARY_PATH` on its `lib` as the app sets it.
@@ -139,4 +145,4 @@ function hostGlibcVersion() {
   return header?.glibcVersionRuntime ?? null;
 }
 
-module.exports = { isGlibcLibrary, compareVersions, newestGlibcVersion, glibcFloor, hostDependencies, hostGlibcVersion };
+module.exports = { isGlibcLibrary, compareVersions, newestGlibcVersion, glibcFloor, hostDependencies, hostGlibcVersion, runtimeGlibc };

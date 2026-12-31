@@ -3,7 +3,7 @@
  * `role="menu"` panel; arrows, Home and End move between items, Escape closes
  * and returns focus to the trigger, Tab or a press outside closes.
  */
-import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { Icon } from './Icon.js';
 import type { BootstrapIconName } from '../icons/bootstrapIcons.generated.js';
 import { ariaShortcut, formatShortcut } from './shortcut.js';
@@ -21,6 +21,8 @@ export type MenuEntry =
       icon?: BootstrapIconName;
       /** Canonical form, e.g. "Mod+Shift+S". */
       shortcut?: string;
+      /** On or off, for an item that switches something. */
+      checked?: boolean;
       onSelect: () => void;
     }
   | { kind: 'separator'; key: string }
@@ -53,8 +55,20 @@ export function Menu({
   const popover = usePopover();
   const [focusIndex, setFocusIndex] = useState(0);
   const itemRefs = useRef<Array<HTMLButtonElement | null>>([]);
+  const panelRef = useRef<HTMLDivElement | null>(null);
   const items = entries.filter((entry): entry is MenuItemEntry => entry.kind === 'item');
   const tooltip = useTooltip(iconOnly && !popover.open ? label : undefined);
+
+  useLayoutEffect(() => {
+    const panel = panelRef.current;
+    if (!popover.open || !panel) return;
+    // The height the menu cannot use: what is above it, and what an ancestor that clips cuts below.
+    let below = 0;
+    for (let box = panel.parentElement; box; box = box.parentElement) {
+      if (/hidden|clip/.test(getComputedStyle(box).overflowY)) below = Math.max(below, window.innerHeight - box.getBoundingClientRect().bottom);
+    }
+    panel.style.setProperty('--doku-menu-taken', `${panel.getBoundingClientRect().top + below}px`);
+  }, [popover.open]);
 
   useEffect(() => {
     if (popover.open) itemRefs.current[focusIndex]?.focus();
@@ -124,6 +138,7 @@ export function Menu({
       {popover.open && (
         <div
           id={popover.panelId}
+          ref={panelRef}
           role="menu"
           aria-label={label}
           className={`doku-popover doku-popover--${align} doku-menu__panel`}
@@ -152,7 +167,8 @@ export function Menu({
               <button
                 key={entry.key}
                 type="button"
-                role="menuitem"
+                role={entry.checked === undefined ? 'menuitem' : 'menuitemcheckbox'}
+                aria-checked={entry.checked}
                 aria-keyshortcuts={entry.shortcut ? ariaShortcut(entry.shortcut) : undefined}
                 tabIndex={index === focusIndex ? 0 : -1}
                 className="doku-menu__item"
@@ -175,6 +191,11 @@ export function Menu({
                   <span className="doku-menu__item-label">{entry.label}</span>
                   {entry.meta && <span className="doku-menu__item-meta">{entry.meta}</span>}
                 </span>
+                {entry.checked && (
+                  <span className="doku-menu__item-icon" aria-hidden="true">
+                    <Icon name="check2" size={16} />
+                  </span>
+                )}
                 {entry.shortcut && (
                   <kbd className="doku-kbd doku-menu__item-kbd" aria-hidden="true">
                     {formatShortcut(entry.shortcut)}

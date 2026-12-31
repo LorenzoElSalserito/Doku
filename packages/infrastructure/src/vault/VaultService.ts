@@ -36,6 +36,7 @@ import {
   type TextEdit,
   extractTransclusion,
   parseVaultDefaultMode,
+  JOURNAL_FOLDER,
   journalPath,
   parseIsoDate,
   parseJournalSettings,
@@ -144,7 +145,7 @@ import type { NoteRecord } from '../index/noteRecord.js';
 import { toSummary } from '../index/VaultIndex.js';
 import { isMarkdownFile } from '../index/vaultScanner.js';
 import { VaultWatcher } from '../watcher/VaultWatcher.js';
-import { readWorkspaceDirectory } from '../ipc/documentsChannel.js';
+import { readWorkspaceDirectory } from '../ipc/workspaceTree.js';
 import { mapLimited } from '../concurrency.js';
 
 export class VaultError extends Error {
@@ -162,14 +163,16 @@ export interface OpenedVault {
 export interface VaultServiceOptions {
   onStatus?: (status: IndexStatus) => void;
   onChange?: (change: VaultChange) => void;
-  /** Disable the shard cache (tests, read-only media). */
-  useCache?: boolean;
+  /** Disable the shard cache (tests, read-only media), or read it without ever writing it (a second process on the vault). */
+  useCache?: boolean | 'read-only';
   watch?: boolean;
 }
 
 /** Control and text-direction characters: a note named with them could read as another in a question. */
 // eslint-disable-next-line no-control-regex
 const SCRIPT_UNSAFE_PATH = /[\u0000-\u001f\u007f\u200e\u200f\u202a-\u202e\u2066-\u2069]/;
+/** How long the changes of files that are not notes wait for one another. */
+const OTHERS_PAUSE_MS = 1000;
 
 /** The nearest folder at or above `folder` that exists. */
 async function nearestExisting(folder: string): Promise<string> {
@@ -199,6 +202,7 @@ export class VaultService {
   private pictureFiles: VaultFileList | null = null;
   private pdfAnnotations: PdfAnnotationsStore | null = null;
   private annotationsQueue: Promise<unknown> = Promise.resolve();
+  private lastCopy: Promise<unknown> = Promise.resolve();
   private cardsStore: CardsStore | null = null;
   private historyState: VaultHistory | null = null;
   private historyOn = false;
@@ -211,6 +215,12 @@ export class VaultService {
   private statusValue: IndexStatus = EMPTY_INDEX_STATUS;
   private generation = 0;
   private changeQueue: Promise<void> = Promise.resolve();
+  /** The first pass over the open vault. */
+  private firstPass: Promise<void> = Promise.resolve();
+  /** Changed files that are not notes, not reported yet. */
+  private readonly others = new Set<string>();
+  private othersTimer: ReturnType<typeof setTimeout> | null = null;
+  private othersAt = -Infinity;
 
   constructor(private readonly options: VaultServiceOptions = {}) {}
 
@@ -244,7 +254,7 @@ export class VaultService {
     const generation = ++this.generation;
     this.vault = { rootPath: real, name: basename(real) || real };
     const builder = new IndexBuilder(real, {
-      store: this.options.useCache === false ? null : new IndexStore(real),
+      store: this.options.useCache === false ? null : new IndexStore(real, this.options.useCache === 'read-only'),
       onProgress: (progress) => {
         if (generation !== this.generation) return;
         this.setStatus({
@@ -294,13 +304,29 @@ export class VaultService {
         this.setStatus({ ...this.statusValue, state: 'error', error: 'index-failed' });
       },
     );
+    this.firstPass = ready;
     return { vault: this.vault, ready };
+  }
+
+  /**
+   * The index of the whole vault, for what writes in every note that links or matches: from an
+   * index still being built, the notes not read yet would be left out without a word.
+   * Refused if another vault opens meanwhile.
+   */
+  private async wholeIndex(): Promise<IndexBuilder['index']> {
+    const generation = this.generation;
+    await this.firstPass;
+    if (generation !== this.generation) throw new VaultError('no-vault-open');
+    if (this.statusValue.state === 'error') throw new VaultError('index-failed');
+    return this.requireBuilder().index;
   }
 
   async close(): Promise<void> {
     this.generation += 1;
     this.watcher?.close();
     this.watcher = null;
+    this.forgetOthers();
+    this.othersAt = -Infinity;
     const builder = this.builder;
     this.builder = null;
     this.vault = null;
@@ -536,8 +562,9 @@ export class VaultService {
     found.sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : a.line - b.line));
     const today = isoDate(new Date());
     const store = this.cardStore();
+    // From an index still being built, the cards not read yet would look like removed ones.
     const state =
-      keep === null
+      keep === null && this.statusValue.state === 'ready'
         ? await store.update((current) =>
             reconcileCards(current, new Set(found.flatMap((card) => (card.id ? [card.id] : []))), today),
           )
@@ -610,8 +637,9 @@ export class VaultService {
     const day = parseIsoDate(date);
     if (!day) throw new VaultError('invalid-request');
     const { format } = await this.journalSettings();
-    const existing = this.requireBuilder().index.journals(format).find((entry) => entry.date === date);
-    if (existing) return { path: this.hostPath(existing.path), created: false };
+    const known = this.requireBuilder().index.journals(format).find((entry) => entry.date === date);
+    const existing = known?.path ?? (await this.journalOnDisk(date, format));
+    if (existing) return { path: this.hostPath(existing), created: false };
     const relativePath = journalPath(date, format);
     const target = this.hostPath(relativePath);
     const { journal: templatePath } = parseTemplateSettings(await this.readConfig());
@@ -631,28 +659,50 @@ export class VaultService {
     return { path: target, created: true };
   }
 
+  /** The day's note already in `journals/`, under any of the names a journal may have: the index may not have read it yet. */
+  private async journalOnDisk(date: string, format: string): Promise<string | null> {
+    const list = (folder: string) => fs.readdir(this.hostPath(folder)).catch(() => [] as string[]);
+    const found: string[] = [];
+    // The index takes `Journals/` too, and of two notes of one day the first in this order.
+    for (const folder of (await list('')).filter((name) => name.toLowerCase() === JOURNAL_FOLDER)) {
+      for (const name of await list(folder)) if (journalDateOf(`${folder}/${name}`, format) === date) found.push(`${folder}/${name}`);
+    }
+    return found.sort((a, b) => a.localeCompare(b))[0] ?? null;
+  }
+
   /**
    * Marks the task on `line` done or open again, for a note nobody is
    * editing (Agenda, journal view). Refused with `stale-content` when the
    * line changed since it was listed.
    */
   async setTask(request: { path: string; line: number; text: string; done: boolean }): Promise<{ content: string }> {
-    const notePath = this.checkPath(request.path);
     const { workflow } = await this.journalSettings();
-    const source = await this.readNote(notePath);
-    // Lines as the index numbers them: any line ending, no byte-order mark.
-    const bom = source.startsWith('\uFEFF') ? '\uFEFF' : '';
-    const parts = source.slice(bom.length).split(/(\r\n|\n|\r)/);
-    const current = parts[request.line * 2];
-    if (current === undefined || current !== request.text) throw new VaultError('stale-content');
-    const next = setTaskLineDone(current, request.done, workflow);
-    if (next === null) throw new VaultError('invalid-request');
-    if (next === current) return { content: source };
-    parts[request.line * 2] = next;
-    const content = bom + parts.join('');
-    await writeAtomic(this.hostPath(notePath), content);
-    await this.notifyChanged([notePath]);
-    return { content };
+    return this.rewrite(this.checkPath(request.path), (source) => {
+      // Lines as the index numbers them: any line ending, no byte-order mark.
+      const bom = source.startsWith('\uFEFF') ? '\uFEFF' : '';
+      const parts = source.slice(bom.length).split(/(\r\n|\n|\r)/);
+      const current = parts[request.line * 2];
+      if (current === undefined || current !== request.text) throw new VaultError('stale-content');
+      const next = setTaskLineDone(current, request.done, workflow);
+      if (next === null) throw new VaultError('invalid-request');
+      parts[request.line * 2] = next;
+      return bom + parts.join('');
+    });
+  }
+
+  /** Writes what `make` makes of a note, again from its new text when something else writes it meanwhile. */
+  private async rewrite(notePath: string, make: (source: string) => string, before?: () => Promise<unknown>): Promise<{ content: string }> {
+    for (let tries = 5; tries > 0; tries -= 1) {
+      const source = await this.readNote(notePath);
+      const content = make(source);
+      if (content === source) return { content };
+      await before?.();
+      if ((await this.readNote(notePath)) !== source) continue;
+      await writeAtomic(this.hostPath(notePath), content);
+      await this.notifyChanged([notePath]);
+      return { content };
+    }
+    throw new VaultError('stale-content');
   }
 
   /**
@@ -808,30 +858,25 @@ export class VaultService {
     const notePath = this.checkPath(request.path);
     if (!this.requireBuilder().index.get(notePath)) throw new VaultError('not-found');
     if (!fitsType(request.value, request.type)) throw new VaultError('invalid-request');
-    const source = await this.readNote(notePath);
-    const content = setPageProperty(source, request.key, { value: request.value, type: request.type });
-    if (content === source) return { content };
-    await this.snapshot([notePath], 'property');
-    await writeAtomic(this.hostPath(notePath), content);
-    await this.notifyChanged([notePath]);
-    return { content };
+    return this.rewrite(
+      notePath,
+      (source) => setPageProperty(source, request.key, { value: request.value, type: request.type }),
+      () => this.snapshot([notePath], 'property'),
+    );
   }
 
   /** Moves or removes the `SCHEDULED`/`DEADLINE` date of the task on `line`. */
   async setPlanning(request: PlanningSetRequest): Promise<{ content: string }> {
     const notePath = this.checkPath(request.path);
-    const source = await this.readNote(notePath);
-    const bom = source.startsWith('\uFEFF') ? '\uFEFF' : '';
-    const body = source.slice(bom.length);
-    const current = body.split(/\r?\n|\r/)[request.line];
-    if (current === undefined || current !== request.text) throw new VaultError('stale-content');
-    const next = setPlanning(body, request.line, request.kind, request.date);
-    if (next.line === null && request.date !== null) throw new VaultError('invalid-request');
-    const content = bom + next.text;
-    if (content === source) return { content };
-    await writeAtomic(this.hostPath(notePath), content);
-    await this.notifyChanged([notePath]);
-    return { content };
+    return this.rewrite(notePath, (source) => {
+      const bom = source.startsWith('\uFEFF') ? '\uFEFF' : '';
+      const body = source.slice(bom.length);
+      const current = body.split(/\r?\n|\r/)[request.line];
+      if (current === undefined || current !== request.text) throw new VaultError('stale-content');
+      const next = setPlanning(body, request.line, request.kind, request.date);
+      if (next.line === null && request.date !== null) throw new VaultError('invalid-request');
+      return bom + next.text;
+    });
   }
 
   /** Copies `paths` into `.doku/history/<time>-<label>/` before they change; returns that folder. */
@@ -1033,11 +1078,14 @@ export class VaultService {
     this.historyState?.setEnabled(enabled, forOpen);
   }
 
-  /** Keeps the text a note has now as a version (a tab opening it, before any edit). */
-  async historyRecord(path: string): Promise<void> {
+  /**
+   * Keeps the text a note has now as a version (a tab opening it, before any edit); with `keep`,
+   * one that stays when the versions are thinned out.
+   */
+  async historyRecord(path: string, keep = false): Promise<void> {
     const notePath = this.checkPath(path);
     try {
-      await this.history().record(notePath);
+      await this.history().record(notePath, keep);
     } catch (error) {
       throw toVaultError(error);
     }
@@ -1126,7 +1174,7 @@ export class VaultService {
     end: number;
     text: string;
   }): Promise<void> {
-    const index = this.requireBuilder().index;
+    const index = await this.wholeIndex();
     const sourcePath = this.checkPath(request.source);
     const targetPath = this.checkPath(request.target);
     if (!index.get(targetPath)) throw new VaultError('not-found');
@@ -1231,7 +1279,8 @@ export class VaultService {
     const query = parseSearchQuery(raw);
     if (query.terms.length === 0 && query.phrases.length === 0) throw new VaultError('invalid-request');
     const plan = new Map<string, { edits: TextEdit[]; lines: string[] }>();
-    for (const hit of this.requireBuilder().index.find(query, MAX_PHRASE_CANDIDATES)) {
+    const index = await this.wholeIndex();
+    for (const hit of index.find(query, MAX_PHRASE_CANDIDATES)) {
       if (only && !only.has(hit.path)) continue;
       const source = await this.readMatchingPhrases(hit.path, query);
       if (source === null) continue;
@@ -1260,7 +1309,7 @@ export class VaultService {
     sources: Map<string, string>;
     canvases: Map<string, { text: string; nodes: number }>;
   }> {
-    const index = this.requireBuilder().index;
+    const index = await this.wholeIndex();
     const fromPath = this.checkPath(from);
     const toPath = this.checkPath(to);
     // A canvas keeps its extension and is not in the index: it only moves (PRD V2.14).
@@ -1380,7 +1429,14 @@ export class VaultService {
    * Copies a file that could not be read (a broken canvas) next to it as `<name>.bak`, or
    * `<name>.<time>.bak` when that is taken (PRD V2.23); the file itself is left as it is.
    */
-  async setAside(path: string): Promise<{ path: string }> {
+  setAside(path: string): Promise<{ path: string }> {
+    // One at a time: the second of two asked together finds the copy of the first.
+    const copy = this.lastCopy.then(() => this.copyAside(path));
+    this.lastCopy = copy.catch(() => undefined);
+    return copy;
+  }
+
+  private async copyAside(path: string): Promise<{ path: string }> {
     this.requireVault();
     const source = this.checkPath(path);
     if (!(await this.exists(source))) throw new VaultError('not-found');
@@ -1579,9 +1635,11 @@ export class VaultService {
   /**
    * A script's write to a note (PRD V2.17): Markdown only, never in `.doku`, never through a
    * folder that leads out of the vault; the text before and after is kept in the history.
+   * `base` is what the note must say for the write to happen: null when it must not be there yet
+   * (`already-exists`), its text when the new one was made from it (`stale-content`, `not-found`).
    * Returns whether the note was created.
    */
-  async scriptWrite(path: string, content: string): Promise<{ created: boolean }> {
+  async scriptWrite(path: string, content: string, base?: string | null): Promise<{ created: boolean }> {
     const vault = this.requireVault();
     const notePath = this.scriptNotePath(path);
     if (content.length > MAX_SCRIPT_WRITE_LENGTH) throw new VaultError('invalid-request');
@@ -1592,11 +1650,16 @@ export class VaultService {
     await this.assertScriptFolder(vault.rootPath, dirname(target));
     const existing = await fs.lstat(target).catch(() => null);
     if (existing && !existing.isFile()) throw new VaultError('invalid-request');
+    if (existing && base === null) throw new VaultError('already-exists');
+    if (!existing && typeof base === 'string') throw new VaultError('not-found');
     if (existing) {
       if (this.historyOn) await this.history().record(notePath).catch(() => null);
+      if (typeof base === 'string' && (await fs.readFile(target, 'utf-8')) !== base) throw new VaultError('stale-content');
       await writeAtomic(target, content);
     } else {
-      await fs.writeFile(target, content, { encoding: 'utf-8', flag: 'wx' });
+      await fs.writeFile(target, content, { encoding: 'utf-8', flag: 'wx' }).catch((error: unknown) => {
+        throw base === null && (error as NodeJS.ErrnoException).code === 'EEXIST' ? new VaultError('already-exists') : error;
+      });
     }
     if (this.historyOn) await this.history().record(notePath).catch(() => null);
     await this.notifyChanged([notePath]);
@@ -1680,7 +1743,12 @@ export class VaultService {
       if (!builder || generation !== this.generation) return;
       const change = await builder.applyChanges(paths);
       if (generation !== this.generation) return;
-      if (change.added.length + change.changed.length + change.removed.length === 0) return;
+      // The index holds notes only, but the list of files shows every file that is not hidden.
+      for (const path of paths) if (!isMarkdownFile(path) && !/(^|\/)\./.test(path)) this.others.add(path);
+      if (change.added.length + change.changed.length + change.removed.length === 0) {
+        this.reportOthers(paths.some(isCanvasPath));
+        return;
+      }
       const counts = builder.index.counts();
       this.setStatus({
         ...this.statusValue,
@@ -1689,10 +1757,38 @@ export class VaultService {
           ? { indexedNotes: counts.notes, totalNotes: counts.notes }
           : {}),
       });
-      this.options.onChange?.(change);
+      this.reportChange(change);
       // Versions are kept on their own queue: a change is reported without waiting for them.
       void this.historyState?.changed([...change.added, ...change.changed]).catch(() => undefined);
     }).catch(() => undefined);
+  }
+
+  /**
+   * Files that are not notes, reported at once and then at most once a second: one being copied is
+   * news at every piece. A canvas does not wait: it may be open, with someone writing in it.
+   */
+  private reportOthers(atOnce: boolean): void {
+    if (this.others.size === 0 || (this.othersTimer && !atOnce)) return;
+    const wait = atOnce ? 0 : this.othersAt + OTHERS_PAUSE_MS - performance.now();
+    if (wait <= 0) this.reportChange({ added: [], changed: [], removed: [] });
+    else this.othersTimer = setTimeout(() => this.reportChange({ added: [], changed: [], removed: [] }), wait);
+  }
+
+  private reportChange(change: VaultChange): void {
+    if (this.others.size === 0) {
+      this.options.onChange?.(change);
+      return;
+    }
+    const others = [...this.others];
+    this.forgetOthers();
+    this.othersAt = performance.now();
+    this.options.onChange?.({ ...change, others });
+  }
+
+  private forgetOthers(): void {
+    if (this.othersTimer) clearTimeout(this.othersTimer);
+    this.othersTimer = null;
+    this.others.clear();
   }
 
   private checkPath(path: string): string {

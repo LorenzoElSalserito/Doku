@@ -9,3 +9,4 @@ export * from './validation/history.js';
 export * from './validation/scripts.js';
 export * from './validation/import.js';
 export * from './validation/vaultExport.js';
+export * from './validation/assistants.js';

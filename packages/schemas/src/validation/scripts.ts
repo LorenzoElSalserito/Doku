@@ -49,9 +49,10 @@ export type ScriptAnswer = z.infer<typeof ScriptAnswerSchema>;
 /**
  * - `off`: not allowed on this computer; `changed`: allowed, but its text changed since (it waits
  *   for a new yes); `too-large`: over the size limit, never run;
+ * - `waiting`: allowed, it starts when the vault is fully indexed;
  * - `running`: loaded, its commands and handlers active; `failed`: it stopped with an error.
  */
-export type ScriptStatus = 'off' | 'changed' | 'too-large' | 'running' | 'failed';
+export type ScriptStatus = 'off' | 'changed' | 'too-large' | 'waiting' | 'running' | 'failed';
 
 /**
  * Why a script stopped or what went wrong: its time or memory limit, the scripts all stopped

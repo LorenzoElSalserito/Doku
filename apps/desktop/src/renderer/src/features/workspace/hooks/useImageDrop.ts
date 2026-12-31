@@ -16,6 +16,7 @@ import {
   isSupportedImageFile,
   resolveImageImportErrorMessage,
 } from '../imageImport.js';
+import { trackWrite } from '../../../leaving.js';
 
 interface ImageDropOptions {
   documentPath: string | undefined;
@@ -107,11 +108,11 @@ export function useImageDrop({
           documentPath,
           sourcePath,
         });
-        const imported = await window.doku.documents.importAsset({
+        const imported = await trackWrite(window.doku.documents.importAsset({
           documentPath,
           sourcePath,
           strategy: 'project-assets',
-        });
+        }));
 
         const markdownToInsert = createImageMarkdownSnippet(
           imported.fileName,

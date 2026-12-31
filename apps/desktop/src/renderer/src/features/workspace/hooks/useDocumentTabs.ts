@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useMemo } from 'react';
+import { flushSync } from 'react-dom';
 import type { ConfirmOptions } from '@doku/ui';
 import type { DocumentSession } from '@doku/application';
 import type { Dictionary } from '../../../i18n/keys.js';
+import { handOverDraft } from '../state/handOverDraft.js';
 import { useWorkspaceStore } from '../state/workspaceStore.js';
 import type { SaveState, WorkspaceDocumentTab } from '../workspaceTypes.js';
 import {
@@ -11,6 +13,7 @@ import {
   resolveDocumentTabId,
   toDocumentSummary,
 } from '../workspaceDocuments.js';
+import { moveViewState } from '../editorViewStates.js';
 
 /**
  * Owns: every change to the tab list (activate, close, reorder, replace) and
@@ -31,6 +34,7 @@ export function useDocumentTabs(
     setActiveTabId,
     setActiveSummary,
     setDraftRequestId,
+    setClosingTab,
     setNoticeMessage,
   } = useWorkspaceStore();
 
@@ -40,8 +44,8 @@ export function useDocumentTabs(
   );
 
   const updateActiveTab = useCallback(
-    (updater: (tab: WorkspaceDocumentTab) => WorkspaceDocumentTab) => {
-      setTabs((current) => current.map((tab) => (tab.id === activeTabId ? updater(tab) : tab)));
+    (updater: (tab: WorkspaceDocumentTab) => WorkspaceDocumentTab, tabId = activeTabId) => {
+      setTabs((current) => current.map((tab) => (tab.id === tabId ? updater(tab) : tab)));
     },
     [activeTabId, setTabs],
   );
@@ -83,15 +87,15 @@ export function useDocumentTabs(
   );
 
   const setActiveTabSaveState = useCallback(
-    (nextState: SaveState) => {
-      updateActiveTab((tab) => ({ ...tab, saveState: nextState }));
+    (nextState: SaveState | ((tab: WorkspaceDocumentTab) => SaveState), tabId?: string) => {
+      updateActiveTab((tab) => ({ ...tab, saveState: typeof nextState === 'function' ? nextState(tab) : nextState }), tabId);
     },
     [updateActiveTab],
   );
 
   const setActiveTabErrorMessage = useCallback(
-    (nextMessage: string | null) => {
-      updateActiveTab((tab) => ({ ...tab, errorMessage: nextMessage }));
+    (nextMessage: string | null, tabId?: string) => {
+      updateActiveTab((tab) => ({ ...tab, errorMessage: nextMessage }), tabId);
     },
     [updateActiveTab],
   );
@@ -114,6 +118,9 @@ export function useDocumentTabs(
           return [...current, nextTab];
         }
 
+        // Opened again from its file: text not saved yet stays.
+        const open = current[existingIndex]!.document;
+        if (open && open.content !== open.savedContent) return current;
         return current.map((tab, index) => (index === existingIndex ? nextTab : tab));
       });
       setActiveTabId(tabId);
@@ -121,25 +128,23 @@ export function useDocumentTabs(
     [setActiveTabId, setTabs],
   );
 
-  /** A document in a new tab behind the active one; a tab it already has stays as it is. */
+  /** A document in a new tab behind the active one; a tab it already has stays as it is, unless a `state` is given. */
   const addDocumentTab = useCallback(
-    (nextDocument: DocumentSession) => {
-      const tabId = resolveDocumentTabId(nextDocument);
-      setTabs((current) =>
-        current.some((tab) => tab.id === tabId)
-          ? current
-          : [
-              ...current,
-              {
-                id: tabId,
-                document: nextDocument,
-                summary: toDocumentSummary(nextDocument),
-                saveState: 'saved',
-                loadState: 'ready',
-                errorMessage: null,
-              },
-            ],
-      );
+    (
+      nextDocument: DocumentSession,
+      state?: Pick<WorkspaceDocumentTab, 'saveState' | 'errorMessage'>,
+    ) => {
+      const added: WorkspaceDocumentTab = {
+        id: resolveDocumentTabId(nextDocument),
+        document: nextDocument,
+        summary: toDocumentSummary(nextDocument),
+        loadState: 'ready',
+        ...(state ?? { saveState: 'saved', errorMessage: null }),
+      };
+      setTabs((current) => {
+        if (!current.some((tab) => tab.id === added.id)) return [...current, added];
+        return state ? current.map((tab) => (tab.id === added.id ? added : tab)) : current;
+      });
     },
     [setTabs],
   );
@@ -152,6 +157,10 @@ export function useDocumentTabs(
   const replaceActiveTabWithDocument = useCallback(
     (nextDocument: DocumentSession, nextSaveState: SaveState = 'saved', written?: DocumentSession) => {
       const nextTabId = resolveDocumentTabId(nextDocument);
+      // A save can end, or start, while another tab is on screen.
+      const sourceTabId = written ? tabsRef.current.find((tab) => tab.document?.id === written.id)?.id : activeTabId;
+      // Saved for the first time or elsewhere: still the note on screen.
+      if (written && written.id !== nextDocument.id) moveViewState(written.id, nextDocument.id);
       const tabFor = (document: DocumentSession, saveState: SaveState): WorkspaceDocumentTab => ({
         id: nextTabId,
         document,
@@ -165,26 +174,32 @@ export function useDocumentTabs(
         const typed = written ? current.find((tab) => tab.document?.id === written.id)?.document : null;
         const nextTab =
           written && typed && typed.content !== written.content
-            ? tabFor({ ...nextDocument, title: typed.title, content: typed.content, snippet: typed.snippet }, 'dirty')
+            ? // It grew from the written text, not from edits the save joined to it.
+              tabFor(
+                { ...nextDocument, title: typed.title, content: typed.content, snippet: typed.snippet, savedContent: written.content },
+                'dirty',
+              )
             : tabFor(nextDocument, nextSaveState);
-        const activeIndex = current.findIndex((tab) => tab.id === activeTabId);
+        const sourceIndex = current.findIndex((tab) => tab.id === sourceTabId);
         const existingIndex = current.findIndex((tab) => tab.id === nextTabId);
 
         if (existingIndex !== -1) {
           return current
             .map((tab, index) => (index === existingIndex ? nextTab : tab))
-            .filter((tab, index) => index !== activeIndex || tab.id === nextTabId);
+            .filter((tab, index) => index !== sourceIndex || tab.id === nextTabId);
         }
 
-        if (activeIndex !== -1) {
-          return current.map((tab, index) => (index === activeIndex ? nextTab : tab));
+        if (sourceIndex !== -1) {
+          return current.map((tab, index) => (index === sourceIndex ? nextTab : tab));
         }
 
-        return [...current, nextTab];
+        // The tab was closed while its save ran.
+        return written ? current : [...current, nextTab];
       });
-      setActiveTabId(nextTabId);
+      // A save that ends after the person went to another tab leaves them there.
+      setActiveTabId((current) => (written && current !== sourceTabId ? current : nextTabId));
     },
-    [activeTabId, setActiveTabId, setTabs],
+    [activeTabId, setActiveTabId, setTabs, tabsRef],
   );
 
   /**
@@ -193,11 +208,9 @@ export function useDocumentTabs(
    * the last opened document back to the front (or reopen a closed one).
    */
   const clearOpenRequests = useCallback(() => {
-    // A request still loading must finish: dropping it would cancel the load.
-    if (tabsRef.current.some((tab) => tab.loadState === 'loading')) return;
     setActiveSummary(null);
     setDraftRequestId(null);
-  }, [setActiveSummary, setDraftRequestId, tabsRef]);
+  }, [setActiveSummary, setDraftRequestId]);
 
   const handleActivateTab = useCallback(
     (tabId: string) => {
@@ -212,23 +225,28 @@ export function useDocumentTabs(
 
   const handleCloseTab = useCallback(
     async (tabId: string) => {
+      if (tabId === activeTabId) flushSync(handOverDraft);
       const closingTab = tabsRef.current.find((tab) => tab.id === tabId);
       if (!closingTab) {
         return;
       }
       navigationRef.current += 1;
 
-      if (
-        closingTab.saveState === 'dirty' &&
-        !(await confirm({
+      const { document, saveState } = closingTab;
+      // After a save that failed too, the text is only here.
+      if (saveState === 'dirty' || (saveState === 'error' && document?.content !== document?.savedContent)) {
+        // One object for each question: a second one about the same tab is not ended by the first.
+        const asked = { id: tabId };
+        setClosingTab(asked);
+        const close = await confirm({
           title: tabLabels.closeDirtyTitle,
           message: tabLabels.closeDirtyConfirm,
           confirmLabel: tabLabels.closeDirtyAction,
           cancelLabel: tabLabels.closeDirtyCancel,
           tone: 'danger',
-        }))
-      ) {
-        return;
+        });
+        setClosingTab((current) => (current === asked ? null : current));
+        if (!close) return;
       }
 
       const currentTabs = tabsRef.current;
@@ -252,6 +270,7 @@ export function useDocumentTabs(
       clearOpenRequests,
       setActiveSummary,
       setActiveTabId,
+      setClosingTab,
       setDraftRequestId,
       setNoticeMessage,
       setTabs,

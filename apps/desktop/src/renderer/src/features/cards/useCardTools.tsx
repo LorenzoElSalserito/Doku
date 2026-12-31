@@ -22,6 +22,8 @@ interface CardToolsInput {
   applyContent: (next: string) => void;
   openAt: (path: string, line: number) => void;
   notify: (message: string | null) => void;
+  /** Whether the index holds the whole vault: a session keeps the cards it starts with. */
+  indexReady?: boolean;
 }
 
 export interface CardTools {
@@ -86,12 +88,17 @@ export function useCardTools(input: CardToolsInput): CardTools {
   });
   const live = useRef({ deck, input, copy });
   live.current = { deck, input, copy };
+  const { tryAfterIndexing } = dict.palette;
 
   const start = useCallback((cards: readonly CardItem[], today: string, subtitle: string) => {
+    if (live.current.input.indexReady === false) {
+      live.current.input.notify(tryAfterIndexing);
+      return;
+    }
     setSession({ cards: reviewOrder(cards, today), today, subtitle });
     setOpen(true);
     setSessionKey((value) => value + 1);
-  }, []);
+  }, [tryAfterIndexing]);
 
   const reviewTag = useCallback(
     (tag: string | null) => {

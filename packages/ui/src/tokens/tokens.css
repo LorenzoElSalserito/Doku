@@ -627,6 +627,16 @@
   --pdf-paper: #ffffff;
   --pdf-paper-inverted: #141414;
 
+  /* The document: one look for Split, Preview and the web/print PDF
+     (printStylesheet.css carries the light values). Table text and formulas
+     are set in text-primary, >= 7:1 on each of these fills. */
+  --color-doc-paper: #ffffff;
+  --color-doc-line: #cfc8bd;
+  --color-doc-table-head: #ebf6fa;
+  --color-doc-quote: #eff7f9;
+  --color-doc-code: #f4f2ee;
+  --color-doc-inline-code: #dbf2fd;
+
   /* Neutral interaction fills ("paper and ink": accent only marks state).
      Secondary text stays >= 4.5:1 on them; muted text never sits on a hover
      over base. */
@@ -691,6 +701,13 @@
   --color-canvas-4: #6fcf97;
   --color-canvas-5: #5fd3d6;
   --color-canvas-6: #c39bea;
+
+  --color-doc-paper: #1f1f22;
+  --color-doc-line: #45454e;
+  --color-doc-table-head: #212a32;
+  --color-doc-quote: #20282d;
+  --color-doc-code: #1a1a1e;
+  --color-doc-inline-code: #2a3b46;
 
   --color-fill-hover: rgba(255, 255, 255, 0.05);
   --color-fill-pressed: rgba(255, 255, 255, 0.09);

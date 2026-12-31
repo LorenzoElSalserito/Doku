@@ -1,5 +1,6 @@
 import { promises as fs, appendFileSync, mkdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
+import { createLogRedactor, type OwnFolder } from './logPrivacy.js';
 
 export type LogLevel = 'debug' | 'info' | 'warn' | 'error';
 export type LogContext = Record<string, unknown>;
@@ -16,6 +17,8 @@ interface SessionLoggerOptions {
   startedAt?: Date;
   processName?: string;
   appVersion?: string;
+  /** Doku's own folders: paths inside them stay readable, every other path is a person's. */
+  ownFolders?: readonly OwnFolder[];
 }
 
 export class SessionLogger {
@@ -25,8 +28,10 @@ export class SessionLogger {
   private readonly startedAt: string;
   private readonly processName: string;
   private readonly appVersion?: string;
+  private readonly redact: (value: unknown) => unknown;
   private sequence = 0;
   private writeQueue: Promise<void> = Promise.resolve();
+  private closed = false;
 
   constructor(options: SessionLoggerOptions) {
     const startedAt = options.startedAt ?? new Date();
@@ -35,6 +40,7 @@ export class SessionLogger {
     this.startedAt = startedAt.toISOString();
     this.processName = options.processName ?? process.type ?? 'node';
     this.appVersion = options.appVersion;
+    this.redact = createLogRedactor([...(options.ownFolders ?? []), { name: 'logs', dir: options.logsDir }]);
     this.filePath = join(options.logsDir, `session-${this.sessionId}.log`);
   }
 
@@ -59,7 +65,7 @@ export class SessionLogger {
   // native calls). Bypasses the writeQueue so the entry hits disk even if the
   // process is killed microseconds later.
   writeSync(level: LogLevel, event: string, context: LogContext = {}): void {
-    const payload = this.buildPayload(level, event, context);
+    const payload = this.payloadFor(level, event, context);
     try {
       mkdirSync(dirname(this.filePath), { recursive: true });
       appendFileSync(this.filePath, payload, 'utf-8');
@@ -77,6 +83,12 @@ export class SessionLogger {
   }
 
   async flush(): Promise<void> {
+    await this.writeQueue;
+  }
+
+  /** Writes what is waiting, then drops every later entry: one would make the folder again. Only `writeSync` still writes. */
+  async close(): Promise<void> {
+    this.closed = true;
     await this.writeQueue;
   }
 
@@ -111,7 +123,8 @@ export class SessionLogger {
   }
 
   private write(level: LogLevel, event: string, context: LogContext = {}): void {
-    const payload = this.buildPayload(level, event, context);
+    if (this.closed) return;
+    const payload = this.payloadFor(level, event, context);
 
     this.writeQueue = this.writeQueue
       .then(async () => {
@@ -121,6 +134,15 @@ export class SessionLogger {
       .catch(() => {
         // Logging must never break application flow.
       });
+  }
+
+  /** The entry without its context when that cannot be written, such as a getter that throws. */
+  private payloadFor(level: LogLevel, event: string, context: LogContext): string {
+    try {
+      return this.buildPayload(level, event, context);
+    } catch {
+      return this.buildPayload(level, event, { unwritable: true });
+    }
   }
 
   private buildPayload(level: LogLevel, event: string, context: LogContext): string {
@@ -141,7 +163,7 @@ export class SessionLogger {
         appVersion: this.appVersion,
         uptimeMs: Math.round(process.uptime() * 1000),
       },
-      context: sanitizeForLog(context),
+      context: this.redact(context),
     };
     return `${JSON.stringify(entry)}\n`;
   }
@@ -158,45 +180,6 @@ export function serializeErrorForLog(error: unknown): LogContext {
 
   return {
     value: String(error),
-  };
-}
-
-function sanitizeForLog(value: unknown): unknown {
-  if (value instanceof Error) {
-    return serializeErrorForLog(value);
-  }
-
-  if (Array.isArray(value)) {
-    return value.map((item) => sanitizeForLog(item));
-  }
-
-  if (!value || typeof value !== 'object') {
-    return value;
-  }
-
-  return Object.fromEntries(
-    Object.entries(value as Record<string, unknown>).map(([key, item]) => [
-      key,
-      shouldRedactKey(key) ? summarizeValue(item) : sanitizeForLog(item),
-    ]),
-  );
-}
-
-function shouldRedactKey(key: string): boolean {
-  return /content|body|raw|text|password|token|secret/i.test(key);
-}
-
-function summarizeValue(value: unknown): unknown {
-  if (typeof value === 'string') {
-    return {
-      redacted: true,
-      length: value.length,
-    };
-  }
-
-  return {
-    redacted: true,
-    type: Array.isArray(value) ? 'array' : typeof value,
   };
 }
 

@@ -110,7 +110,7 @@
   \newpage\null\vskip 1.5em%
   \begin{center}%
     {\LARGE\bfseries\linespread{1}\selectfont\@title\par}%
-    \ifx\@author\@empty\else\vskip 0.8em{\large\@author\par}\fi
+    \ifx\@author\@empty\else\vskip 0.8em{\large\def\and{\unskip, }\@author\par}\fi
     \ifx\@date\@empty\else\vskip 0.4em{\normalsize\@date\par}\fi
   \end{center}%
   \par\vskip 2em}
@@ -155,6 +155,14 @@
   \advance\labelwidth-\labelsep\parsep\z@\itemsep\z@\topsep 1\p@}
 \AtBeginDocument{\let\@listi\@listI}
 \makeatother
+
+% Formulas: the shorthands the preview (KaTeX) knows and LaTeX does not. The
+% bold ones go through \boldsymbol, which works with OpenType maths.
+\usepackage{cancel}
+\AtBeginDocument{%
+  \providecommand{\bm}[1]{\boldsymbol{#1}}%
+  \providecommand{\degree}{{}^{\circ}}%
+}
 
 % Task-list boxes: pandoc writes $\square$ / $\boxtimes$; draw a plain ink
 % box and a ticked one.
@@ -210,3 +218,194 @@
 % Pages of a book share one text height: flush bottoms where the material
 % allows, a little stretch in the glue above headings does the rest.
 \flushbottom
+
+% ------------------------------------------------------------ formulas
+% Commands the preview knows (KaTeX, its macros.ts) and LaTeX does not, with
+% the same meaning: a formula that reads there reads here too.
+\providecommand\vcentcolon{\mathrel{\mathop{:}}}
+\providecommand\dblcolon{\mathrel{\vcentcolon\mathrel{\mkern-0.9mu}\vcentcolon}}
+\newcommand\dokujoinrel[2]{\mathrel{#1\mathrel{\mkern-1.2mu}#2}}
+\providecommand\coloneqq{\dokujoinrel{\vcentcolon}{=}}
+\providecommand\Coloneqq{\dokujoinrel{\dblcolon}{=}}
+\providecommand\coloneq{\dokujoinrel{\vcentcolon}{\mathrel{-}}}
+\providecommand\Coloneq{\dokujoinrel{\dblcolon}{\mathrel{-}}}
+\providecommand\eqqcolon{\dokujoinrel{=}{\vcentcolon}}
+\providecommand\Eqqcolon{\dokujoinrel{=}{\dblcolon}}
+\providecommand\eqcolon{\dokujoinrel{\mathrel{-}}{\vcentcolon}}
+\providecommand\Eqcolon{\dokujoinrel{\mathrel{-}}{\dblcolon}}
+\providecommand\colonapprox{\dokujoinrel{\vcentcolon}{\approx}}
+\providecommand\Colonapprox{\dokujoinrel{\dblcolon}{\approx}}
+\providecommand\colonsim{\dokujoinrel{\vcentcolon}{\sim}}
+\providecommand\Colonsim{\dokujoinrel{\dblcolon}{\sim}}
+\providecommand\simcolon{\dokujoinrel{\sim}{\vcentcolon}}
+\providecommand\simcoloncolon{\dokujoinrel{\sim}{\dblcolon}}
+\providecommand\approxcolon{\dokujoinrel{\approx}{\vcentcolon}}
+\providecommand\approxcoloncolon{\dokujoinrel{\approx}{\dblcolon}}
+\providecommand\ratio{\vcentcolon}
+\providecommand\coloncolon{\dblcolon}
+\providecommand\colonequals{\coloneqq}
+\providecommand\coloncolonequals{\Coloneqq}
+\providecommand\equalscolon{\eqqcolon}
+\providecommand\equalscoloncolon{\Eqqcolon}
+\providecommand\colonminus{\coloneq}
+\providecommand\coloncolonminus{\Coloneq}
+\providecommand\minuscolon{\eqcolon}
+\providecommand\minuscoloncolon{\Eqcolon}
+\providecommand\coloncolonapprox{\Colonapprox}
+\providecommand\coloncolonsim{\Colonsim}
+
+\providecommand\bra[1]{\mathinner{\langle{#1}|}}
+\providecommand\ket[1]{\mathinner{|{#1}\rangle}}
+\providecommand\braket[1]{\mathinner{\langle{#1}\rangle}}
+\providecommand\Bra[1]{\left\langle#1\right|}
+\providecommand\Ket[1]{\left|#1\right\rangle}
+% \Braket stretches every bar of its argument, \Set and \set the first one.
+\begingroup
+\catcode`\|=13
+\gdef\dokuactivebar#1{\mathcode`\|=32768\relax\let|#1}
+\endgroup
+\newcommand\dokufirstbar[1]{\dokuactivebar\dokuplainbar#1}
+\newcommand\dokuplainbar{\mathchar"026A\relax}
+\providecommand\Braket[1]{\begingroup\left\langle\dokuactivebar\dokubraketbar#1\right\rangle\endgroup}
+\newcommand\dokubraketbar{\,\middle\vert\,}
+\providecommand\Set[1]{\begingroup\left\{\:\dokuactivebar\dokusetbar#1\:\right\}\endgroup}
+\newcommand\dokusetbar{\dokuactivebar\dokuplainbar\;\middle\vert\;}
+\providecommand\set[1]{\begingroup\{\,\dokuactivebar\dokumidbar#1\,\}\endgroup}
+\newcommand\dokumidbar{\dokuactivebar\dokuplainbar\mid}
+
+\providecommand\argmin{\operatorname*{arg\,min}}
+\providecommand\argmax{\operatorname*{arg\,max}}
+\providecommand\plim{\operatorname*{plim}}
+\makeatletter
+\@for\doku@name:=arcctg,arctg,cosec,cotg,ctg,cth,ch,sh,tg,th\do{%
+  \expandafter\providecommand\csname\doku@name\expandafter\endcsname\expandafter{\expandafter\operatorname\expandafter{\doku@name}}}
+% What these colour stays in the ink of the page.
+\@for\doku@name:=blue,orange,pink,red,green,gray,purple,blueA,blueB,blueC,blueD,blueE,tealA,tealB,tealC,tealD,tealE,%
+greenA,greenB,greenC,greenD,greenE,goldA,goldB,goldC,goldD,goldE,redA,redB,redC,redD,redE,%
+maroonA,maroonB,maroonC,maroonD,maroonE,purpleA,purpleB,purpleC,purpleD,purpleE,mintA,mintB,mintC,%
+grayA,grayB,grayC,grayD,grayE,grayF,grayG,grayH,grayI,kaBlue,kaGreen\do{%
+  \expandafter\providecommand\csname\doku@name\endcsname{}}
+\makeatother
+
+% Arrows that grow with their label, built like \xrightarrow of amsmath; the
+% double ones and \xmapsto keep their size.
+\makeatletter
+\newcommand\dokuarrow[4]{\providecommand#1[2][]{\ext@arrow 0099{\arrowfill@{#2}{#3}{#4}}{##1}{##2}}}
+\dokuarrow\xLeftarrow\Leftarrow\Relbar\Relbar
+\dokuarrow\xRightarrow\Relbar\Relbar\Rightarrow
+\dokuarrow\xLeftrightarrow\Leftarrow\Relbar\Rightarrow
+\dokuarrow\xleftrightarrow\leftarrow\relbar\rightarrow
+\dokuarrow\xhookleftarrow\leftarrow\relbar{\relbar\joinrel\rhook}
+\dokuarrow\xhookrightarrow{\lhook\joinrel\relbar}\relbar\rightarrow
+\dokuarrow\xlongequal\Relbar\Relbar\Relbar
+\dokuarrow\xleftharpoonup\leftharpoonup\relbar\relbar
+\dokuarrow\xleftharpoondown\leftharpoondown\relbar\relbar
+\dokuarrow\xrightharpoonup\relbar\relbar\rightharpoonup
+\dokuarrow\xrightharpoondown\relbar\relbar\rightharpoondown
+\dokuarrow\xtwoheadleftarrow\twoheadleftarrow\relbar\relbar
+\dokuarrow\xtwoheadrightarrow\relbar\relbar\twoheadrightarrow
+\renewcommand\dokuarrow[2]{\providecommand#1[2][]{\mathrel{\mathop{#2}\limits_{##1}^{##2}}}}
+\dokuarrow\xrightleftharpoons\rightleftharpoons
+\dokuarrow\xmapsto\longmapsto
+\dokuarrow\xleftrightharpoons\leftrightharpoons
+\dokuarrow\xrightequilibrium\rightleftharpoons
+\dokuarrow\xleftequilibrium\leftrightharpoons
+\dokuarrow\xrightleftarrows\rightleftarrows
+\dokuarrow\xtofrom\rightleftarrows
+
+\providecommand\mathllap[1]{\mathpalette{\dokulap\hss\relax}{#1}}
+\providecommand\mathrlap[1]{\mathpalette{\dokulap\relax\hss}{#1}}
+\providecommand\mathclap[1]{\mathpalette{\dokulap\hss\hss}{#1}}
+\newcommand\dokulap[4]{\hbox to\z@{#1$\m@th#3{#4}$#2}}
+\providecommand\sout[1]{\mathpalette\dokusout{#1}}
+\newcommand\dokusout[2]{\sbox\z@{$\m@th#1#2$}\rlap{\rule[0.5ex]{\wd\z@}{0.4pt}}\usebox\z@}
+\let\dokuTeX\TeX
+\let\dokuLaTeX\LaTeX
+\protected\def\TeX{\ifmmode\text{\dokuTeX}\else\dokuTeX\fi}
+\protected\def\LaTeX{\ifmmode\text{\dokuLaTeX}\else\dokuLaTeX\fi}
+
+% Environments.
+\newcommand\dokuenvironment[4][0]{\@ifundefined{#2}{\newenvironment{#2}[#1]{#3}{#4}}{}}
+\dokuenvironment{darray}{\array}{\endarray}
+\dokuenvironment{dcases}{\left\{\renewcommand\arraystretch{1.2}\array{@{}>{\displaystyle}l@{\quad}>{\displaystyle}l@{}}}{\endarray\right.}
+\dokuenvironment{rcases}{\left.\renewcommand\arraystretch{1.2}\array{@{}l@{\quad}l@{}}}{\endarray\right\}}
+\dokuenvironment{drcases}{\left.\renewcommand\arraystretch{1.2}\array{@{}>{\displaystyle}l@{\quad}>{\displaystyle}l@{}}}{\endarray\right\}}
+\@ifundefined{matrix*}{%
+  \newenvironment{matrix*}[1][c]{\hskip-\arraycolsep\array{*{\c@MaxMatrixCols}{#1}}}{\endarray\hskip-\arraycolsep}%
+  \newcommand\dokumatrix[3]{\newenvironment{#1matrix*}[1][c]{\left#2\begin{matrix*}[##1]}{\end{matrix*}\right#3}}%
+  \dokumatrix{p}()\dokumatrix{b}[]\dokumatrix{B}\{\}\dokumatrix{v}\lvert\rvert\dokumatrix{V}\lVert\rVert
+}{}
+% unicode-math takes back the special @ of amscd, so the diagram sets it itself.
+\IfFileExists{amscd.sty}{\usepackage{amscd}\AtBeginEnvironment{CD}{\mathcode`\@=32768\relax}}{}
+\makeatother
+\providecommand\overgroup[1]{\overparen{#1}}
+\providecommand\undergroup[1]{\underparen{#1}}
+\providecommand\overlinesegment[1]{\overline{#1}}
+\providecommand\underlinesegment[1]{\underline{#1}}
+\providecommand\Overrightarrow[1]{\overset{\Rightarrow}{#1}}
+\providecommand\utilde[1]{\underset{\textstyle\sim}{#1}}
+\providecommand\phase[1]{\underline{/\mkern2mu#1}}
+\providecommand\angl[1]{\left.\overline{#1}\right|}
+\providecommand\angln{\angl{n}}
+\providecommand\minuso{\ominus}
+\providecommand\varvdots{\vdots}
+\providecommand\llbracket{\mathopen{[\mkern-3.2mu[}}
+\providecommand\rrbracket{\mathclose{]\mkern-3.2mu]}}
+\providecommand\lBrace{\mathopen{\{\mkern-3.2mu[}}
+\providecommand\rBrace{\mathclose{]\mkern-3.2mu\}}}
+\providecommand\KaTeX{\text{KaTeX}}
+\providecommand\lt{<}
+\providecommand\gt{>}
+\providecommand\notni{\nni}
+\providecommand\ordinarycolon{:}
+\providecommand\dotsx{\ldots\,}
+\providecommand\N{\mathbb{N}}
+\providecommand\R{\mathbb{R}}
+\providecommand\Z{\mathbb{Z}}
+\providecommand\natnums{\mathbb{N}}
+\providecommand\cnums{\mathbb{C}}
+\providecommand\Complex{\mathbb{C}}
+\providecommand\reals{\mathbb{R}}
+\providecommand\Reals{\mathbb{R}}
+\providecommand\alef{\aleph}
+\providecommand\alefsym{\aleph}
+\providecommand\bull{\bullet}
+\providecommand\clubs{\clubsuit}
+\providecommand\diamonds{\diamondsuit}
+\providecommand\hearts{\heartsuit}
+\providecommand\spades{\spadesuit}
+\providecommand\Dagger{\ddagger}
+\providecommand\empty{\emptyset}
+\providecommand\exist{\exists}
+\providecommand\image{\Im}
+\providecommand\real{\Re}
+\providecommand\infin{\infty}
+\providecommand\isin{\in}
+\providecommand\lang{\langle}
+\providecommand\rang{\rangle}
+\providecommand\plusmn{\pm}
+\providecommand\sdot{\cdot}
+\providecommand\sect{\S}
+\providecommand\sub{\subset}
+\providecommand\sube{\subseteq}
+\providecommand\supe{\supseteq}
+\providecommand\thetasym{\vartheta}
+\providecommand\weierp{\wp}
+\providecommand\darr{\downarrow}
+\providecommand\dArr{\Downarrow}
+\providecommand\Darr{\Downarrow}
+\providecommand\uarr{\uparrow}
+\providecommand\uArr{\Uparrow}
+\providecommand\Uarr{\Uparrow}
+\providecommand\larr{\leftarrow}
+\providecommand\lArr{\Leftarrow}
+\providecommand\Larr{\Leftarrow}
+\providecommand\rarr{\rightarrow}
+\providecommand\rArr{\Rightarrow}
+\providecommand\Rarr{\Rightarrow}
+\providecommand\harr{\leftrightarrow}
+\providecommand\hArr{\Leftrightarrow}
+\providecommand\Harr{\Leftrightarrow}
+\providecommand\lrarr{\leftrightarrow}
+\providecommand\lrArr{\Leftrightarrow}
+\providecommand\Lrarr{\Leftrightarrow}

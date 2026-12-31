@@ -9,4 +9,5 @@ export * from './contracts/vault.js';
 export * from './contracts/scripts.js';
 export * from './contracts/imports.js';
 export * from './contracts/vaultExport.js';
+export * from './contracts/assistants.js';
 export * from './support/supportPrompt.js';

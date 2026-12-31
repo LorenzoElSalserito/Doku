@@ -9,7 +9,8 @@ import {
 import { COMMAND_DEFINITIONS, type FeatureFlagId } from '@doku/application';
 import { Button, Dialog, Icon, Input, type BootstrapIconName } from '@doku/ui';
 import { MarkdownPreview, type PreviewQueries } from '../workspace/MarkdownPreview.js';
-import { useDict } from '../../i18n/I18nProvider.js';
+import { countText } from '../../i18n/countText.js';
+import { useI18n } from '../../i18n/I18nProvider.js';
 import { useFeatureFlag } from '../featureFlags/FeatureFlags.js';
 
 type GuideSectionId =
@@ -34,6 +35,7 @@ type GuideSectionId =
   | 'history'
   | 'scripts'
   | 'importExport'
+  | 'assistants'
   | 'shortcuts'
   | 'manual';
 
@@ -105,6 +107,7 @@ const SECTION_ORDER: ReadonlyArray<{
   { id: 'history', icon: 'clock-history', flag: 'history' },
   { id: 'scripts', icon: 'braces', flag: 'scripts' },
   { id: 'importExport', icon: 'box-arrow-up-right', flag: 'import' },
+  { id: 'assistants', icon: 'robot' },
   { id: 'shortcuts', icon: 'keyboard' },
   { id: 'manual', icon: 'book' },
 ];
@@ -115,7 +118,7 @@ const SESSION_STORAGE_KEY = 'doku.guide.active-section';
 const CODE_SNIPPETS: ReadonlySet<GuideSectionId> = new Set(['scripts', 'templates']);
 
 export function GuideDialog({ open, onClose, liveQueries, onTurnOn }: GuideDialogProps) {
-  const dict = useDict();
+  const { dict, language } = useI18n();
   const commandsHeadingId = useId();
   const stepsHeadingId = useId();
   const offHeadingId = useId();
@@ -188,7 +191,12 @@ export function GuideDialog({ open, onClose, liveQueries, onTurnOn }: GuideDialo
 
   const sections = useMemo<GuideSection[]>(
     () =>
-      SECTION_ORDER.filter((entry) => !entry.flag || flagOn[entry.flag]).map(({ id, icon }) => {
+      SECTION_ORDER.filter(
+        ({ id, flag }) =>
+          (!flag || flagOn[flag]) &&
+          // Shown with the same rule as its section in Preferences.
+          (id !== 'assistants' || (vaultOn && window.doku?.assistants !== undefined)),
+      ).map(({ id, icon }) => {
         const copy = dict.guideCenter.sections[id];
         return {
           id,
@@ -441,7 +449,7 @@ export function GuideDialog({ open, onClose, liveQueries, onTurnOn }: GuideDialo
               />
             </span>
             <span className="guide-center__search-count" aria-live="polite">
-              {dict.guideCenter.resultsCount.replace('{{count}}', String(filteredSections.length))}
+              {countText(dict.guideCenter.resultsCountOne, dict.guideCenter.resultsCount, filteredSections.length, language)}
             </span>
           </label>
 

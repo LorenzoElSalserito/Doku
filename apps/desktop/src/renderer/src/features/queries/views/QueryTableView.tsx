@@ -284,6 +284,7 @@ export function QueryTableView({
                       {isEditing ? (
                         <input
                           autoFocus
+                          data-draft
                           className="query-table__input"
                           type={editing.kind === 'date' ? 'date' : 'text'}
                           inputMode={editing.kind === 'number' ? 'decimal' : undefined}

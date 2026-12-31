@@ -141,7 +141,7 @@ test.describe('vault export', () => {
       await dialog.getByRole('button', { name: 'Choose folder…' }).click();
       await expect(dialog.getByText(site)).toBeVisible();
       await dialog.getByRole('button', { name: 'Export' }).click();
-      await expect(dialog.getByRole('status')).toHaveText('Website ready: 5 pages and 1 files.', { timeout: 60_000 });
+      await expect(dialog.getByRole('status')).toHaveText('Website ready: 5 pages and 1 file.', { timeout: 60_000 });
 
       // The files of the site, nothing from the vault's hidden folders.
       for (const path of ['index.html', 'Home.html', 'Diario.html', 'Atlas/Mappa del viaggio.html', 'Atlas/img/cartina.png', '_doku/site.css', '_doku/site.js', '_doku/search-index.js', '_doku/fonts/Inter.ttf']) {

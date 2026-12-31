@@ -3,26 +3,17 @@
  * There the editor keeps its full width (Monaco never re-lays out for a
  * panel): a panel opens above it with a backdrop, takes the focus, and
  * Escape, the backdrop or its toggle close it and hand the focus back. The
- * drawer state lives only in memory: the saved wide layout stays untouched.
+ * shell closes it when a note or a page opens, or it would cover what was just
+ * asked for. The drawer state lives only in memory: the saved wide layout
+ * stays untouched.
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { Settings } from '@doku/application';
+import { useMediaQuery } from './useMediaQuery.js';
 
 const NARROW_LAYOUT_QUERY = '(max-width: 1099.98px)';
 
 type Side = 'left' | 'right';
-
-function useMediaQuery(query: string): boolean {
-  const [matches, setMatches] = useState(() => window.matchMedia(query).matches);
-  useEffect(() => {
-    const list = window.matchMedia(query);
-    const update = () => setMatches(list.matches);
-    update();
-    list.addEventListener('change', update);
-    return () => list.removeEventListener('change', update);
-  }, [query]);
-  return matches;
-}
 
 export function useOverlayPanels(panels: {
   layout: Settings['workspace'];
@@ -37,7 +28,12 @@ export function useOverlayPanels(panels: {
     setOverlay(null);
     const opener = openerRef.current;
     openerRef.current = null;
-    if (opener?.isConnected) window.requestAnimationFrame(() => opener.focus());
+    if (!opener?.isConnected) return;
+    window.requestAnimationFrame(() => {
+      // A page that opened meanwhile keeps the focus it took.
+      const focused = document.activeElement;
+      if (!focused || focused === document.body || focused.closest('.workspace__panel')) opener.focus();
+    });
   }, []);
 
   const toggle = useCallback(

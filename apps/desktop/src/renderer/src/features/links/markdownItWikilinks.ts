@@ -40,15 +40,26 @@ export function markdownItWikilinks(md: MarkdownIt): void {
 }
 
 /** Same rule as the domain parser (`BLOCK_ID_TAIL_RE`). */
-const BLOCK_ID_TAIL = /(?:^|[ \t])\^[A-Za-z0-9-]+[ \t]*$/;
+const BLOCK_ID_TAIL = /(?:^|[ \t])\^([A-Za-z0-9-]+)[ \t]*$/;
 
-/** Drops the `^id` that ends a block: the anchor stays in the file only. */
+/** The place of a hidden block id (`meta.id`), where the preview shows how often the block is quoted. */
+export function blockIdToken(state: StateCore, id: string): Token {
+  const token = new state.Token('doku_block_id', '', 0);
+  token.meta = { id };
+  return token;
+}
+
+/** Drops the `^id` that ends a block: the anchor stays in the file only. As in the domain parser, it wins over `id::`. */
 function hideBlockIds(state: StateCore): void {
   for (const block of state.tokens) {
     if (block.type !== 'inline' || !block.children?.length) continue;
-    const last = block.children[block.children.length - 1]!;
-    if (last.type === 'text' && BLOCK_ID_TAIL.test(last.content)) {
+    const { children } = block;
+    const end = children.length - (children[children.length - 1]!.type === 'doku_block_id' ? 1 : 0);
+    const last = children[end - 1];
+    const id = last?.type === 'text' ? BLOCK_ID_TAIL.exec(last.content)?.[1] : undefined;
+    if (last && id) {
       last.content = last.content.replace(BLOCK_ID_TAIL, '');
+      children.splice(end, 1, blockIdToken(state, id));
     }
   }
 }

@@ -1,9 +1,10 @@
-import { memo, useEffect, useState, type CSSProperties } from 'react';
+import { memo, useContext, useEffect, useState, type CSSProperties } from 'react';
 import { Icon } from '@doku/ui';
 import { noteTitleFromPath, type CanvasNode } from '@doku/domain';
 import { useDict } from '../../i18n/I18nProvider.js';
 import { MarkdownPreview, resolveAssetUrl } from '../workspace/MarkdownPreview.js';
 import type { PreviewLinks } from '../links/previewLinks.js';
+import { IndexReady } from '../vault/indexReady.js';
 import { insideVault, isImagePath, linkHost } from './canvasInteractions.js';
 
 export interface CanvasNodeContext {
@@ -87,6 +88,7 @@ type NoteState = { status: 'loading' } | { status: 'missing' } | { status: 'read
 
 function NoteBody({ path, subpath, context }: { path: string; subpath?: string; context: CanvasNodeContext }) {
   const copy = useDict().canvas;
+  const indexReady = useContext(IndexReady);
   const [note, setNote] = useState<NoteState>({ status: 'loading' });
   const { revision } = context;
   useEffect(() => {
@@ -127,7 +129,7 @@ function NoteBody({ path, subpath, context }: { path: string; subpath?: string; 
         </span>
       </button>
       <div className="canvas-node__scroll">
-        {note.status === 'missing' ? (
+        {note.status === 'missing' && indexReady ? (
           <p className="canvas-node__missing">{copy.missingFile.replace('{{name}}', path)}</p>
         ) : note.status === 'ready' ? (
           <MarkdownPreview

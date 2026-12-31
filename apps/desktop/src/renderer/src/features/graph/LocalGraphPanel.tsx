@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import { graphCounts, localGraph, type GraphNode } from '@doku/domain';
 import { Button, Icon, RailSection, SegmentedControl } from '@doku/ui';
+import { countsText } from '../../i18n/countText.js';
 import { useDict, useI18n } from '../../i18n/I18nProvider.js';
 import { GraphCanvas } from './GraphCanvas.js';
 import { nodeLooks, useGraphTheme } from './graphTheme.js';
@@ -65,7 +66,6 @@ export function LocalGraphPanel({ indexKey, notePath, onOpenNote, onOpenGraph }:
     );
   } else {
     const { notes, links } = graphCounts(laid.model);
-    const counts = { notes: format.format(notes), links: format.format(links) };
     body = (
       <>
         <GraphCanvas
@@ -75,14 +75,14 @@ export function LocalGraphPanel({ indexKey, notePath, onOpenNote, onOpenGraph }:
           theme={theme}
           matches={NO_MATCHES}
           centerId={notePath}
-          label={fill(copy.canvasLabel, counts)}
+          label={countsText(copy.canvasLabel, { notes, links }, language)}
           describe={describe}
           onOpenNote={onOpenNote}
           compact
         />
         <p className="local-graph__note">
           {notes > 1
-            ? fill(copy.local.summary, { notes: counts.notes, depth })
+            ? fill(copy.local.summary, { notes: format.format(notes), depth })
             : copy.local.alone}
         </p>
       </>

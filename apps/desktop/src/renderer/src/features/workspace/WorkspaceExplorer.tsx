@@ -17,6 +17,8 @@ import { useDict } from '../../i18n/I18nProvider.js';
 
 interface WorkspaceExplorerProps {
   nodes: WorkspaceNode[];
+  /** The folder could not be read: said in the place of the list. */
+  unreadable?: boolean;
   activePath?: string;
   onOpenFile: (path: string) => void;
   onCreateFile: () => void;
@@ -38,6 +40,7 @@ const NOTE_DRAG_TYPE = 'application/x-doku-note';
 
 export function WorkspaceExplorer({
   nodes,
+  unreadable = false,
   activePath,
   onOpenFile,
   onCreateFile,
@@ -173,7 +176,7 @@ export function WorkspaceExplorer({
       </div>
 
       {nodes.length === 0 ? (
-        <p className="workspace-explorer__empty">{dict.workspace.workspaceExplorer.empty}</p>
+        <p className="workspace-explorer__empty">{unreadable ? dict.workspace.workspaceExplorer.unreadable : dict.workspace.workspaceExplorer.empty}</p>
       ) : (
         <div
           ref={treeRef}

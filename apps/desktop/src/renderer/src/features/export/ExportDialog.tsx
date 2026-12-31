@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
-import { Button, Dialog, Icon, SegmentedControl, type SegmentedOption } from '@doku/ui';
-import { parseGlibcTooOld, type DokuTypography, type PdfExportResult, type PdfExportRequest } from '@doku/application';
+import { Button, DOCUMENT_PAGES, Dialog, Icon, SegmentedControl, contentPalette, type SegmentedOption } from '@doku/ui';
+import { parseGlibcTooOld, type ContentColors, type DokuTypography, type PdfExportResult, type PdfExportRequest } from '@doku/application';
 import { useI18n } from '../../i18n/I18nProvider.js';
+import { ipcErrorMessage } from '../../ipcError.js';
 import { MarkdownPreview } from '../workspace/MarkdownPreview.js';
 import { captureVisualAssets, hasVisualBlocks, waitForVisualBlocks } from './captureVisualAssets.js';
 
@@ -15,6 +16,8 @@ interface ExportDialogProps {
   /** Several notes printed as one book. */
   book?: PdfExportRequest['book'];
   typography: DokuTypography;
+  /** Colours picked for the content: the web/print PDF wears them too. */
+  contentColors?: ContentColors;
   onClose: () => void;
 }
 
@@ -39,6 +42,7 @@ export function ExportDialog({
   noteLinks,
   book,
   typography,
+  contentColors,
   onClose,
 }: ExportDialogProps) {
   const { dict, language } = useI18n();
@@ -74,18 +78,20 @@ export function ExportDialog({
     try {
       const result = await window.doku.exports.exportPdf({
         engine,
-        title: documentTitle,
+        // Empty when the document has no title of its own.
+        title: documentTitle || undefined,
         content: documentContent,
         sourcePath: documentPath,
         typography,
         visualAssets,
         language,
         noteLinks,
+        ...(engine === 'weasy' && contentColors ? { palette: contentPalette(contentColors, DOCUMENT_PAGES.light) } : {}),
         ...(book ? { book } : {}),
       });
       setState({ status: 'success', error: null, result });
     } catch (error: unknown) {
-      const message = error instanceof Error ? error.message : dict.exportDialog.errorGeneric;
+      const message = ipcErrorMessage(error, dict.exportDialog.errorGeneric);
       if (message === 'Export operation canceled.') {
         setState(INITIAL_STATE);
         return;

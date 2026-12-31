@@ -4,6 +4,7 @@ const { execFileSync } = require('node:child_process');
 const { join } = require('node:path');
 const { listPackage } = require('@electron/asar');
 const { certifyExportRuntime } = require('./lib/smoke-export-runtime.cjs');
+const { certifyAssistantServer } = require('./lib/smoke-assistant-server.cjs');
 
 if (process.platform !== 'win32') throw new Error('Windows runner required');
 const output = join(__dirname, '../build/desktop');
@@ -31,4 +32,13 @@ if (listPackage(join(output, 'win-unpacked/resources/app.asar')).some((entry) =>
   throw new Error('Runtime dependencies must be pre-bundled');
 }
 certifyExportRuntime(join(output, 'win-unpacked/resources/export-runtime'));
-console.log('Windows installer, portable archive and relocated PDF runtime verified');
+certifyAssistantServer({
+  executable: join(output, 'win-unpacked/Doku.exe'),
+  asar: join(output, 'win-unpacked/resources/app.asar'),
+}).then(
+  () => console.log('Windows installer, portable archive, relocated PDF runtime and assistant server verified'),
+  (error) => {
+    console.error(error);
+    process.exitCode = 1;
+  },
+);

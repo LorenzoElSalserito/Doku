@@ -21,6 +21,11 @@
 -- 6. For LaTeX, a picture on disk that is missing, or in a format LuaLaTeX
 --    cannot place (only PNG, JPEG and PDF), prints its alternative text, or
 --    its file name, instead of stopping the whole export.
+-- 7. Formulas: for HTML each one becomes a placeholder with its TeX source,
+--    drawn afterwards with KaTeX (formulas.ts); for LaTeX a display
+--    environment (`align`, `gather`...) stands on its own, and a formula that
+--    is not listed in DOKU_LATEX_FORMULAS prints as written: LaTeX runs only
+--    what was checked (formulas.ts), wherever in the note it comes from.
 --
 -- Only Lua API calls available since Pandoc 2.9 are used; the Table rules
 -- bail out on the legacy Table AST without column specs.
@@ -55,8 +60,27 @@ local function utf8_sub(s, i, j)
   return s:sub(i, j)
 end
 
+-- Roughly what a formula reads like, for the column widths: the same rule as
+-- `mathPlainText` in the preview's MathView.tsx.
+local TEXT_COMMANDS = { text = true, mathrm = true, mathbf = true, operatorname = true, begin = true, ['end'] = true }
+
+local function math_plain_text(source)
+  local plain = source:gsub('\\(%a+)%*?(%b{})', function(name, group)
+    if TEXT_COMMANDS[name] then return group:sub(2, -2) end
+    return nil
+  end)
+  plain = plain:gsub('\\(%a+)', function(name) return #name > 3 and name:sub(1, 1) or name end)
+  plain = plain:gsub('[{}^_\\&]', ''):gsub('%s+', ' ')
+  return (plain:gsub('^ ', ''):gsub(' $', ''))
+end
+
 local function cell_text(cell)
-  return pandoc.utils.stringify(cell.contents or cell)
+  local contents = cell.contents
+  if not contents then return pandoc.utils.stringify(cell) end
+  local measured = pandoc.walk_block(pandoc.Div(contents), {
+    Math = function(math) return pandoc.Str(math_plain_text(math.text)) end,
+  })
+  return pandoc.utils.stringify(measured)
 end
 
 local NARROW = { ['i']=1, ['j']=1, ['l']=1, ['t']=1, ['f']=1, ['r']=1, ['.']=1, [',']=1, ["'"]=1, [';']=1, [':']=1, ['!']=1, ['|']=1, ['`']=1 }
@@ -147,6 +171,7 @@ end
 local function measure(columns)
   local measures = {}
   for i, column in ipairs(columns) do
+    local header_em = longest_token_em(column.header)
     local token_em
     if #column.cells > 0 then
       token_em = 0
@@ -155,7 +180,7 @@ local function measure(columns)
         if w > token_em then token_em = w end
       end
     else
-      token_em = longest_token_em(column.header)
+      token_em = header_em
     end
     local line_em = text_width(column.header)
     local line_chars = utf8_len(column.header)
@@ -165,7 +190,7 @@ local function measure(columns)
       local n = utf8_len(c)
       if n > line_chars then line_chars = n end
     end
-    measures[i] = { token_em = token_em, line_em = math.min(line_em, MAX_LINE_EM), line_chars = line_chars }
+    measures[i] = { token_em = token_em, header_em = header_em, line_em = math.min(line_em, MAX_LINE_EM), line_chars = line_chars }
   end
   return measures
 end
@@ -178,9 +203,12 @@ local function maximum_width(line_em, minimum, padding)
   return math.max(minimum, line_em * WIDTH_SAFETY + SAFETY_EM + padding)
 end
 
-local function minimums_for(measures, padding)
+local function minimums_for(measures, padding, whole_headers)
   local minimums = {}
-  for i, m in ipairs(measures) do minimums[i] = minimum_width(m.token_em, padding) end
+  for i, m in ipairs(measures) do
+    local token_em = whole_headers and math.max(m.token_em, m.header_em) or m.token_em
+    minimums[i] = minimum_width(token_em, padding)
+  end
   return minimums
 end
 
@@ -202,6 +230,23 @@ local function distribute(minimums, measures, available, padding)
     end
   end
   return widths
+end
+
+-- Brings every width to its floor with what the wider columns have to spare;
+-- the floors fit in the total.
+local function raise(widths, floors)
+  local spare, sum_spare, lacking = {}, 0, 0
+  for i, width in ipairs(widths) do
+    spare[i] = math.max(width - floors[i], 0)
+    sum_spare = sum_spare + spare[i]
+    lacking = lacking + math.max(floors[i] - width, 0)
+  end
+  if lacking <= 0 then return widths end
+  local raised = {}
+  for i, width in ipairs(widths) do
+    raised[i] = spare[i] > 0 and width - lacking * spare[i] / sum_spare or floors[i]
+  end
+  return raised
 end
 
 -- Dense shrink: prose columns first (down to a readable line), then everyone.
@@ -239,21 +284,21 @@ local function layout_columns(columns, available_em)
   local count = #columns
   local measures = measure(columns)
   local available = math.max(available_em, count * minimum_width(MIN_TOKEN_EM, DENSE_PADDING_EM))
-  local mode, padding = 'fit', PADDING_EM
-  local minimums = minimums_for(measures, padding)
-  local widths
-  if sum(minimums) <= available then
-    widths = distribute(minimums, measures, available, padding)
-  else
-    mode = 'dense'
-    padding = DENSE_PADDING_EM
-    minimums = minimums_for(measures, padding)
-    if sum(minimums) <= available then
-      widths = distribute(minimums, measures, available, padding)
-    else
-      widths = shrink(minimums, measures, available, padding)
+  -- A column that would cut a word of its header takes what it lacks from the
+  -- others, while there is room.
+  local mode, padding, floors
+  for _, whole_headers in ipairs({ true, false }) do
+    for _, try in ipairs({ { 'fit', PADDING_EM }, { 'dense', DENSE_PADDING_EM } }) do
+      if not floors then
+        mode, padding = try[1], try[2]
+        local minimums = minimums_for(measures, padding, whole_headers)
+        if sum(minimums) <= available then floors = minimums end
+      end
     end
   end
+  local minimums = minimums_for(measures, padding, false)
+  local widths = floors and raise(distribute(minimums, measures, available, padding), floors)
+    or shrink(minimums, measures, available, padding)
   local total = sum(widths)
   local fractions, content_widths = {}, {}
   for i = 1, count do
@@ -690,8 +735,56 @@ local function with_page_refs(block)
   })
 end
 
+-- Formulas, in the note and in its front matter (title, author, date).
+local DISPLAY_ENVIRONMENTS = { align = true, gather = true, multline = true, equation = true, alignat = true, flalign = true }
+
+-- The formulas LaTeX may draw, dollars included, one per record (ASCII 30), in the file DOKU_LATEX_FORMULAS.
+local function latex_formulas()
+  local found = {}
+  local path = os.getenv('DOKU_LATEX_FORMULAS')
+  local file = path and path ~= '' and io.open(path, 'rb')
+  if not file then return found end
+  for source in file:read('a'):gmatch('[^\30]+') do found[source] = true end
+  file:close()
+  return found
+end
+
+local function escape_html(s)
+  return (s:gsub('[&<>"]', { ['&'] = '&amp;', ['<'] = '&lt;', ['>'] = '&gt;', ['"'] = '&quot;' }))
+end
+
+local function trim(s)
+  return (s:gsub('^%s+', ''):gsub('%s+$', ''))
+end
+
+local drawn = is_latex() and latex_formulas() or {}
+
+local function Formula(math)
+  local source = trim(math.text)
+  local display = math.mathtype == 'DisplayMath'
+  if not is_latex() then
+    return pandoc.RawInline('html', '<span class="doku-math" data-display="' .. (display and '1' or '0') .. '">'
+      .. escape_html(source) .. '</span>')
+  end
+  local marker = display and '$$' or '$'
+  local written = marker .. source .. marker
+  -- A blank line ends a paragraph for LaTeX, in a formula too.
+  if not drawn[written] then return pandoc.Code((written:gsub('\n%s*\n', '\n'))) end
+  -- LaTeX has an \empty of its own, which prints nothing.
+  source = source:gsub('\n%s*\n', '\n'):gsub('\\empty%f[%A]', '\\emptyset')
+  -- A comment at the end would take the rest of the line with it.
+  if source:find('%%[^\n]*$') then source = source .. '\n' end
+  local environment = display and source:match('^\\begin{(%a+)%*?}')
+  if environment and DISPLAY_ENVIRONMENTS[environment] then return pandoc.RawInline('latex', source) end
+  return pandoc.Math(math.mathtype, source)
+end
+
 function Pandoc(doc)
-  if not BOOK then return nil end
+  -- The title of the file is plain text: a formula in it stays as its source.
+  if not is_latex() and doc.meta.title and not doc.meta.pagetitle then
+    doc.meta.pagetitle = pandoc.utils.stringify(doc.meta.title)
+  end
+  if not BOOK then return doc end
   local blocks = pandoc.List()
   local in_index = false
   for _, block in ipairs(doc.blocks) do
@@ -708,3 +801,12 @@ function Pandoc(doc)
   doc.blocks = blocks
   return doc
 end
+
+-- The formulas come second, so every rule above still sees Math.
+return {
+  {
+    Header = Header, Image = Image, Para = Para, Plain = Plain, HorizontalRule = HorizontalRule, Table = Table,
+    BulletList = BulletList, Emph = Emph, Inlines = Inlines, Pandoc = Pandoc,
+  },
+  { Math = Formula },
+}

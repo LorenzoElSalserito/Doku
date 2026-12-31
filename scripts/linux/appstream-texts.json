@@ -1,0 +1,26 @@
+{
+  "en": {
+    "summary": "Write and connect your notes in Markdown",
+    "description": "Doku is a calm place to write. Your documents are plain Markdown files on your computer: no account and no cloud. Write with a live preview, link your notes together, plan tasks, review flashcards, draw canvases, and export to PDF."
+  },
+  "it": {
+    "summary": "Scrivi e collega le tue note in Markdown",
+    "description": "Doku è un luogo tranquillo in cui scrivere. I documenti sono semplici file Markdown sul tuo computer: nessun account e nessun cloud. Scrivi con l’anteprima dal vivo, collega le note, pianifica le attività, ripassa le flashcard, disegna canvas ed esporta in PDF."
+  },
+  "de": {
+    "summary": "Notizen in Markdown schreiben und verknüpfen",
+    "description": "Doku ist ein ruhiger Ort zum Schreiben. Deine Dokumente sind einfache Markdown-Dateien auf deinem Computer: kein Konto, keine Cloud. Schreibe mit Live-Vorschau, verknüpfe deine Notizen, plane Aufgaben, wiederhole Lernkarten, zeichne Canvas-Tafeln und exportiere als PDF."
+  },
+  "es": {
+    "summary": "Escribe y conecta tus notas en Markdown",
+    "description": "Doku es un lugar tranquilo para escribir. Tus documentos son archivos Markdown en tu ordenador: sin cuenta y sin nube. Escribe con vista previa en vivo, enlaza tus notas, planifica tareas, repasa tarjetas, dibuja lienzos y exporta a PDF."
+  },
+  "fr": {
+    "summary": "Écrivez et reliez vos notes en Markdown",
+    "description": "Doku est un endroit calme pour écrire. Vos documents sont de simples fichiers Markdown sur votre ordinateur : ni compte, ni cloud. Écrivez avec un aperçu en direct, reliez vos notes, planifiez des tâches, révisez des cartes mémoire, dessinez des canevas et exportez en PDF."
+  },
+  "pt": {
+    "summary": "Escreva e ligue as suas notas em Markdown",
+    "description": "O Doku é um lugar calmo para escrever. Os seus documentos são simples ficheiros Markdown no seu computador: sem conta e sem nuvem. Escreva com pré-visualização em tempo real, ligue as suas notas, planeie tarefas, reveja cartões de estudo, desenhe quadros e exporte para PDF."
+  }
+}

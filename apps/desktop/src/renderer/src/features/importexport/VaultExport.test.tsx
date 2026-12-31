@@ -104,7 +104,7 @@ describe('vault export', () => {
     await waitFor(() => expect(within(dialog).getByText('/home/ada/Site')).toBeTruthy());
     fireEvent.click(exportButton);
 
-    await waitFor(() => expect(within(dialog).getByRole('status').textContent).toContain('Website ready: 2 pages and 1 files.'));
+    await waitFor(() => expect(within(dialog).getByRole('status').textContent).toContain('Website ready: 2 pages and 1 file.'));
     const request = vi.mocked(bridge.site).mock.calls[0]![0];
     // The index lists at most 10 000 notes at a time.
     expect(window.doku.index.listNotes).toHaveBeenCalledWith({ limit: 10_000, offset: 0 });

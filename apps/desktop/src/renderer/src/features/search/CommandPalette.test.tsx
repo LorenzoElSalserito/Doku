@@ -250,4 +250,24 @@ describe('CommandPalette', () => {
     fireEvent.click(screen.getByRole('checkbox', { name: 'Include Diario' }));
     expect(screen.getByRole('button', { name: 'Replace all (0)' })).toBeDisabled();
   });
+
+  it('says when the notes cannot be read, instead of finding nothing', async () => {
+    window.doku.index.listNotes = vi.fn(async () => Promise.reject(new Error('gone')));
+    window.doku.index.search = vi.fn(async () => Promise.reject(new Error('gone')));
+    const { view, input } = setup({ describeError: () => 'The vault cannot be read.' }, 'search');
+    fireEvent.change(input, { target: { value: 'budget' } });
+    await act(async () => {
+      vi.advanceTimersByTime(300);
+    });
+    expect(screen.getByRole('status')).toHaveTextContent('The vault cannot be read.');
+    expect(screen.queryByText(en.palette.noResults)).toBeNull();
+    fireEvent.change(input, { target: { value: '' } });
+    expect(screen.getByRole('status')).not.toHaveTextContent('The vault cannot be read.');
+    view.unmount();
+
+    setup({ describeError: () => 'The vault cannot be read.' }, 'notes');
+    await act(async () => undefined);
+    expect(screen.getByRole('status')).toHaveTextContent('The vault cannot be read.');
+    expect(screen.queryByText(en.palette.noResults)).toBeNull();
+  });
 });

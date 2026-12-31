@@ -6,6 +6,7 @@ import { Button, Dialog, Icon, Input, ProgressBar, type BootstrapIconName } from
 import { useDict, useI18n } from '../../i18n/I18nProvider.js';
 import { MarkdownPreview } from '../workspace/MarkdownPreview.js';
 import { captureVisualAssets, waitForVisualBlocks } from '../export/captureVisualAssets.js';
+import { countsText } from '../../i18n/countText.js';
 import { fill } from '../scripts/fill.js';
 
 type Format = 'site' | 'markdown';
@@ -244,7 +245,7 @@ export function VaultExportDialog({ open, onClose, bridge, defaultTitle, theme, 
         {finished ? (
           <p className="import-dialog__done" role="status" ref={reveal}>
             <Icon name="check-circle" size={16} />
-            {fill(format === 'site' ? copy.doneSite : copy.doneMarkdown, { pages: number.format(phase.pages), files: number.format(phase.files) })}
+            {countsText(format === 'site' ? copy.doneSite : copy.doneMarkdown, { pages: phase.pages, files: phase.files }, language)}
           </p>
         ) : null}
         {failureText ? (

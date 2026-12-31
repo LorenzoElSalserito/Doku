@@ -3,6 +3,7 @@ const { execFileSync } = require('node:child_process');
 const { tmpdir } = require('node:os');
 const { ensureBuildTmpdir } = require('./build-tmpdir.cjs');
 const { join, delimiter } = require('node:path');
+const katex = require('katex');
 const { compareVersions, glibcFloor, hostDependencies, hostGlibcVersion } = require('./glibc.cjs');
 
 function certifyExportRuntime(source) {
@@ -73,6 +74,11 @@ function certifyExportRuntime(source) {
     fs.writeFileSync(markdown, '# Doku\n\nDocumento portabile: accenti àèìòù, **grassetto**, formula $x^2$.\n');
     run(join(bin, `pandoc${suffix}`), [markdown, `--data-dir=${join(latex, 'share/pandoc')}`, '--standalone', '--metadata=title:Doku', '--output', html]);
     run(python, [join(runtime, 'scripts/render_weasy_pdf.py'), html, join(temporary, 'weasy.pdf')]);
+    // A formula drawn as the app draws it, with the stylesheet and fonts inside the runtime.
+    const formula = join(temporary, 'formula.html');
+    fs.writeFileSync(formula, `<!doctype html><meta charset="utf-8"><link rel="stylesheet" href="export-runtime/katex/katex.min.css">${katex.renderToString('\\frac{a}{b} = \\sqrt{x}', { output: 'html' })}`);
+    run(python, ['-c', 'from weasyprint import HTML; HTML(filename="formula.html").write_pdf("formula.pdf", uncompressed_pdf=True)']);
+    if (!fs.readFileSync(join(temporary, 'formula.pdf')).includes('KaTeX_Main')) throw new Error('Formulas are not drawn with the bundled KaTeX fonts');
     if (process.platform === 'linux') {
       // Import succeeds on a developer host even when dlopen roots were omitted.
       run(python, ['-c', [

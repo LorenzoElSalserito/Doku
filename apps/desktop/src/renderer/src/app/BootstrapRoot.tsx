@@ -5,6 +5,7 @@ import { App } from './App.js';
 import { AppError } from './AppError.js';
 import { AppLoading } from './AppLoading.js';
 import { resolvePreferredLanguage } from './App.js';
+import { uncaughtError } from './uncaughtError.js';
 
 const SETTINGS_BOOTSTRAP_TIMEOUT_MS = 10_000;
 const SPLASH_MIN_VISIBLE_MS = 1_500;
@@ -158,9 +159,7 @@ class BootstrapErrorBoundary extends Component<
 
   override componentDidCatch(error: Error, info: ErrorInfo): void {
     logBootstrapEvent('renderer-app-render-failed', {
-      name: error.name,
-      message: error.message,
-      stack: error.stack,
+      ...uncaughtError(error),
       componentStack: info.componentStack,
     });
   }

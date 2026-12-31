@@ -14,6 +14,7 @@ import {
   type Caret,
   type Outline,
 } from '@doku/domain';
+import { restoreViewState } from '../workspace/editorViewStates.js';
 import { applyMinimalEdit } from '../workspace/monacoTextEdit.js';
 
 /**
@@ -22,7 +23,7 @@ import { applyMinimalEdit } from '../workspace/monacoTextEdit.js';
  * - the `-` of each item drawn as a bullet: click to zoom into the block,
  *   drag to move it with its children;
  * - folding by block (triangles on hover), blocks written `collapsed:: true`
- *   start folded;
+ *   start folded, unless the caret is in them;
  * - zoom: everything outside the block is hidden, a breadcrumb leads back;
  * - keys: Enter new block, Tab / Shift+Tab indent with children, Alt+↑/↓
  *   move, Ctrl/Cmd+↑/↓ fold and unfold, Alt+→/← zoom in and out, Esc
@@ -55,8 +56,23 @@ export type OutlineCommand =
   | 'zoomOut'
   | 'selectBlock';
 
+/**
+ * How the note reached the editor. Blocks written as closed are closed when it
+ * is `new`; one that comes `back` has the folds it was left with, and a
+ * `renamed` one keeps those on screen: closing a block again would move the
+ * caret out of it, and what is typed next into its title.
+ */
+export type NoteArrival = 'new' | 'back' | 'renamed';
+
 export interface OutlineHandle {
-  refresh: () => void;
+  refresh: (arrival: NoteArrival) => void;
+  /** False while the blocks written as closed are still to be closed: the view is not the note's own yet. */
+  settled: () => boolean;
+  /**
+   * Runs `write`, which replaces the whole text. Monaco keeps the hidden lines
+   * of the text before: a fold on the same lines would then look open.
+   */
+  replaceText: (write: () => void) => void;
   zoomTo: (line: number | null) => void;
   run: (command: OutlineCommand) => boolean;
   dispose: () => void;
@@ -98,9 +114,14 @@ function setHiddenAreas(editor: monaco.editor.ICodeEditor, ranges: monaco.IRange
 
 const BULLET_MARKERS = new Set(['-', '*', '+']);
 
+/** Monaco's `lineDecorationsWidth`, and what it adds to it for the folding controls. */
+const LINE_DECORATIONS_WIDTH = 10;
+const FOLDING_CONTROLS_WIDTH = 16;
+
 export function attachOutline(
   editor: monaco.editor.IStandaloneCodeEditor,
   getSource: () => EditorOutlineSource | null,
+  arrival: NoteArrival,
 ): OutlineHandle {
   registerFolding();
   const active = editor.createContextKey<boolean>('dokuOutline', false);
@@ -172,16 +193,41 @@ export function attachOutline(
       });
   };
 
+  const startFolding = () => {
+    editor.updateOptions({
+      folding: true,
+      showFoldingControls: 'mouseover',
+      foldingHighlight: false,
+      lineDecorationsWidth: LINE_DECORATIONS_WIDTH,
+    });
+    watchFolding();
+  };
+  const stopFolding = (lineDecorationsWidth = LINE_DECORATIONS_WIDTH) => {
+    foldingListener?.dispose();
+    foldingListener = null;
+    collapsedLines = new Set();
+    editor.updateOptions({ folding: false, lineDecorationsWidth });
+  };
+
+  let foldingWritten = false;
   const foldWritten = () => {
-    const model = editor.getModel();
-    if (!model) return;
-    const lines = collapsedBlockLines(model.getValue());
-    if (lines.length === 0) return;
-    void folding()
-      ?.getFoldingModel()
-      ?.then(() => {
-        editor.trigger('doku-outline', 'editor.fold', { levels: 1, direction: 'down', selectionLines: lines });
+    const key = documentKey;
+    const reading = folding()?.getFoldingModel();
+    foldingWritten = Boolean(reading);
+    void reading?.then((folds) => {
+      const model = editor.getModel();
+      // Another note may have taken the editor while the blocks were being read.
+      if (!folds || !model || documentKey !== key) return;
+      foldingWritten = false;
+      const caret = (editor.getPosition()?.lineNumber ?? 1) - 1;
+      const tree = currentOutline();
+      const lines = collapsedBlockLines(model.getValue()).filter((line) => {
+        const block = blockAtLine(tree, line);
+        return !block || caret <= line || caret > block.subtreeEnd;
       });
+      if (lines.length === 0) return;
+      editor.trigger('doku-outline', 'editor.fold', { levels: 1, direction: 'down', selectionLines: lines });
+    });
   };
 
   /* ---------------------------------------------------------------- zoom */
@@ -529,7 +575,7 @@ export function attachOutline(
     }),
   );
 
-  const refresh = () => {
+  const refresh = (arrival: NoteArrival) => {
     const current = getSource();
     const model = editor.getModel();
     if (!current || !model) {
@@ -540,10 +586,8 @@ export function attachOutline(
         setHiddenAreas(editor, []);
         bullets.clear();
         if (model) outlineModels.delete(model);
-        editor.updateOptions({ folding: false });
-        foldingListener?.dispose();
-        foldingListener = null;
-        collapsedLines = new Set();
+        stopFolding();
+        foldingWritten = false;
         documentKey = null;
       }
       return;
@@ -553,21 +597,37 @@ export function attachOutline(
     if (!active.get()) {
       active.set(true);
       outlineModels.add(model);
-      editor.updateOptions({ folding: true, showFoldingControls: 'mouseover', foldingHighlight: false });
+      startFolding();
     }
     if (switched) {
       zoomAnchor.clear();
       applyZoom();
-      watchFolding();
-      foldWritten();
+      if (arrival === 'back') {
+        foldingWritten = false;
+        restoreViewState(documentKey, editor);
+      } else if (arrival === 'new' || foldingWritten) foldWritten();
     }
     drawBullets();
   };
 
-  refresh();
+  refresh(arrival);
 
   return {
     refresh,
+    settled: () => Boolean(active.get()) && !foldingWritten,
+    replaceText: (write) => {
+      if (!active.get()) {
+        write();
+        return;
+      }
+      const zoomed = zoomLine() !== null;
+      // The lines keep their width meanwhile: a long note is not wrapped twice.
+      stopFolding(LINE_DECORATIONS_WIDTH + FOLDING_CONTROLS_WIDTH);
+      write();
+      startFolding();
+      if (foldingWritten) foldWritten();
+      if (zoomed) applyZoom();
+    },
     zoomTo: (line) => {
       if (isActive()) zoomTo(line);
     },

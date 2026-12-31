@@ -16,6 +16,15 @@ afterEach(async () => {
 });
 
 describe('SessionLogger', () => {
+  it('writes the event even when its context cannot be written', async () => {
+    const logger = new SessionLogger({ logsDir: tempDir, sessionId: 'odd', processName: 'main', appVersion: '9.9.9' });
+    expect(() => logger.info('odd:number', { size: 10n })).not.toThrow();
+    expect(() => logger.writeSync('info', 'odd:getter', { get path(): string { throw new Error('gone'); } })).not.toThrow();
+    await logger.flush();
+    const entries = (await fs.readFile(join(tempDir, 'session-odd.log'), 'utf-8')).trim().split('\n').map((line) => JSON.parse(line) as Record<string, unknown>);
+    expect(entries.map(({ event, context }) => [event, context]).sort()).toEqual([['odd:getter', { unwritable: true }], ['odd:number', { unwritable: true }]]);
+  });
+
   it('writes ordered JSONL entries with stable process metadata', async () => {
     const logger = new SessionLogger({
       logsDir: tempDir,

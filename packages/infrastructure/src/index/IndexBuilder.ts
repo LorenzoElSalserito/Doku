@@ -131,7 +131,8 @@ export class IndexBuilder {
       if (!path || isExcludedPath(path, this.excluded)) continue;
       let stat;
       try {
-        stat = await fs.stat(join(this.root, path));
+        // As in the scan, a symbolic link is not followed: it could lead outside the vault.
+        stat = await fs.lstat(join(this.root, path));
       } catch {
         stat = null;
       }

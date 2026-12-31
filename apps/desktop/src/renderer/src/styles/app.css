@@ -167,10 +167,12 @@
   gap: var(--space-2);
 }
 
+/* Every font has its own size scale: the lines keep the same height, or the card would move while choosing one. */
 .wizard__eyebrow {
   text-transform: uppercase;
   letter-spacing: var(--tracking-eyebrow);
   font-size: var(--font-size-xs);
+  line-height: 1.125rem;
   color: var(--color-text-secondary);
   font-weight: var(--font-weight-semibold);
 }
@@ -178,20 +180,29 @@
 .wizard__title {
   font-family: var(--font-serif);
   font-size: var(--font-size-2xl);
-  line-height: var(--line-height-tight);
+  line-height: 2.125rem;
   font-weight: var(--font-weight-semibold);
 }
 
 .wizard__subtitle {
   color: var(--color-text-secondary);
   font-size: var(--font-size-md);
-  max-width: 56ch;
+  line-height: 1.5rem;
+  /* Two lines kept in every step: with a wider font the same words may need the second one. */
+  min-height: 3rem;
+  max-width: 36rem;
 }
 
 .wizard__content {
   display: flex;
   flex-direction: column;
   gap: var(--space-6);
+}
+
+@media (max-width: 860px) {
+  .wizard {
+    padding: var(--space-5);
+  }
 }
 
 .wizard__footer {
@@ -265,12 +276,15 @@
 .font-step {
   display: grid;
   grid-template-columns: minmax(14rem, 18rem) minmax(0, 1fr);
+  /* The same height with every font: the card is centered, and would move with it. */
+  grid-template-rows: min(46vh, 26.25rem);
   gap: var(--space-5);
   align-items: stretch;
 }
 
 .font-list {
-  max-height: min(46vh, 420px);
+  /* Its hidden radios are placed inside it, not down the page. */
+  position: relative;
   overflow-y: auto;
   padding: var(--space-1);
   border: 1px solid var(--color-border-subtle);
@@ -345,6 +359,7 @@
   flex-direction: column;
   gap: var(--space-4);
   min-width: 0;
+  overflow-y: auto;
   padding: var(--space-6);
   border: 1px solid var(--color-border-subtle);
   border-radius: var(--radius-md);
@@ -390,10 +405,7 @@
 @media (max-width: 720px) {
   .font-step {
     grid-template-columns: minmax(0, 1fr);
-  }
-
-  .font-list {
-    max-height: 32vh;
+    grid-template-rows: 32vh 15rem;
   }
 }
 
@@ -719,6 +731,14 @@
   border-color: color-mix(in srgb, var(--color-accent) 30%, transparent);
 }
 
+.workspace__colors-note {
+  max-width: 17rem;
+  margin: 0;
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-xs);
+  line-height: var(--line-height-normal);
+}
+
 .workspace__colors-actions {
   display: flex;
   justify-content: flex-end;
@@ -795,6 +815,13 @@
   visibility: hidden;
 }
 
+/* In a narrow window the arrows would take the place of the open tab: wheel, keyboard and quick search are there. */
+@media (max-width: 860px) {
+  .workspace-tabs__nav {
+    display: none;
+  }
+}
+
 .workspace-tabs__nav:hover,
 .workspace-tabs__nav:focus-visible {
   color: var(--color-text-primary);
@@ -838,7 +865,7 @@
   /* Tabs share the strip while it has room, shrink down to `min-width`, and
      beyond that the strip scrolls instead of growing. */
   flex: 1 1 auto;
-  min-width: 5.5rem;
+  min-width: 7rem;
   max-width: 14rem;
   border: 1px solid transparent;
   border-radius: var(--radius-md);
@@ -853,6 +880,7 @@
 
 .workspace-tabs__item--active,
 .workspace-tabs__item--active:hover {
+  min-width: 8.5rem;
   border-color: var(--color-border-subtle);
   background: var(--color-elevated);
   color: var(--color-text-primary);
@@ -1380,6 +1408,7 @@
 
 .workspace__preview-zoom-slider {
   width: 6.5rem;
+  height: 24px;
   accent-color: var(--color-accent-fill);
   cursor: pointer;
 }
@@ -1612,9 +1641,9 @@
 }
 
 .markdown-preview {
-  /* One rendering for Split and Preview: the same typography, spacing and
-     table behaviour as the exported page. Preview-page mode only adds the A4
-     sheet geometry and the paper/ink colours on top of this. */
+  /* One rendering for Split and Preview: the same typography, spacing, table
+     behaviour and colours as the exported page. Preview-page mode only adds
+     the A4 sheet; `data-theme` on the sheet picks its light or dark tokens. */
   display: flex;
   flex-direction: column;
   gap: 0;
@@ -1632,8 +1661,7 @@
   /* Same geometry as a recto page in printStylesheet.css: 20mm top, 18mm
      bottom, 26mm binding gutter on the inner edge, 16mm on the outer one. */
   padding: 20mm 16mm 18mm 26mm;
-  background: #ffffff;
-  color: #1a1816;
+  background: var(--color-doc-paper);
   box-shadow: var(--shadow-page);
 }
 
@@ -1649,10 +1677,6 @@
   color: var(--content-color-heading, var(--color-text-primary));
 }
 
-.workspace__editor-pane--preview-page .markdown-preview__heading {
-  color: var(--content-color-heading, #1a1816);
-}
-
 .markdown-preview__heading--1 {
   margin-top: 0;
   font-size: 2.2em;
@@ -1661,11 +1685,7 @@
 .markdown-preview__heading--2 {
   font-size: 1.55em;
   padding-bottom: 0.2em;
-  border-bottom: 1px solid var(--color-border);
-}
-
-.workspace__editor-pane--preview-page .markdown-preview__heading--2 {
-  border-bottom-color: #d9d3ca;
+  border-bottom: 1px solid var(--color-doc-line);
 }
 
 .markdown-preview__heading--3 {
@@ -1679,6 +1699,38 @@
 .markdown-preview__heading--5,
 .markdown-preview__heading--6 {
   font-size: 1em;
+}
+
+/* Formulas (KaTeX), in full ink: their strokes are thinner than text. In a
+   heading, a link or a table they take the colour of the text around them. A
+   wide one on its own line scrolls in place of the page. */
+.markdown-preview__math-block {
+  margin: 0 0 1em;
+  overflow-x: auto;
+  overflow-y: hidden;
+}
+
+.markdown-preview__math {
+  color: var(--content-color-math, var(--color-text-primary));
+}
+
+.markdown-preview__heading .markdown-preview__math,
+.markdown-preview__link .markdown-preview__math,
+.markdown-preview__table td .markdown-preview__math {
+  color: var(--content-color-math, inherit);
+}
+
+/* On a background the person picked, only the ink made for it is sure to read. */
+.markdown-preview__table th .markdown-preview__math {
+  color: inherit;
+}
+
+.markdown-preview__math-block .katex-display {
+  margin: 0.35em 0;
+}
+
+.markdown-preview__math .katex {
+  font-size: 1.08em;
 }
 
 .markdown-preview__paragraph,
@@ -1703,24 +1755,46 @@
   word-break: break-word;
 }
 
-.workspace__editor-pane--preview-page .markdown-preview__paragraph,
-.workspace__editor-pane--preview-page .markdown-preview__list,
-.workspace__editor-pane--preview-page .markdown-preview__quote,
-.workspace__editor-pane--preview-page .markdown-preview__code,
-.workspace__editor-pane--preview-page .markdown-preview__table-wrap {
-  color: #5f5953;
-}
-
 .markdown-preview__quote {
   margin-left: 0;
   padding: 0.8em 1em;
   border-left: 3px solid var(--color-accent);
-  background: var(--content-color-quote-bg, color-mix(in srgb, var(--color-accent-soft) 40%, var(--color-surface)));
+  background: var(--content-color-quote-bg, var(--color-doc-quote));
 }
 
-.workspace__editor-pane--preview-page .markdown-preview__quote {
-  border-left-color: #00a3ee;
-  background: var(--content-color-quote-bg, #f9fcfe);
+/* Everything on a quote whose colour was picked takes the ink made for it, at
+   any depth. Table headers and code have a background of their own. */
+@container style(--content-color-quote-ink) {
+  .markdown-preview__quote,
+  .markdown-preview__quote
+    :is(
+      .markdown-preview__heading,
+      .markdown-preview__paragraph,
+      .markdown-preview__list,
+      .markdown-preview__table,
+      .markdown-preview__math,
+      .markdown-preview__link,
+      .markdown-preview__note-link--missing,
+      .markdown-preview__task[data-task='done'] > .markdown-preview__task-text,
+      .markdown-preview__footnote-ref a,
+      .markdown-preview__tag,
+      .markdown-preview__block-props,
+      .markdown-preview__block-prop-key,
+      .markdown-preview__embed--missing,
+      .markdown-preview__embed-loop,
+      .markdown-preview__embed-source
+    ):not(th *) {
+    color: var(--content-color-quote-ink);
+  }
+
+  .markdown-preview__quote .doku-task:not(.doku-task--checked) {
+    border-color: var(--content-color-quote-ink);
+  }
+
+  .markdown-preview__quote .markdown-preview__tag:not(th *) {
+    background: none;
+    box-shadow: inset 0 0 0 1px currentColor;
+  }
 }
 
 .markdown-preview__list {
@@ -1774,7 +1848,8 @@ ul.markdown-preview__list ul.markdown-preview__list ul.markdown-preview__list > 
   padding: 0.9em 1em;
   border: none;
   border-radius: 10px;
-  background: var(--content-color-code-bg, var(--color-surface));
+  background: var(--content-color-code-bg, var(--color-doc-code));
+  color: var(--content-color-code-ink, var(--color-text-secondary));
   overflow: auto;
   font-family: var(--font-mono);
   font-size: 0.95em;
@@ -1783,23 +1858,13 @@ ul.markdown-preview__list ul.markdown-preview__list ul.markdown-preview__list > 
   word-break: break-word;
 }
 
-.workspace__editor-pane--preview-page .markdown-preview__code {
-  background: var(--content-color-code-bg, #f4efe8);
-}
-
 .markdown-preview__table-wrap {
   width: 100%;
   /* No horizontal scrollbars: wide tables shrink to the text column exactly
      like they do in the exported PDF, in Split as well as in Preview. */
   overflow-x: visible;
-  border: 1px solid var(--color-border-subtle);
+  border: 1px solid var(--color-doc-line);
   border-radius: 0;
-  background: var(--color-surface);
-}
-
-.workspace__editor-pane--preview-page .markdown-preview__table-wrap {
-  border-color: #d9d3ca;
-  background: #ffffff;
 }
 
 .markdown-preview__table {
@@ -1810,19 +1875,15 @@ ul.markdown-preview__list ul.markdown-preview__list ul.markdown-preview__list > 
      the PDF exports use) and applied through <col>; the fixed layout makes
      the browser honour them so Split, Preview and PDF wrap identically. */
   table-layout: fixed;
-  color: var(--color-text-secondary);
+  color: var(--content-color-table-text, var(--color-text-primary));
   font-size: 0.95em;
   line-height: 1.5;
-}
-
-.workspace__editor-pane--preview-page .markdown-preview__table {
-  color: #5f5953;
 }
 
 .markdown-preview__table th,
 .markdown-preview__table td {
   padding: 0.45em 0.6em;
-  border-bottom: 1px solid var(--color-border-subtle);
+  border-bottom: 1px solid var(--color-doc-line);
   text-align: left;
   vertical-align: top;
   /* `fit` tables never split a word: every column is at least as wide as its
@@ -1847,20 +1908,14 @@ ul.markdown-preview__list ul.markdown-preview__list ul.markdown-preview__list > 
   padding-right: 0.35em;
 }
 
-.workspace__editor-pane--preview-page .markdown-preview__table th,
-.workspace__editor-pane--preview-page .markdown-preview__table td {
-  border-bottom-color: #d9d3ca;
-}
-
 .markdown-preview__table th {
-  background: color-mix(in srgb, var(--color-accent-soft) 54%, var(--color-surface));
-  color: var(--color-text-primary);
+  background: var(--content-color-table-head-bg, var(--color-doc-table-head));
+  color: var(--content-color-table-head-ink, var(--color-text-primary));
   font-weight: var(--font-weight-semibold);
 }
 
-.workspace__editor-pane--preview-page .markdown-preview__table th {
-  background: #f4efe8;
-  color: #1a1816;
+.markdown-preview__table th .markdown-preview__link {
+  color: var(--content-color-table-head-ink, var(--content-color-link, var(--color-accent-strong)));
 }
 
 .markdown-preview__table tr:last-child td {
@@ -1883,18 +1938,12 @@ ul.markdown-preview__list ul.markdown-preview__list ul.markdown-preview__list > 
   left: -1.3em;
   width: 0.95em;
   height: 0.95em;
-  border: 1px solid var(--color-border);
+  border: 1px solid var(--color-doc-line);
   border-radius: 3px;
-  background: var(--color-surface);
+  background: transparent;
 }
 
-.workspace__editor-pane--preview-page .doku-task {
-  border-color: #d9d3ca;
-  background: #ffffff;
-}
-
-.doku-task--checked,
-.workspace__editor-pane--preview-page .doku-task--checked {
+.doku-task--checked {
   border-color: #0070a4;
   background: #0070a4;
 }
@@ -1920,6 +1969,17 @@ ul.markdown-preview__list ul.markdown-preview__list ul.markdown-preview__list > 
   transition:
     border-color var(--duration-fast) var(--ease-standard),
     background-color var(--duration-fast) var(--ease-standard);
+}
+
+/* Small controls inside the text: 24 pixels to hit, the drawing unchanged. */
+.doku-task--input::before,
+.markdown-preview__block-refs::after {
+  content: '';
+  position: absolute;
+  inset: 50% auto auto 50%;
+  width: max(24px, 100%);
+  height: max(24px, 100%);
+  transform: translate(-50%, -50%);
 }
 
 .doku-task--input:hover:not([aria-disabled="true"]) {
@@ -1972,7 +2032,7 @@ ul.markdown-preview__list ul.markdown-preview__list ul.markdown-preview__list > 
 }
 
 .task-chip--marker {
-  font-size: 0.7em;
+  font-size: max(var(--font-size-xs), 0.7em);
   font-weight: var(--font-weight-semibold);
   letter-spacing: var(--tracking-eyebrow);
   text-transform: uppercase;
@@ -2021,30 +2081,6 @@ ul.markdown-preview__list ul.markdown-preview__list ul.markdown-preview__list > 
   color: inherit;
 }
 
-/* The A4 page keeps its own paper colours in both themes. */
-.workspace__editor-pane--preview-page .task-chip {
-  background: #f1eee9;
-  color: #4a4540;
-}
-
-.workspace__editor-pane--preview-page .task-chip--date {
-  background: transparent;
-  box-shadow: inset 0 0 0 1px #d9d3ca;
-}
-
-.workspace__editor-pane--preview-page .task-chip--late,
-.workspace__editor-pane--preview-page .task-chip--priority-a {
-  background: #fbe9e7;
-  color: #a1281b;
-}
-
-.workspace__editor-pane--preview-page .task-chip--due-today,
-.workspace__editor-pane--preview-page .task-chip--doing,
-.workspace__editor-pane--preview-page .task-chip--now {
-  background: #e3f0f7;
-  color: #005a85;
-}
-
 .markdown-preview del {
   text-decoration: line-through;
   text-decoration-color: color-mix(in srgb, var(--color-text-muted) 70%, transparent);
@@ -2063,22 +2099,12 @@ ul.markdown-preview__list ul.markdown-preview__list ul.markdown-preview__list > 
   text-decoration: none;
 }
 
-.workspace__editor-pane--preview-page .markdown-preview__footnote-ref a,
-.workspace__editor-pane--preview-page .markdown-preview__footnote-back {
-  color: #0070a4;
-}
-
 .markdown-preview__footnotes {
   margin-top: 1.6em;
   padding-top: 0.8em;
-  border-top: 1px solid var(--color-border);
+  border-top: 1px solid var(--color-doc-line);
   font-size: 0.9em;
   color: var(--color-text-secondary);
-}
-
-.workspace__editor-pane--preview-page .markdown-preview__footnotes {
-  border-top-color: #d9d3ca;
-  color: #5f5953;
 }
 
 .markdown-preview__footnotes ol {
@@ -2103,23 +2129,20 @@ ul.markdown-preview__list ul.markdown-preview__list ul.markdown-preview__list > 
   font-size: 0.95em;
   padding: 0.08rem 0.32rem;
   border-radius: var(--radius-xs);
-  background: var(--color-accent-soft);
+  background: var(--content-color-code-bg, var(--color-doc-inline-code));
+  color: var(--content-color-code-ink, inherit);
+}
+
+/* Its own background, so its own ink, whatever was picked for the block around it. */
+.markdown-preview__quote .markdown-preview__inline-code,
+.markdown-preview__table th .markdown-preview__inline-code {
+  color: var(--content-color-code-ink, var(--color-text-primary));
 }
 
 .markdown-preview__rule {
   margin: 1.5em 0;
   border: none;
-  border-top: 1px solid var(--color-border);
-}
-
-/* The A4 sheet is paper whatever the app theme: inline code keeps the
-   print colour (printStylesheet.css --print-inline-code-bg). */
-.workspace__editor-pane--preview-page .markdown-preview__inline-code {
-  background: #eef8ff;
-}
-
-.workspace__editor-pane--preview-page .markdown-preview__rule {
-  border-top-color: #d9d3ca;
+  border-top: 1px solid var(--color-doc-line);
 }
 
 .markdown-preview__figure,
@@ -2140,87 +2163,6 @@ ul.markdown-preview__list ul.markdown-preview__list ul.markdown-preview__list > 
   background: color-mix(in srgb, var(--color-base) 38%, var(--color-surface));
   box-shadow: none;
   object-fit: contain;
-}
-
-/* Inverted preview: swaps the printed page's paper/ink colours for reading in
-   the dark. Images and visual blocks keep their own colours on purpose. */
-.workspace__editor-pane--preview-page.workspace__editor-pane--preview-inverted {
-  --preview-invert-paper: #12110f;
-  --preview-invert-ink: #f1ede7;
-  --preview-invert-ink-soft: #c3bcb2;
-  --preview-invert-border: #3a352e;
-  --preview-invert-code-bg: #22201c;
-  --preview-invert-quote-bg: #14262c;
-  background: var(--color-base);
-}
-
-.workspace__editor-pane--preview-inverted .markdown-preview {
-  background: var(--preview-invert-paper);
-  color: var(--preview-invert-ink);
-}
-
-.workspace__editor-pane--preview-page.workspace__editor-pane--preview-inverted
-  .markdown-preview__heading {
-  color: var(--content-color-heading, var(--preview-invert-ink));
-}
-
-.workspace__editor-pane--preview-page.workspace__editor-pane--preview-inverted
-  .markdown-preview__heading--2 {
-  border-bottom-color: var(--preview-invert-border);
-}
-
-.workspace__editor-pane--preview-page.workspace__editor-pane--preview-inverted
-  .markdown-preview__paragraph,
-.workspace__editor-pane--preview-page.workspace__editor-pane--preview-inverted
-  .markdown-preview__list,
-.workspace__editor-pane--preview-page.workspace__editor-pane--preview-inverted
-  .markdown-preview__quote,
-.workspace__editor-pane--preview-page.workspace__editor-pane--preview-inverted
-  .markdown-preview__code,
-.workspace__editor-pane--preview-page.workspace__editor-pane--preview-inverted
-  .markdown-preview__table-wrap {
-  color: var(--preview-invert-ink-soft);
-}
-
-.workspace__editor-pane--preview-page.workspace__editor-pane--preview-inverted
-  .markdown-preview__quote {
-  background: var(--content-color-quote-bg, var(--preview-invert-quote-bg));
-}
-
-.workspace__editor-pane--preview-page.workspace__editor-pane--preview-inverted
-  .markdown-preview__code,
-.workspace__editor-pane--preview-inverted .markdown-preview__inline-code {
-  background: var(--content-color-code-bg, var(--preview-invert-code-bg));
-  color: var(--preview-invert-ink);
-}
-
-.workspace__editor-pane--preview-page.workspace__editor-pane--preview-inverted
-  .markdown-preview__table-wrap,
-.workspace__editor-pane--preview-page.workspace__editor-pane--preview-inverted
-  .markdown-preview__table th,
-.workspace__editor-pane--preview-page.workspace__editor-pane--preview-inverted
-  .markdown-preview__table td {
-  border-color: var(--preview-invert-border);
-}
-
-.workspace__editor-pane--preview-page.workspace__editor-pane--preview-inverted
-  .markdown-preview__table-wrap {
-  background: var(--preview-invert-paper);
-}
-
-.workspace__editor-pane--preview-page.workspace__editor-pane--preview-inverted
-  .markdown-preview__table th {
-  background: var(--preview-invert-code-bg);
-  color: var(--preview-invert-ink);
-}
-
-.workspace__editor-pane--preview-page.workspace__editor-pane--preview-inverted
-  .markdown-preview__rule {
-  border-top-color: var(--preview-invert-border);
-}
-
-.workspace__editor-pane--preview-inverted .markdown-preview__empty {
-  color: var(--preview-invert-ink-soft);
 }
 
 .workspace__preview-zoom-fit--active {
@@ -2269,6 +2211,8 @@ ul.markdown-preview__list ul.markdown-preview__list ul.markdown-preview__list > 
 @media (max-width: 900px) {
   .workspace__editor-panels--split {
     grid-template-columns: 1fr;
+    /* Half each: with an automatic row the preview takes the whole height. */
+    grid-template-rows: minmax(0, 1fr) minmax(0, 1fr);
   }
 
   .workspace__editor-pane--preview {
@@ -2356,7 +2300,10 @@ ul.markdown-preview__list ul.markdown-preview__list ul.markdown-preview__list > 
   display: flex;
   flex-direction: column;
   gap: var(--space-2);
-  margin-bottom: var(--space-5);
+  min-width: 0;
+  margin: 0 0 var(--space-5);
+  padding: 0;
+  border: 0;
 }
 
 .settings-field__label {
@@ -2368,6 +2315,10 @@ ul.markdown-preview__list ul.markdown-preview__list ul.markdown-preview__list > 
 .settings-field__hint {
   font-size: var(--font-size-xs);
   color: var(--color-text-muted);
+}
+
+.settings-field > .doku-button {
+  align-self: flex-start;
 }
 
 .settings-restart-notice {
@@ -2487,12 +2438,6 @@ ul.markdown-preview__list ul.markdown-preview__list ul.markdown-preview__list > 
 }
 
 /* Preview (v2) feature switches */
-.settings-features {
-  min-width: 0;
-  padding: 0;
-  border: 0;
-}
-
 .settings-features__list {
   display: flex;
   flex-direction: column;
@@ -2604,10 +2549,16 @@ ul.markdown-preview__list ul.markdown-preview__list ul.markdown-preview__list > 
   outline: none;
 }
 
-.settings-section__title {
+/* A group that names its section (a legend) reads like the titles of the others. */
+.settings-section__title,
+.settings-section > fieldset > legend {
   margin-bottom: var(--space-4);
+  padding: 0;
   font-size: var(--font-size-md);
   font-weight: var(--font-weight-semibold);
+}
+.settings-section > fieldset > legend {
+  margin-bottom: var(--space-2);
 }
 
 @media (max-width: 720px) {
@@ -2619,9 +2570,12 @@ ul.markdown-preview__list ul.markdown-preview__list ul.markdown-preview__list > 
     position: static;
   }
 
+  /* It scrolls sideways: the margin leaves room for the focus ring. */
   .settings-nav ul {
     display: flex;
     gap: var(--space-1);
+    margin: calc(var(--space-1) * -1);
+    padding: var(--space-1);
     overflow-x: auto;
   }
 
@@ -2930,6 +2884,9 @@ ul.markdown-preview__list ul.markdown-preview__list ul.markdown-preview__list > 
 
 .guide-center__nav-title {
   display: block;
+  /* A long German word wraps inside the narrow list instead of widening it. */
+  overflow-wrap: anywhere;
+  hyphens: auto;
   font-size: var(--font-size-sm);
   font-weight: var(--font-weight-semibold);
   color: var(--color-text-primary);
@@ -3362,11 +3319,6 @@ ul.markdown-preview__list ul.markdown-preview__list ul.markdown-preview__list > 
 }
 
 @media (max-width: 900px) {
-  .guide-center {
-    grid-template-columns: 1fr;
-    height: auto;
-  }
-
   .guide-center__snippet-grid,
   .guide-center__article-layout {
     grid-template-columns: 1fr;
@@ -3575,13 +3527,12 @@ ul.markdown-preview__list ul.markdown-preview__list ul.markdown-preview__list > 
   }
 
   .guide-center {
-    grid-template-columns: 1fr;
-    /* Sidebar on top, capped so the section below always has room. */
-    grid-template-rows: auto minmax(0, 1fr);
+    grid-template-columns: minmax(12rem, 0.42fr) minmax(0, 1fr);
+    gap: var(--space-4);
   }
 
   .guide-center__sidebar {
-    max-height: 40vh;
+    padding: var(--space-3);
   }
 
   /* Compact list: titles only, the field keeps its accessible name. */
@@ -3994,8 +3945,10 @@ ul.markdown-preview__list ul.markdown-preview__list ul.markdown-preview__list > 
   }
 
   /* :root[data-theme] outranks the theme blocks in tokens.css. */
-  :root[data-theme] {
+  :root[data-theme],
+  .markdown-preview[data-theme] {
     --color-border: var(--color-border-strong);
+    --color-doc-line: var(--color-border-strong);
   }
 }
 
@@ -4239,7 +4192,7 @@ ul.markdown-preview__list ul.markdown-preview__list ul.markdown-preview__list > 
 }
 
 .links-panel__filter {
-  padding: 0 var(--space-3);
+  padding: var(--space-3) var(--space-3) 0;
 }
 
 .links-panel__filter-input {
@@ -4358,10 +4311,43 @@ ul.markdown-preview__list ul.markdown-preview__list ul.markdown-preview__list > 
   margin-left: var(--space-2);
 }
 
+/* The pane limited to one block, from the number next to it in the preview. */
+.links-panel__scope {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  padding: 0 var(--space-3);
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-sm);
+}
+
 @media (prefers-reduced-motion: reduce) {
   .links-panel__note {
     transition: none;
   }
+}
+
+/* ------------------------------------------------------------------
+   Inspector pane "Side note" (features/links/NoteBeside.tsx): the preview of
+   another note, at the size of the panel. */
+
+.note-beside__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  padding: 0 var(--space-3) var(--space-3);
+}
+
+.note-beside__body {
+  padding: var(--space-2) var(--space-3) var(--space-4);
+  border-top: 1px solid var(--color-border-subtle);
+  color: var(--color-text-primary);
+  overflow-wrap: anywhere;
+}
+
+.note-beside__body > .markdown-preview {
+  font-size: var(--font-size-sm);
 }
 
 /* ------------------------------------------------------------------
@@ -5125,6 +5111,7 @@ ul.markdown-preview__list ul.markdown-preview__list ul.markdown-preview__list > 
 }
 
 .property-chip__label--link {
+  min-height: 24px;
   border-radius: var(--radius-pill);
   cursor: pointer;
 }
@@ -5442,11 +5429,12 @@ ul.markdown-preview__list ul.markdown-preview__list ul.markdown-preview__list > 
   overflow-wrap: anywhere;
 }
 
+/* The title takes the focus when its page opens: a line under the words, not the frame of a text field. */
 .tag-page__title:focus-visible,
 .overlay-page__title:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: 4px;
-  border-radius: var(--radius-xs);
+  outline: none;
+  text-decoration: underline 2px var(--color-focus-ring);
+  text-underline-offset: 0.3em;
 }
 
 .tag-page__parent {
@@ -5671,7 +5659,7 @@ ul.markdown-preview__list ul.markdown-preview__list ul.markdown-preview__list > 
 
 .markdown-preview__property dt {
   color: var(--color-text-secondary);
-  font-size: 0.85em;
+  font-size: max(var(--font-size-xs), 0.85em);
   font-weight: var(--font-weight-semibold);
   letter-spacing: var(--tracking-eyebrow);
   line-height: 1.9;
@@ -5701,7 +5689,7 @@ ul.markdown-preview__list ul.markdown-preview__list ul.markdown-preview__list > 
   border-radius: var(--radius-pill);
   background: var(--color-accent-soft);
   color: var(--color-text-primary);
-  font-size: 0.85em;
+  font-size: max(var(--font-size-xs), 0.85em);
   line-height: 1.2;
   text-decoration: none;
   vertical-align: baseline;
@@ -5977,6 +5965,36 @@ a.markdown-preview__tag:focus-visible {
   text-decoration-style: dotted;
 }
 
+/* How many times other notes point to a block, after its text. Colours follow
+   the text, like the embeds. */
+.markdown-preview__block-refs {
+  position: relative;
+  min-width: 1.7em;
+  margin-left: 0.5em;
+  padding: 0.1em 0.45em;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: color-mix(in srgb, currentColor 9%, transparent);
+  color: inherit;
+  font: inherit;
+  font-size: max(var(--font-size-xs), 0.75em);
+  font-weight: var(--font-weight-semibold);
+  font-variant-numeric: tabular-nums;
+  line-height: 1.5;
+  vertical-align: 0.1em;
+  cursor: pointer;
+  transition: background-color var(--duration-fast) var(--ease-standard);
+}
+
+.markdown-preview__block-refs:hover {
+  background: color-mix(in srgb, currentColor 17%, transparent);
+}
+
+.markdown-preview__block-refs:focus-visible {
+  outline: 2px solid var(--color-focus-ring);
+  outline-offset: 1px;
+}
+
 /* Embeds: a framed excerpt headed by its note. Colours follow the text, so
    they also fit the printed page and its inverted mode. */
 .markdown-preview__embed {
@@ -6108,6 +6126,7 @@ a.markdown-preview__tag:focus-visible {
 @media (prefers-reduced-motion: reduce) {
   .outline-bar__crumb,
   .outline-bar__action,
+  .markdown-preview__block-refs,
   .markdown-preview__embed-source,
   .monaco-editor .doku-outline-bullet::before {
     transition: none;
@@ -6209,7 +6228,8 @@ a.markdown-preview__tag:focus-visible {
 .task-list__text {
   justify-self: start;
   max-width: 100%;
-  padding: 0;
+  margin-block: -2px;
+  padding: 2px 0;
   border: 0;
   border-radius: var(--radius-xs);
   background: transparent;
@@ -6498,7 +6518,10 @@ a.markdown-preview__tag:focus-visible {
   color: var(--color-text-primary);
   font-size: var(--font-size-sm);
   font-weight: var(--font-weight-semibold);
-  text-transform: capitalize;
+}
+
+.mini-calendar__title::first-letter {
+  text-transform: uppercase;
 }
 
 .mini-calendar__nav {
@@ -6933,14 +6956,14 @@ a.markdown-preview__tag:focus-visible {
 
 /* Only Files gives way in a short window (it scrolls): the other sections
    keep their height instead of squeezing their rows on top of each other.
-   Files keeps room for its actions and a few rows; past that the panel scrolls. */
+   Files keeps room for its actions and some ten rows; past that the panel scrolls. */
 .vault-card > .doku-rail-section:not(.doku-rail-section--grow),
 .vault-card > .vault-card__graph {
   flex-shrink: 0;
 }
 
 .vault-card > .doku-rail-section--grow {
-  min-height: 14rem;
+  min-height: clamp(14rem, 48vh, 26rem);
 }
 
 /* When the sections are taller than the panel, the card scrolls as a whole,
@@ -6967,7 +6990,7 @@ a.markdown-preview__tag:focus-visible {
 
 /* ------------------------------------------------------------------ queries
    Query blocks of the preview (features/queries). They sit on the preview's
-   own paper (theme surface in Split, white or inverted paper in Preview), so
+   own paper (theme surface in Split, the light or dark sheet in Preview), so
    lines and fills are mixed from the text colour, like embeds; only focus
    and the selected state borrow the accent. */
 
@@ -7133,6 +7156,13 @@ a.markdown-preview__tag:focus-visible {
   outline-offset: 1px;
 }
 
+.query-list__link,
+.query-table__open,
+.query-kanban__title {
+  margin-block: -3px;
+  padding-block: 3px;
+}
+
 .query-list__link:hover,
 .query-table__open:hover,
 .query-kanban__title:hover,
@@ -7286,11 +7316,7 @@ a.markdown-preview__tag:focus-visible {
 }
 
 .workspace__editor-pane--preview-page .query-block {
-  --query-paper: #ffffff;
-}
-
-.workspace__editor-pane--preview-page.workspace__editor-pane--preview-inverted .query-block {
-  --query-paper: var(--preview-invert-paper);
+  --query-paper: var(--color-doc-paper);
 }
 
 .query-table__sort {
@@ -7312,13 +7338,6 @@ a.markdown-preview__tag:focus-visible {
   color: var(--color-accent-strong);
 }
 
-.workspace__editor-pane--preview-page .query-table th[aria-sort='ascending'] .query-table__sort,
-.workspace__editor-pane--preview-page .query-table th[aria-sort='descending'] .query-table__sort {
-  color: inherit;
-  text-decoration: underline;
-  text-underline-offset: 3px;
-}
-
 .query-table__resize {
   position: absolute;
   top: 0;
@@ -7328,6 +7347,11 @@ a.markdown-preview__tag:focus-visible {
   height: 100%;
   cursor: col-resize;
   touch-action: none;
+}
+
+/* The last one stays inside: outside, it would make a table that fits scroll sideways. */
+.query-table th:last-child .query-table__resize {
+  right: 0;
 }
 
 .query-table__resize::after {
@@ -7469,7 +7493,7 @@ a.markdown-preview__tag:focus-visible {
   border-radius: var(--radius-pill);
   background: var(--query-hover);
   color: var(--query-muted);
-  font-size: 0.88em;
+  font-size: max(var(--font-size-xs), 0.88em);
   font-weight: var(--font-weight-medium);
   font-variant-numeric: tabular-nums;
   text-align: center;
@@ -7997,6 +8021,117 @@ a.markdown-preview__tag:focus-visible {
   }
 }
 
+/* Preferences: the vaults shared with AI assistants, and how to connect one. */
+.assistants > .settings-field__hint {
+  margin: 0;
+}
+.assistants__notice {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  color: var(--color-text-secondary);
+}
+.assistants__notice svg {
+  flex: none;
+  margin-top: 0.1em;
+}
+.assistants__empty {
+  margin: 0;
+  color: var(--color-text-muted);
+  font-size: var(--font-size-sm);
+}
+.assistants__list {
+  display: grid;
+  gap: var(--space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.assistants__card {
+  display: grid;
+  gap: var(--space-3);
+  min-width: 0;
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+}
+.assistants__card .settings-field__hint {
+  margin: 0;
+}
+.assistants__row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+.assistants__vault {
+  display: grid;
+  flex: 1 1 12rem;
+  gap: var(--space-1);
+  min-width: 0;
+}
+.assistants__name {
+  color: var(--color-text-primary);
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-medium);
+  overflow-wrap: anywhere;
+}
+.assistants__path {
+  color: var(--color-text-muted);
+  font-size: var(--font-size-xs);
+  overflow-wrap: anywhere;
+}
+/* Each choice as wide as its words: no broken lines while there is room. */
+.assistants .doku-segmented__option {
+  flex: 1 1 auto;
+}
+.assistants__setup summary {
+  width: fit-content;
+  border-radius: var(--radius-sm);
+  color: var(--color-text-primary);
+  font-size: var(--font-size-sm);
+  cursor: pointer;
+}
+.assistants__setup summary:hover {
+  color: var(--color-accent-strong);
+}
+.assistants__setup summary:focus-visible,
+.assistants__code:focus-visible {
+  outline: 2px solid var(--color-focus-ring);
+  outline-offset: 2px;
+}
+.assistants__config {
+  display: grid;
+  justify-items: start;
+  gap: var(--space-3);
+  min-width: 0;
+  margin-top: var(--space-3);
+}
+.assistants__code {
+  box-sizing: border-box;
+  width: 100%;
+  max-height: 14rem;
+  margin: 0;
+  padding: var(--space-3);
+  overflow: auto;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-elevated);
+  color: var(--color-text-primary);
+  font-family: var(--font-mono);
+  font-size: var(--font-size-xs);
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+.assistants__problem {
+  margin: var(--space-2) 0 0;
+  color: var(--color-danger);
+  font-size: var(--font-size-sm);
+}
+
 .snippets__empty {
   margin: 0;
   color: var(--color-text-muted);
@@ -8411,6 +8546,8 @@ a.markdown-preview__tag:focus-visible {
 
 .canvas-editor {
   position: relative;
+  /* Its floating bars stay under the pages that open over it (journal, graph…). */
+  isolation: isolate;
   flex: 1;
   min-height: 0;
   display: flex;
@@ -9835,6 +9972,7 @@ a.markdown-preview__tag:focus-visible {
   display: inline-flex;
   align-items: center;
   gap: var(--space-1);
+  min-height: 24px;
   padding: 2px var(--space-2);
   border: 0;
   border-radius: var(--radius-sm);
@@ -10186,6 +10324,10 @@ a.markdown-preview__tag:focus-visible {
   transition:
     border-color var(--duration-fast) var(--ease-standard),
     background-color var(--duration-fast) var(--ease-standard);
+}
+
+.import-dialog__kind > svg {
+  flex: none;
 }
 
 .import-dialog__kind:hover {

@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 
 const fs = require('node:fs/promises');
-const { join } = require('node:path');
+const { dirname, join } = require('node:path');
 
 const rootDir = join(__dirname, '..');
 const sourceExportDir = join(rootDir, 'packages/infrastructure/src/export');
@@ -34,6 +34,7 @@ async function main() {
     join(sourceExportDir, 'fonts'),
     join(runtimeDir, 'fonts'),
   );
+  await copyKatex();
 
   await fs.writeFile(join(runtimeDir, 'fontconfig.conf'), `<?xml version="1.0"?>
 <!DOCTYPE fontconfig SYSTEM "urn:fontconfig:fonts.dtd">
@@ -59,6 +60,18 @@ async function main() {
 `);
 
   console.log(`Portable export assets ready at ${runtimeDir}`);
+}
+
+/** Formulas of the web/print PDF: KaTeX's stylesheet and the WOFF2 fonts it asks for first. */
+async function copyKatex() {
+  const dist = join(dirname(require.resolve('katex/package.json')), 'dist');
+  const target = join(runtimeDir, 'katex');
+  await fs.mkdir(join(target, 'fonts'), { recursive: true });
+  await fs.copyFile(join(dist, 'katex.min.css'), join(target, 'katex.min.css'));
+  for (const name of await fs.readdir(join(dist, 'fonts'))) {
+    if (name.endsWith('.woff2')) await fs.copyFile(join(dist, 'fonts', name), join(target, 'fonts', name));
+  }
+  await fs.copyFile(join(dist, '../LICENSE'), join(target, 'LICENSE'));
 }
 
 async function copyDirIfExists(source, destination) {

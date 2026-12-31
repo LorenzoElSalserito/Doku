@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useContext, useEffect, useState } from 'react';
 import {
   transclusionKey,
   type CalloutType,
@@ -8,7 +8,9 @@ import {
 } from '@doku/domain';
 import { Icon } from '@doku/ui';
 import type { CanvasLoader } from '../canvas/CanvasEmbed.js';
+import type { BesideTarget } from '../links/NoteBeside.js';
 import { usePreviewLinks } from '../links/usePreviewLinks.js';
+import { IndexReady } from '../vault/indexReady.js';
 import { MarkdownPreview, type PreviewProperties } from '../workspace/MarkdownPreview.js';
 
 /** What the preview needs to draw embeds, block references and callouts. */
@@ -21,6 +23,8 @@ export interface PreviewBlocks {
   /** Embeds drawn around this preview, as `path#part` (loops are not drawn again). */
   trail: readonly string[];
   openNote: (path: string) => void;
+  /** Shows a linked note beside the open one (Shift with the click). */
+  openBeside?: (target: BesideTarget) => void;
   /** Loads a canvas embedded by the note (`![[Board.canvas]]`); absent when canvases are off. */
   loadCanvas?: CanvasLoader;
   createNote: (name: string) => Promise<void>;
@@ -58,6 +62,7 @@ export function PreviewEmbed({
   properties?: PreviewProperties;
 }) {
   const [state, setState] = useState<EmbedState>({ status: 'loading' });
+  const indexReady = useContext(IndexReady);
   const refKey = JSON.stringify(refSpec);
 
   useEffect(() => {
@@ -80,9 +85,11 @@ export function PreviewEmbed({
   }, [refKey, blocks.revision]);
 
   if (state.status !== 'ready') {
+    // Not found in an index still being built: it is read again when the index is complete.
+    const status = indexReady ? state.status : 'loading';
     return (
-      <div className={`markdown-preview__embed markdown-preview__embed--${state.status}`} role="note">
-        {state.status === 'loading' ? blocks.labels.loading : blocks.labels.missing}
+      <div className={`markdown-preview__embed markdown-preview__embed--${status}`} role="note">
+        {status === 'loading' ? blocks.labels.loading : blocks.labels.missing}
       </div>
     );
   }
@@ -124,6 +131,7 @@ function EmbedBody({
     notePath: source.path,
     content: source.markdown,
     openNote: blocks.openNote,
+    openBeside: blocks.openBeside,
     createNote: blocks.createNote,
     notify: blocks.notify,
   });

@@ -120,4 +120,20 @@ describe('WorkspaceExplorer', () => {
     await user.keyboard('{Enter}');
     expect(onOpenFile).toHaveBeenCalledWith('/w/a.md');
   });
+
+  it('says when the folder cannot be read, instead of showing it empty', () => {
+    cleanup();
+    const explorer = (unreadable: boolean) => (
+      <I18nProvider language="en">
+        <ThemeProvider preference="light">
+          <WorkspaceExplorer nodes={[]} unreadable={unreadable} onOpenFile={vi.fn()} onCreateFile={vi.fn()} onCreateFolder={vi.fn()} />
+        </ThemeProvider>
+      </I18nProvider>
+    );
+    const { rerender } = render(explorer(true));
+    expect(screen.getByText(/^This folder could not be read\./)).toBeInTheDocument();
+    expect(screen.queryByText('No visible files in this folder yet.')).toBeNull();
+    rerender(explorer(false));
+    expect(screen.getByText('No visible files in this folder yet.')).toBeInTheDocument();
+  });
 });

@@ -14,7 +14,7 @@ interface VaultSidebarProps {
   vault: VaultState;
   document: DocumentSession | null;
   /** v1 explorer around the active file, shown while no vault is open. */
-  workspaceTree: WorkspaceNode[];
+  workspaceTree: WorkspaceNode[] | null;
   onOpenFile: (path: string) => void;
   onCreateFile: () => void;
   onCreateFolder: () => void;

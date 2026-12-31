@@ -129,6 +129,8 @@ export interface Dictionary {
       quote: string;
       inlineCode: string;
       codeBlock: string;
+      inlineFormula: string;
+      formulaBlock: string;
       divider: string;
       mermaidDiagram: string;
       markmapMindmap: string;
@@ -145,6 +147,10 @@ export interface Dictionary {
       heading: string;
       code: string;
       quote: string;
+      tableHeader: string;
+      tableText: string;
+      math: string;
+      readable: string;
       reset: string;
     };
     previewZoom: {
@@ -172,6 +178,7 @@ export interface Dictionary {
       title: string;
       body: string;
       empty: string;
+      unreadable: string;
       draftHint: string;
       openFolder: string;
       newFile: string;
@@ -205,6 +212,12 @@ export interface Dictionary {
     editorLoading: string;
     editorErrorTitle: string;
     editorErrorBody: string;
+    outsideEditKept: string;
+    outsideEditReplaced: string;
+    leaveUnsavedTitle: string;
+    leaveUnsavedMessage: string;
+    leaveUnsavedConfirm: string;
+    leaveUnsavedCancel: string;
     missingDocumentNotice: string;
     save: string;
     saveAs: string;
@@ -418,6 +431,7 @@ export interface Dictionary {
     emptyFilter: string;
     notInVault: string;
     countLabel: string;
+    countLabelOne: string;
     openNote: string;
     link: string;
     linkConfirmTitle: string;
@@ -433,6 +447,7 @@ export interface Dictionary {
     filesHeading: string;
     noFiles: string;
     fileLinks: string;
+    fileLinksOne: string;
     renameConfirm: string;
     cancel: string;
     snapshotNote: string;
@@ -448,6 +463,10 @@ export interface Dictionary {
     aliasOf: string;
     blockRef: string;
     followHint: string;
+    /** A note read beside the open one (Shift+click on a link). */
+    beside: { pane: string; open: string; close: string; missing: string };
+    /** The number after a block other notes point to (`{{count}}`), and the References pane limited to it. */
+    blockReferences: { one: string; other: string; only: string; all: string };
   };
   /** Labels of the command registry (packages/application/src/contracts/commands.ts). */
   properties: {
@@ -575,11 +594,13 @@ export interface Dictionary {
     nothingDue: string;
     /** With `{{count}}`. */
     summary: string;
+    summaryOne: string;
     noToday: string;
     createToday: string;
     loadOlder: string;
     loading: string;
     empty: string;
+    emptyDay: string;
     error: string;
     dueTitle: string;
     dueHint: string;
@@ -591,6 +612,7 @@ export interface Dictionary {
     title: string;
     /** With `{{count}}`. */
     summary: string;
+    summaryOne: string;
     groupBy: string;
     groups: { none: string; note: string; tag: string; priority: string };
     buckets: { overdue: string; today: string; upcoming: string; later: string; undated: string };
@@ -701,6 +723,26 @@ export interface Dictionary {
     hint: string;
   };
   /** Snippets in Preferences (features/settings/SnippetsField). */
+  assistants: {
+    title: string;
+    description: string;
+    notice: string;
+    empty: string;
+    accessLabel: string;
+    off: string;
+    read: string;
+    write: string;
+    readHint: string;
+    writeHint: string;
+    connect: string;
+    formatLabel: string;
+    others: string;
+    formats: { claude: string; codex: string; json: string };
+    configLabel: string;
+    copy: string;
+    copied: string;
+    unavailable: string;
+  };
   snippets: {
     title: string;
     description: string;
@@ -1023,7 +1065,7 @@ export interface Dictionary {
     writeDeny: string;
     commandCategory: string;
     listAria: string;
-    status: Record<'off' | 'running' | 'changed' | 'failed' | 'too-large', string>;
+    status: Record<'off' | 'waiting' | 'running' | 'changed' | 'failed' | 'too-large', string>;
   };
   pdf: {
     fileLabel: string;
@@ -1200,6 +1242,8 @@ export interface Dictionary {
     noVault: string;
     openVault: string;
     indexing: string;
+    tryAfterIndexing: string;
+    exportWhileIndexing: string;
     createNote: string;
     notesCount: string;
     resultsCount: string;
@@ -1276,6 +1320,7 @@ export interface Dictionary {
     turnOn: string;
     turnOnLabel: string;
     resultsCount: string;
+    resultsCountOne: string;
     outlineTitle: string;
     outlineBody: string;
     shortcutKeysHeader: string;
@@ -1445,6 +1490,13 @@ export interface Dictionary {
         bullets: string[];
         steps: string[];
         items: { keys: string; action: string }[];
+      };
+      assistants: {
+        title: string;
+        summary: string;
+        intro: string;
+        bullets: string[];
+        steps: string[];
       };
       pdf: {
         title: string;

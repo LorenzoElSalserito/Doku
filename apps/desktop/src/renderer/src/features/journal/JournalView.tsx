@@ -2,7 +2,9 @@ import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { Button, Icon, IconButton } from '@doku/ui';
 import type { JournalEntry, TaskItem } from '@doku/application';
 import type { IsoDate } from '@doku/domain';
+import { countText } from '../../i18n/countText.js';
 import { useDict, useI18n } from '../../i18n/I18nProvider.js';
+import { useEmptyText } from '../vault/indexReady.js';
 import { usePreviewLinks } from '../links/usePreviewLinks.js';
 import { toHostPath } from '../links/vaultPaths.js';
 import { MarkdownPreview, type PreviewProperties, type PreviewTasks } from '../workspace/MarkdownPreview.js';
@@ -54,6 +56,7 @@ export function JournalView({
 }: JournalViewProps) {
   const dict = useDict();
   const copy = dict.journal;
+  const emptyText = useEmptyText();
   const { language } = useI18n();
   const headingId = useId();
   const { viewRef, headingRef } = useOverlayView(onClose);
@@ -93,7 +96,7 @@ export function JournalView({
         </div>
         {journals ? (
           <p className="overlay-page__summary">
-            {copy.summary.replace('{{count}}', new Intl.NumberFormat(language).format(journals.length))}
+            {countText(copy.summaryOne, copy.summary, journals.length, language)}
           </p>
         ) : null}
       </header>
@@ -115,7 +118,7 @@ export function JournalView({
               <article className="journal-day journal-day--today journal-day--empty" aria-label={copy.today}>
                 <DayHeading date={today} today={today} onOpen={() => openDay(today)} />
                 <div className="journal-day__placeholder">
-                  <p>{copy.noToday}</p>
+                  <p>{emptyText(copy.noToday)}</p>
                   <Button variant="primary" size="sm" onClick={() => openDay(today)}>
                     <Icon name="plus-lg" size={14} />
                     {copy.createToday}
@@ -127,7 +130,7 @@ export function JournalView({
             {visible.map((entry) => (
               <JournalDay key={entry.path} entry={entry} isToday={false} {...dayProps} />
             ))}
-            {older.length === 0 && !todayEntry ? <p className="overlay-page__empty">{copy.empty}</p> : null}
+            {older.length === 0 && !todayEntry ? <p className="overlay-page__empty">{emptyText(copy.empty)}</p> : null}
             {hasMore ? (
               <div ref={moreRef} className="journal__more">
                 <Button variant="ghost" size="sm" onClick={() => setShown((count) => count + PAGE)}>
@@ -236,7 +239,7 @@ function JournalDay({
         <div className="journal-day__body">
           <MarkdownPreview
             content={content}
-            emptyLabel={dict.journal.empty}
+            emptyLabel={dict.journal.emptyDay}
             sourcePath={toHostPath(entry.path, root)}
             links={links.links}
             properties={properties}

@@ -47,21 +47,26 @@ export function isNoteLink(link: Pick<Link, 'kind' | 'target'>): boolean {
 
 /** Resolves `link`, written in the note at `fromPath`, against the vault. */
 export function resolveLink(
-  link: Pick<Link, 'kind' | 'target'>,
+  link: Pick<Link, 'kind' | 'target'> & Partial<Pick<Link, 'blockId'>>,
   fromPath: string,
   catalog: LinkCatalog,
 ): LinkResolution {
-  if (link.kind === 'blockRef') {
-    const owner = catalog.noteWithBlock(link.target);
-    return owner ? { status: 'resolved', path: owner } : { status: 'missing' };
-  }
+  if (link.kind === 'blockRef') return resolveBlock(link.target, catalog);
   if (!isNoteLink(link)) return { status: 'missing' };
   if (link.kind === 'markdown') return resolveRelative(link.target, fromPath, catalog);
   if (link.kind === 'wiki') return resolveByName(link.target, fromPath, catalog);
   // An embed is `![[Nota]]` or `![](nota.md)`: the parser keeps no syntax, so
   // try the name first, then the relative path.
   const byName = resolveByName(link.target, fromPath, catalog);
-  return byName.status === 'missing' ? resolveRelative(link.target, fromPath, catalog) : byName;
+  if (byName.status !== 'missing') return byName;
+  const byPath = resolveRelative(link.target, fromPath, catalog);
+  // `{{embed ((id))}}` has the id as its target too.
+  return byPath.status === 'missing' && link.blockId === link.target ? resolveBlock(link.target, catalog) : byPath;
+}
+
+function resolveBlock(id: string, catalog: LinkCatalog): LinkResolution {
+  const owner = catalog.noteWithBlock(id);
+  return owner ? { status: 'resolved', path: owner } : { status: 'missing' };
 }
 
 /** `[a](../b/c.md)`: relative to the linking note, `.md` optional. */

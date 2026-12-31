@@ -14,6 +14,8 @@ export type MarkdownActionId =
   | 'quote'
   | 'inline-code'
   | 'code-block'
+  | 'inline-formula'
+  | 'formula-block'
   | 'divider'
   | 'mermaid-diagram'
   | 'markmap-mindmap'
@@ -119,6 +121,22 @@ export const MARKDOWN_ACTION_SPECS: MarkdownActionSpec[] = [
     text: '```ts\nconst value = true;\n```',
     selectionStartOffset: 6,
     selectionEndOffset: 24,
+  },
+  {
+    id: 'inline-formula',
+    label: (dict) => dict.inlineFormula,
+    kind: 'surround',
+    before: '$',
+    after: '$',
+    placeholder: 'E = mc^2',
+  },
+  {
+    id: 'formula-block',
+    label: (dict) => dict.formulaBlock,
+    kind: 'replace',
+    text: '$$\n\\frac{a}{b}\n$$',
+    selectionStartOffset: 3,
+    selectionEndOffset: 14,
   },
   {
     id: 'divider',

@@ -3,6 +3,7 @@ import { Icon } from '@doku/ui';
 import { buildTagTree, type TagNode } from '@doku/domain';
 import type { TagCount } from '@doku/application';
 import { useDict, useI18n } from '../../i18n/I18nProvider.js';
+import { useEmptyText } from '../vault/indexReady.js';
 import { handleTreeKeyDown } from '../workspace/WorkspaceExplorer.js';
 
 interface TagsSectionProps {
@@ -27,6 +28,7 @@ function visibleTags(nodes: readonly TagNode[], expanded: ReadonlySet<string>, o
  */
 export function TagsSection({ tags, activeTag, onOpenTag }: TagsSectionProps) {
   const copy = useDict().tags;
+  const emptyText = useEmptyText();
   const tree = useMemo(() => buildTagTree(tags), [tags]);
   const [expanded, setExpanded] = useState<ReadonlySet<string>>(new Set());
   const [focused, setFocused] = useState<string | null>(null);
@@ -39,7 +41,7 @@ export function TagsSection({ tags, activeTag, onOpenTag }: TagsSectionProps) {
       return next;
     });
 
-  if (tree.length === 0) return <p className="workspace-explorer__empty">{copy.empty}</p>;
+  if (tree.length === 0) return <p className="workspace-explorer__empty">{emptyText(copy.empty)}</p>;
 
   const visible = visibleTags(tree, expanded);
   const tabStop = [focused, activeTag].find((name) => name && visible.includes(name)) ?? visible[0] ?? null;

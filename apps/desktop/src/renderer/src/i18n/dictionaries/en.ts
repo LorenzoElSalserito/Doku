@@ -122,6 +122,8 @@ export const en: Dictionary = {
       quote: 'Quote',
       inlineCode: 'Inline code',
       codeBlock: 'Code block',
+      inlineFormula: 'Inline formula',
+      formulaBlock: 'Formula block',
       divider: 'Divider',
       mermaidDiagram: 'Diagram',
       markmapMindmap: 'Mind map',
@@ -138,6 +140,10 @@ export const en: Dictionary = {
       heading: 'Headings',
       code: 'Code blocks',
       quote: 'Quotes',
+      tableHeader: 'Table header',
+      tableText: 'Table text',
+      math: 'Formulas',
+      readable: 'Also used in the Web/print PDF. When a colour would be hard to read on the page, Doku makes it lighter or darker.',
       reset: 'Reset',
     },
     previewZoom: {
@@ -165,6 +171,7 @@ export const en: Dictionary = {
       title: 'Workspace',
       body: 'Files from the current document folder stay close so you can move through the project without leaving the page.',
       empty: 'No visible files in this folder yet.',
+      unreadable: 'This folder could not be read. Check that it is still there and that you can open it.',
       draftHint: 'Save this draft to turn the left rail into a live workspace explorer.',
       openFolder: 'Current folder',
       newFile: 'New file',
@@ -199,6 +206,13 @@ export const en: Dictionary = {
     editorLoading: 'Preparing the page…',
     editorErrorTitle: 'The document could not be loaded',
     editorErrorBody: 'Check the file path or reopen it from the launcher.',
+    outsideEditKept: 'This note also changed outside the editor, on the same lines. Your text stayed; the other version is in the history of the note.',
+    outsideEditReplaced: 'This file also changed outside the editor. Your version stayed and replaced the other one.',
+    leaveUnsavedTitle: 'Close without saving?',
+    leaveUnsavedMessage:
+      'Some changes could not be saved. Check that the folder is available and that you can write in it. If you close Doku now, those changes are lost.',
+    leaveUnsavedConfirm: 'Close without saving',
+    leaveUnsavedCancel: 'Keep Doku open',
     missingDocumentNotice:
       'The selected document is no longer available. Doku kept the tab open and removed the stale entry from recents.',
     save: 'Save',
@@ -447,7 +461,7 @@ export const en: Dictionary = {
       indexingUnknown: 'Indexing…',
       reconciling: 'Updating the index…',
       ready: 'Index up to date',
-      readyAnnouncement: 'Index ready: {{count}} notes',
+      readyAnnouncement: 'Index ready. Notes: {{count}}',
     },
     errors: {
       title: 'Can’t read the vault',
@@ -508,6 +522,7 @@ export const en: Dictionary = {
     emptyFilter: 'No reference matches the filter.',
     notInVault: 'Open a note from the vault to see who mentions it.',
     countLabel: '{{count}} references',
+    countLabelOne: '{{count}} reference',
     openNote: 'Open “{{note}}”',
     link: 'Link',
     linkConfirmTitle: 'Link this mention?',
@@ -523,10 +538,11 @@ export const en: Dictionary = {
     filesHeading: 'Notes to update',
     noFiles: 'No other note links here: only the file changes.',
     fileLinks: '{{count}} links',
+    fileLinksOne: "{{count}} link",
     renameConfirm: 'Rename and update',
     cancel: 'Cancel',
     snapshotNote: 'Before writing, Doku keeps a copy of every file in .doku/history.',
-    renameDone: 'Note renamed, {{count}} notes updated.',
+    renameDone: 'Note renamed. Notes updated: {{count}}.',
     planning: 'Finding the links to update…',
     missingNote: 'Missing note: click to create it',
     missingPicture: "The vault has no picture named {{name}}.",
@@ -537,6 +553,18 @@ export const en: Dictionary = {
     aliasOf: 'alias of {{title}}',
     blockRef: 'block',
     followHint: 'Ctrl+click to open',
+    beside: {
+      pane: "Side note",
+      open: "Open in a tab",
+      close: "Close",
+      missing: "This note or section is no longer in the vault.",
+    },
+    blockReferences: {
+      one: "1 reference to this block",
+      other: "{{count}} references to this block",
+      only: "Only the references to one block",
+      all: "Show all",
+    },
   },
   properties: {
     pane: "Properties",
@@ -678,11 +706,13 @@ export const en: Dictionary = {
     dueOn: "Due on {{date}}",
     nothingDue: "Nothing due on this day.",
     summary: "{{count}} daily notes",
+    summaryOne: "{{count}} daily note",
     noToday: "No note for today yet.",
     createToday: "Write today's note",
     loadOlder: "Show older days",
     loading: "Loading…",
     empty: "No daily notes yet: Ctrl/Cmd+Shift+D opens today's.",
+    emptyDay: "This note is empty.",
     error: "Doku couldn't read this day.",
     dueTitle: "Deadlines and scheduled",
     dueHint: "From every note of the vault; not written in this file.",
@@ -691,6 +721,7 @@ export const en: Dictionary = {
   agenda: {
     title: "Agenda",
     summary: "{{count}} open tasks",
+    summaryOne: "{{count}} open task",
     groupBy: "Group by",
     groups: {
       none: "Date",
@@ -834,6 +865,30 @@ export const en: Dictionary = {
     noEditor: "Open a note in the editor to insert a template.",
     hint: "↑ ↓ to choose, Enter to confirm, Esc to close",
   },
+  assistants: {
+    title: "AI assistants",
+    description: "Let an assistant on this computer, such as Claude or Codex, work with a vault through MCP. Doku shares nothing until you turn a vault on here.",
+    notice: "What an assistant reads is sent to the company that runs it.",
+    empty: "Open a vault first: it will be listed here.",
+    accessLabel: "Access to {{name}}",
+    off: "Off",
+    read: "Read",
+    write: "Read and write",
+    readHint: "It can search and read the notes, not change them.",
+    writeHint: "It can also create notes, add text, set properties and complete tasks. It cannot delete or rename. The previous text stays in the history of the note.",
+    connect: "Connect an assistant",
+    formatLabel: "Assistant",
+    others: "Others",
+    formats: {
+      claude: "Run this command in a terminal, once.",
+      codex: "Add these lines to ~/.codex/config.toml.",
+      json: "For Claude Desktop, Gemini CLI and other assistants: add this to their MCP configuration file.",
+    },
+    configLabel: "Configuration to copy",
+    copy: "Copy",
+    copied: "Copied",
+    unavailable: "Doku could not prepare the server for assistants. Restart Doku and try again.",
+  },
   snippets: {
     title: "Snippets",
     description: "Texts you insert often. Each one is a command of the palette, with an optional shortcut, and takes the same variables as templates.",
@@ -904,7 +959,7 @@ export const en: Dictionary = {
     right: "Now",
     same: "This version is the same as the note now.",
     summary: "Changed lines: {{removed}} in this version, {{added}} now",
-    unchanged: "Show {{count}} unchanged lines",
+    unchanged: "Show the unchanged lines ({{count}})",
     restore: "Restore this version",
     restoreTitle: "Restore the version of {{time}}?",
     restoreMessage: "The note goes back to this text. What it says now is kept in its history.",
@@ -923,7 +978,7 @@ export const en: Dictionary = {
     autoCommitOn: "Doku commits this vault to Git every {{minutes}} minutes on this computer.",
     autoCommitStop: "Stop the commits",
     autoCommitBlocked: "This vault asks for a Git commit every {{minutes}} minutes, but its repository runs its own filter commands or keeps its Git data elsewhere, so Doku makes no automatic commits here.",
-    more: "Show {{count}} more lines",
+    more: "Show more lines ({{count}})",
   },
   trash: {
     title: "Trash",
@@ -1045,8 +1100,8 @@ export const en: Dictionary = {
     preparing: "Preparing the notes",
     writing: "Writing the files",
     progress: "{{done}} of {{total}}",
-    doneSite: "Website ready: {{pages}} pages and {{files}} files.",
-    doneMarkdown: "Export ready: {{pages}} notes and {{files}} other files.",
+    doneSite: "Website ready: {{pages}} {{pages:page|pages}} and {{files}} {{files:file|files}}.",
+    doneMarkdown: "Export ready: {{pages}} {{pages:note|notes}} and {{files}} other {{files:file|files}}.",
     site: {
       search: "Search",
       searchPlaceholder: "Search the notes",
@@ -1135,7 +1190,7 @@ export const en: Dictionary = {
     importAction: "Import",
     writing: "Importing",
     progress: "{{done}} of {{total}} files written",
-    done: "Imported {{notes}} notes and {{attachments}} other files.",
+    done: "Imported {{notes}} {{notes:note|notes}} and {{attachments}} other {{attachments:file|files}}.",
     openVault: "Open the vault",
     bookmarksTitle: "Bookmarks",
     errors: {
@@ -1186,7 +1241,7 @@ export const en: Dictionary = {
     writeDeny: "Don't allow",
     commandCategory: "Scripts",
     listAria: "Scripts of the vault",
-    status: { off: "Not allowed", running: "Running", changed: "Changed", failed: "Stopped", 'too-large': "Too large" },
+    status: { off: "Not allowed", waiting: "Waiting for the index", running: "Running", changed: "Changed", failed: "Stopped", 'too-large': "Too large" },
   },
   pdf: {
     fileLabel: "PDF",
@@ -1236,7 +1291,7 @@ export const en: Dictionary = {
     newCanvasPrompt: "Name of the new canvas",
     createError: "The canvas could not be created.",
     fileLabel: "Canvas",
-    label: "Canvas {{name}}: {{nodes}} cards and {{edges}} connections.",
+    label: "Canvas {{name}}: {{nodes}} {{nodes:card|cards}} and {{edges}} {{edges:connection|connections}}.",
     keys: "Double-click the board or press N to add a card. Tab moves between cards and then connections, arrows move the selected ones and Shift with the arrows resizes a card, Enter edits or opens them, Delete removes them. C connects the two selected cards. Plus and minus zoom, 0 fits the board to the view.",
     nodeRole: "card",
     selectedCount: "{{count}} cards selected",
@@ -1324,7 +1379,7 @@ export const en: Dictionary = {
     exportMenu: "Save as image",
     exported: "Graph saved to {{path}}.",
     exportFailed: "The graph could not be saved.",
-    canvasLabel: "Graph of {{notes}} notes and {{links}} links. Arrow keys move it, plus and minus zoom, 0 fits it to the view.",
+    canvasLabel: "Graph of {{notes}} {{notes:note|notes}} and {{links}} {{links:link|links}}. Arrow keys move it, plus and minus zoom, 0 fits it to the view.",
     hover: "Backlinks: {{backlinks}} · links out: {{outlinks}}",
     hoverTag: "Notes: {{count}}",
     local: {
@@ -1409,6 +1464,8 @@ export const en: Dictionary = {
     noVault: 'Open a vault to find notes and search their text.',
     openVault: 'Open vault…',
     indexing: 'Doku is indexing the vault: results will appear in a moment.',
+    tryAfterIndexing: 'Doku is still indexing the vault: try again in a moment.',
+    exportWhileIndexing: 'Doku is still indexing the vault. Export again in a moment: some links and embedded content would be missing now.',
     createNote: 'Create note “{{name}}”',
     notesCount: 'Notes: {{count}}',
     resultsCount: 'Notes: {{count}} · lines: {{lines}}',
@@ -1561,6 +1618,7 @@ export const en: Dictionary = {
     turnOn: "Turn on",
     turnOnLabel: "Turn on {{name}}",
     resultsCount: '{{count}} sections',
+    resultsCountOne: "{{count}} section",
     outlineTitle: 'Contents',
     outlineBody: 'Jump to any chapter of the manual.',
     shortcutKeysHeader: 'Keys',
@@ -1605,6 +1663,7 @@ Write the opening paragraph without hurry.
           'Use `#` and `##` to define a clear hierarchy before the longer text arrives.',
           'Lists and block quotes work well for notes, outlines, revisions, and supporting material.',
           'Inline code and fenced blocks are useful whenever you need exact syntax or paths.',
+          'Write formulas as on GitHub and Obsidian: `$E = mc^2$` inside a line, `$$ … $$` on a line of their own. A price like $5 stays text. Both commands are in the quick actions bar and in the `/` menu.',
         ],
         snippetLabel: 'Markdown example',
         snippet: `# Chapter one
@@ -1875,6 +1934,25 @@ doku.events.on('journal:created', ({ path }) => {
           { keys: "Alt+↑ / Alt+↓", action: "Move the chapter in focus in the book" },
         ],
       },
+      assistants: {
+        title: "AI assistants",
+        summary: "Let Claude, Codex or another assistant search and read a vault, if you want.",
+        intro: "Assistants that support MCP can work with your notes through Doku: they search, read, follow links and list your tasks. It is off until you turn it on, one vault at a time.",
+        bullets: [
+          "Everything happens on this computer: Doku opens no port and connects to nothing. The assistant starts Doku’s server by itself, even while Doku is closed.",
+          "What the assistant reads is sent to the company that runs it: share only the vaults you are happy to send.",
+          "With Read, it searches, reads notes, runs queries and lists tasks, tags and backlinks.",
+          "With Read and write, it also creates notes, adds text at the end of a note, sets properties and completes tasks. It never deletes or renames, and the previous text stays in the history of the note.",
+          "Turn the vault off in Preferences and the assistant loses access at once.",
+        ],
+        steps: [
+          "Open Preferences and go to AI assistants.",
+          "Choose Read for the vault you want to share.",
+          "Under Connect an assistant, pick yours and copy the configuration.",
+          "For Claude Code, run the command in a terminal; for the others, paste the text into their configuration file and restart them.",
+          "Ask the assistant something about your notes, for example which tasks are due this week.",
+        ],
+      },
       pdf: {
         title: "PDF",
         summary: "Read PDFs of the vault and highlight what matters.",
@@ -1951,7 +2029,7 @@ doku.events.on('journal:created', ({ path }) => {
           { keys: 'Esc', action: 'Close menus, dialogs and immersive mode' },
           { keys: '↑ ↓ / PgUp PgDn / Home End / Space', action: 'Scroll the preview page' },
           { keys: '← →', action: 'Scroll the preview sideways when it overflows' },
-          { keys: "Ctrl/Cmd + click on a link", action: "Opens the linked note (vault)" },
+          { keys: "Ctrl/Cmd + click on a link", action: "Opens the linked note (vault); with Shift, shows it in the right panel" },
         ],
       },
       visualBlocks: {
@@ -1966,38 +2044,38 @@ doku.events.on('journal:created', ({ path }) => {
           'Insert a ready template from the quick actions bar; invalid blocks show a clear error instead of breaking the page.',
         ],
         snippetLabel: 'Three blocks to copy',
-        snippet: `## Diagramma
+        snippet: `## Diagram
 
 \`\`\`mermaid
 flowchart LR
-  A[Idea] --> B[Bozza]
-  B --> C[Revisione]
+  A[Idea] --> B[Draft]
+  B --> C[Review]
   C --> D[PDF]
 \`\`\`
 
-## Mappa mentale
+## Mind map
 
 \`\`\`markmap
-# Progetto
-## Ricerca
-## Scrittura
-### Capitoli
-## Pubblicazione
+# Project
+## Research
+## Writing
+### Chapters
+## Publishing
 \`\`\`
 
-## Grafico
+## Chart
 
 \`\`\`chart
 {
   "kind": "chart",
   "chartType": "bar",
-  "title": "Parole per capitolo",
-  "xKey": "capitolo",
-  "yKeys": ["parole"],
+  "title": "Words per chapter",
+  "xKey": "chapter",
+  "yKeys": ["words"],
   "data": [
-    { "capitolo": "1", "parole": 1200 },
-    { "capitolo": "2", "parole": 1850 },
-    { "capitolo": "3", "parole": 940 }
+    { "chapter": "1", "words": 1200 },
+    { "chapter": "2", "words": 1850 },
+    { "chapter": "3", "words": 940 }
   ]
 }
 \`\`\``,
@@ -2046,11 +2124,11 @@ flowchart LR
         bullets: [
           "To start: File → Open vault… and pick a folder, even one you already use with Obsidian or Logseq. The card on the left counts notes, tags and open tasks; the index also follows changes made outside Doku.",
           "Linking: type `[[` and Doku suggests notes by title or alias; `[[Note#` suggests its headings, `((` the blocks that have an id. With `[[Note|other text]]` the link shows different text.",
-          "Following: in the preview a click is enough; in the editor use Ctrl+click (⌘+click on Mac). Rest on a link to see the start of the note without opening it.",
+          "Following: in the preview a click is enough; in the editor use Ctrl+click (⌘+click on Mac). Rest on a link to see the start of the note without opening it. Shift+click (Ctrl+Shift+click in the editor) shows the note in the right panel, beside the one you are reading.",
           "A dashed link leads to a note that does not exist yet: click it and Doku asks whether to create it, and where. It is the quickest way to grow an idea.",
           "References: in the right panel, the tab with the link icon lists the notes that point to the open one, with the line of the link, and those that name it without a link; “Link” turns the mention into a link after a confirmation.",
           "Renaming or moving: File → Rename or move…, or drag the note onto a folder. Doku first lists the notes to update, then fixes every link and keeps a copy of the files in .doku/history.",
-          "A `^id` at the end of a line names that block, to quote elsewhere with `((id))` or `[[Note#^id]]`. The id stays in the file but is hidden in the preview and in the PDF.",
+          "A `^id` at the end of a line names that block, to quote elsewhere with `((id))` or `[[Note#^id]]`. The id stays in the file but is hidden in the preview and in the PDF. The number after a block says how many times other notes point to it: click it to see where.",
           "Pictures: `![[map.png]]` shows a picture of the vault wherever it is, found by its name; `![[map.png|A map]]` adds the text read aloud and `![[map.png|300]]` sets its width. PDFs print it as the preview shows it.",
           "In PDFs of vault notes, links read as text, without an address. Vault and links can be turned off in Preferences → Preview features; “Notes with warnings” on the card flags front matter to fix.",
         ],

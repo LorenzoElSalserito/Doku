@@ -6,6 +6,7 @@ import { DocumentTabs } from './DocumentTabs.js';
 import { FileMenu, type FileMenuVaultSection } from './FileMenu.js';
 import type { SaveState, ViewMode, WorkspaceDocumentTab } from './workspaceTypes.js';
 import { statusLabel } from './workspaceDocuments.js';
+import { useMediaQuery } from './hooks/useMediaQuery.js';
 import {
   ExportIcon,
   PanelLeftIcon,
@@ -16,6 +17,9 @@ import {
   SplitModeIcon,
   WriteModeIcon,
 } from './WorkspaceIcons.js';
+
+/** Below this width the open tab would have no room for its name. */
+const COMPACT_HEADER_QUERY = '(max-width: 860px)';
 
 interface WorkspaceHeaderProps {
   recents: DocumentSummary[];
@@ -55,7 +59,8 @@ interface WorkspaceHeaderProps {
 
 /**
  * Top bar in three zones: [File][tabs] · [panels][view][export] ·
- * [save state][More: save, save as, guide, preferences, about].
+ * [save state][More: save, save as, guide, preferences, about]. In a narrow
+ * window quick actions, outline and export move into More.
  */
 export function WorkspaceHeader({
   recents,
@@ -88,6 +93,29 @@ export function WorkspaceHeader({
   outlineToggle,
 }: WorkspaceHeaderProps) {
   const dict = useDict();
+  // The open tab stays readable: what the menu can hold leaves the bar.
+  const compact = useMediaQuery(COMPACT_HEADER_QUERY);
+  const quickActionsLabel = quickActionsVisible
+    ? dict.workspace.quickActions.toggleHide
+    : dict.workspace.quickActions.toggleShow;
+  const compactEntries: MenuEntry[] = [
+    { kind: 'item', key: 'quick-actions', label: quickActionsLabel, icon: 'magic', onSelect: onToggleQuickActions },
+    ...(outlineToggle
+      ? [{
+          kind: 'item' as const,
+          key: 'outline',
+          label: outlineToggle.label,
+          icon: 'list-nested' as const,
+          shortcut: commandShortcut('view.outline'),
+          checked: outlineToggle.on,
+          onSelect: outlineToggle.onToggle,
+        }]
+      : []),
+    ...(onExport
+      ? [{ kind: 'item' as const, key: 'export', label: dict.workspace.export, icon: 'file-earmark-pdf' as const, onSelect: onExport }]
+      : []),
+    { kind: 'separator', key: 'sep-compact' },
+  ];
 
   const viewOptions: SegmentedOption<ViewMode>[] = [
     {
@@ -147,17 +175,15 @@ export function WorkspaceHeader({
             >
               <PanelLeftIcon />
             </IconButton>
-            <IconButton
-              label={
-                quickActionsVisible
-                  ? dict.workspace.quickActions.toggleHide
-                  : dict.workspace.quickActions.toggleShow
-              }
-              aria-pressed={quickActionsVisible}
-              onClick={onToggleQuickActions}
-            >
-              <QuickActionsIcon />
-            </IconButton>
+            {compact ? null : (
+              <IconButton
+                label={quickActionsLabel}
+                aria-pressed={quickActionsVisible}
+                onClick={onToggleQuickActions}
+              >
+                <QuickActionsIcon />
+              </IconButton>
+            )}
             <IconButton
               label={
                 layout.rightPanelCollapsed
@@ -179,7 +205,7 @@ export function WorkspaceHeader({
               ariaLabel={dict.workspace.previewEyebrow}
               idPrefix="workspace-mode"
             />
-            {outlineToggle ? (
+            {outlineToggle && !compact ? (
               <IconButton
                 label={outlineToggle.label}
                 shortcut={commandShortcut('view.outline')}
@@ -202,7 +228,7 @@ export function WorkspaceHeader({
                 <Icon name="search" size={16} />
               </IconButton>
             ) : null}
-            {onExport ? (
+            {onExport && !compact ? (
               <IconButton label={dict.workspace.export} onClick={onExport}>
                 <ExportIcon />
               </IconButton>
@@ -226,6 +252,7 @@ export function WorkspaceHeader({
           align="end"
           className="workspace__more"
           entries={[
+            ...(compact ? compactEntries : []),
             { kind: 'item', key: 'save', label: dict.workspace.save, icon: 'floppy', shortcut: commandShortcut('file.save'), onSelect: onSave },
             {
               kind: 'item',

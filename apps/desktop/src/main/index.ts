@@ -17,6 +17,10 @@ import {
   registerScriptsChannel,
   registerImportChannel,
   registerVaultExportChannel,
+  registerAssistantsChannel,
+  ownAppImage,
+  keepNoteVersion,
+  consoleKind,
 } from '@doku/infrastructure';
 import { PRODUCT_NAME, RELEASED_FEATURE_FLAGS } from '@doku/application';
 import { createVaultHost } from './utilityVaultHost.js';
@@ -27,6 +31,7 @@ import {
   systemGlibcVersion,
 } from './exportRuntime.js';
 import { createMainWindow, showMainWindow } from './window.js';
+import { saveTextBeforeClose } from './closeGuard.js';
 import { createSplashWindow } from './splash.js';
 import { CrashStateManager } from './crashState.js';
 import { resolvePortableDataPaths } from './portableData.js';
@@ -42,6 +47,16 @@ const logger = new SessionLogger({
   logsDir: join(DOCUMENTS_DATA_DIR, 'logs'),
   processName: 'main',
   appVersion: app.getVersion(),
+  ownFolders: [
+    { name: 'app', dir: app.getAppPath() },
+    // The portable copy for Windows is a folder of the person: beside the program there may be notes.
+    { name: 'app', dir: dirname(process.execPath), only: /^(?:locales|resources)\/|^doku(?:\.exe)?$|^[^/]+\.(?:bin|dat|dll|pak|so[.\d]*)$/i },
+    { name: 'app', dir: process.resourcesPath },
+    { name: 'user-data', dir: ELECTRON_USER_DATA_DIR },
+    { name: 'user-data', dir: ORIGINAL_USER_DATA_DIR },
+    // A person may keep notes in this folder too.
+    { name: 'data', dir: DOCUMENTS_DATA_DIR, only: /^settings\.json/ },
+  ],
 });
 const crashState = new CrashStateManager(DOCUMENTS_DATA_DIR);
 const LOG_RETENTION_MS = 7 * 24 * 60 * 60 * 1000;
@@ -93,7 +108,8 @@ async function bootstrap(): Promise<void> {
     version: app.getVersion(),
     appDataDir: DOCUMENTS_DATA_DIR,
     electronUserDataDir: ELECTRON_USER_DATA_DIR,
-    argv: process.argv,
+    // A file given on the command line may be named without its folder.
+    switches: process.argv.filter((argument) => argument.startsWith('-')),
     isPackaged: app.isPackaged,
     verboseLogging: VERBOSE_LOGGING,
   });
@@ -160,13 +176,25 @@ async function bootstrap(): Promise<void> {
       }
     },
   });
+  const vaultHost = createVaultHost(join(__dirname, 'indexWorker.js'), logger);
   const disposeDocuments = registerDocumentsChannel(repo, {
     userDataDir: DOCUMENTS_DATA_DIR,
     logger,
+    keepVersion: (filePath) => keepNoteVersion(vaultHost, filePath),
   });
-  const vaultHost = createVaultHost(join(__dirname, 'indexWorker.js'), logger);
   const disposeVault = registerVaultChannel(repo, vaultHost, logger);
   const disposeScripts = registerScriptsChannel(vaultHost, join(__dirname, 'scriptWorker.js'), logger);
+  const disposeAssistants = registerAssistantsChannel(
+    repo,
+    {
+      source: join(__dirname, 'mcp', 'doku-mcp.cjs'),
+      userDataDir: electronUserDataDir,
+      dataDir: DOCUMENTS_DATA_DIR,
+      execPath: process.execPath,
+      appImage: ownAppImage(process),
+    },
+    logger,
+  );
   const disposeImport = registerImportChannel({ tempDir: join(app.getPath('userData'), 'import-scratch'), logger });
   logStartup('ipc-registration-finished');
   logStartup('export-runtime-resolve-started');
@@ -227,6 +255,7 @@ async function bootstrap(): Promise<void> {
   });
   mainWindow = createMainWindow({ preloadPath, rendererDevUrl, rendererFile, safeMode });
   attachWindowDiagnostics(mainWindow);
+  saveTextBeforeClose(mainWindow);
   armMainWindowRevealFallback(mainWindow);
   dispatchPendingOpenFiles(mainWindow);
   scheduleHealthyBootstrap();
@@ -248,6 +277,7 @@ async function bootstrap(): Promise<void> {
       logStartup('main-window-recreate-started');
       mainWindow = createMainWindow({ preloadPath, rendererDevUrl, rendererFile, safeMode });
       attachWindowDiagnostics(mainWindow);
+      saveTextBeforeClose(mainWindow);
       armMainWindowRevealFallback(mainWindow);
       dispatchPendingOpenFiles(mainWindow);
       logStartup('main-window-recreate-finished');
@@ -270,6 +300,7 @@ async function bootstrap(): Promise<void> {
     disposeExport();
     disposeVault();
     void disposeScripts();
+    disposeAssistants();
     disposeImport();
     disposeVaultExport();
     void vaultHost.dispose();
@@ -369,15 +400,12 @@ function markBootstrapHealthy(reason: string): void {
     clearTimeout(healthyBootstrapTimer);
     healthyBootstrapTimer = null;
   }
-  void crashState
-    .markBootstrapHealthy()
-    .then(() => logStartup('healthy', { reason, ...crashState.snapshot }))
-    .catch((err) =>
-      logger.warn('app:bootstrap-healthy-failed', {
-        reason,
-        error: serializeErrorForLog(err),
-      }),
-    );
+  try {
+    crashState.markBootstrapHealthy();
+    logStartup('healthy', { reason, ...crashState.snapshot });
+  } catch (err) {
+    logger.warn('app:bootstrap-healthy-failed', { reason, error: serializeErrorForLog(err) });
+  }
 }
 
 function registerFileOpenHandlers(): void {
@@ -623,7 +651,7 @@ function attachWindowDiagnostics(window: BrowserWindow): void {
     logger[consoleLevel]('renderer:console-message', {
       id: window.id,
       level,
-      message,
+      message: consoleKind(message),
       line,
       sourceId,
     });
@@ -657,8 +685,8 @@ function registerProcessDiagnostics(): void {
       // Some signals are not catchable on all platforms; ignore.
     }
   }
-  app.on('child-process-gone', (_event, details) => {
-    logger.error('app:child-process-gone', { ...details, latestRendererEvent });
+  app.on('child-process-gone', (_event, { name: processName, ...details }) => {
+    logger.error('app:child-process-gone', { processName, ...details, latestRendererEvent });
     void logCrashpadPendingDumps();
   });
   app.on('render-process-gone', (_event, webContents, details) => {

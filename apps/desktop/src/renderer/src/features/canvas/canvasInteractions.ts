@@ -236,6 +236,26 @@ export function setLabel(canvas: CanvasData, id: string, value: string): CanvasD
   return canvas;
 }
 
+/** What `setLabel` sets, `''` when there is none; null when the card or connection is not there. */
+export function labelOf(canvas: CanvasData, id: string): string | null {
+  const node = canvas.nodes.find((item) => item.id === id);
+  if (node) return node.type === 'text' ? node.text : node.type === 'group' ? (node.label ?? '') : '';
+  const edge = canvas.edges.find((item) => item.id === id);
+  return edge ? (edge.label ?? '') : null;
+}
+
+/**
+ * `theirs`, a version written elsewhere, with the text being typed here in `id`. A card or connection
+ * they no longer have comes back from `mine` (a connection with its two cards), so no word is lost.
+ */
+export function keepTyped(theirs: CanvasData, mine: CanvasData, id: string, value: string): CanvasData {
+  if (labelOf(theirs, id) !== null) return setLabel(theirs, id, value);
+  const edge = mine.edges.find((item) => item.id === id);
+  const wanted = new Set(edge ? [edge.fromNode, edge.toNode] : [id]);
+  const back = mine.nodes.filter((node) => wanted.has(node.id) && !theirs.nodes.some((item) => item.id === node.id));
+  return setLabel({ ...theirs, nodes: [...theirs.nodes, ...back], edges: edge ? [...theirs.edges, edge] : theirs.edges }, id, value);
+}
+
 /** A text node turned into a file node showing `file`, in the same place. */
 export function textToFile(canvas: CanvasData, id: string, file: string): CanvasData {
   return {

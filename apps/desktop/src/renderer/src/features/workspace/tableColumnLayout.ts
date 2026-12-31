@@ -7,7 +7,8 @@
  * so identical fractions give identical wrapping in all three renderings.
  *
  * Model: every column needs at least its longest unbreakable body token
- * (`min`) and would like its longest line (`max`).
+ * (`min`) and would like its longest line (`max`). A column that would cut a
+ * word of its header takes what it lacks from the others, while there is room.
  *
  * 1. "fit": with the regular cell padding every column gets at least its
  *    minimum and the leftover width is shared in proportion to how much each
@@ -132,6 +133,8 @@ export function chunkToken(token: string, contentWidthEm: number): string[] | nu
 interface ColumnMeasure {
   /** Widest unbreakable body token, em. */
   tokenEm: number;
+  /** Widest unbreakable token of the header, em. */
+  headerEm: number;
   /** Longest line (capped), em. */
   lineEm: number;
   /** Longest line in characters, to tell prose columns apart. */
@@ -144,14 +147,15 @@ const MAX_LINE_EM = TABLE_MAX_LINE_CHARS * 0.55;
 function measure(columns: TableColumnText[]): ColumnMeasure[] {
   return columns.map((column) => {
     const bodyTokens = column.cells.map(longestTokenEm);
-    const tokenEm = bodyTokens.length > 0 ? Math.max(...bodyTokens) : longestTokenEm(column.header);
+    const headerEm = longestTokenEm(column.header);
+    const tokenEm = bodyTokens.length > 0 ? Math.max(...bodyTokens) : headerEm;
     const lineEm = Math.max(textWidthEm(column.header), ...column.cells.map(textWidthEm), 0);
     const lineChars = Math.max(
       Array.from(column.header).length,
       ...column.cells.map((cell) => Array.from(cell).length),
       0,
     );
-    return { tokenEm, lineEm: Math.min(lineEm, MAX_LINE_EM), lineChars };
+    return { tokenEm, headerEm, lineEm: Math.min(lineEm, MAX_LINE_EM), lineChars };
   });
 }
 
@@ -171,6 +175,17 @@ function distribute(minimums: number[], maximums: number[], available: number): 
   const sumGrowth = growth.reduce((sum, value) => sum + value, 0);
   return minimums.map((minimum, index) =>
     sumGrowth > 0 ? minimum + (extra * growth[index]!) / sumGrowth : minimum + (extra * minimum) / sumMin,
+  );
+}
+
+/** Brings every width to its floor with what the wider columns have to spare; the floors fit in the total. */
+function raise(widths: number[], floors: number[]): number[] {
+  const spare = widths.map((width, index) => Math.max(width - floors[index]!, 0));
+  const sumSpare = spare.reduce((sum, value) => sum + value, 0);
+  const lacking = floors.reduce((sum, floor, index) => sum + Math.max(floor - widths[index]!, 0), 0);
+  if (lacking <= 0) return widths;
+  return widths.map((width, index) =>
+    spare[index]! > 0 ? width - (lacking * spare[index]!) / sumSpare : floors[index]!,
   );
 }
 
@@ -196,6 +211,11 @@ function shrink(minimums: number[], measures: ColumnMeasure[], available: number
   return widths;
 }
 
+const PADDINGS: ReadonlyArray<{ mode: TableLayoutMode; paddingEm: number }> = [
+  { mode: 'fit', paddingEm: TABLE_PADDING_EM },
+  { mode: 'dense', paddingEm: TABLE_DENSE_PADDING_EM },
+];
+
 export function layoutTableColumns(
   columns: TableColumnText[],
   availableEm: number,
@@ -208,32 +228,27 @@ export function layoutTableColumns(
   const measures = measure(columns);
   const available = Math.max(availableEm, count * minimumWidth(MIN_TOKEN_EM, TABLE_DENSE_PADDING_EM));
 
-  let mode: TableLayoutMode = 'fit';
-  let paddingEm = TABLE_PADDING_EM;
-  let minimums = measures.map((column) => minimumWidth(column.tokenEm, paddingEm));
-  let widths: number[];
-
   const sum = (values: number[]) => values.reduce((total, value) => total + value, 0);
 
-  if (sum(minimums) <= available) {
-    widths = distribute(
-      minimums,
-      measures.map((column, index) => maximumWidth(column.lineEm, minimums[index]!, paddingEm)),
-      available,
+  const minimumsAt = (paddingEm: number, wholeHeaders: boolean) =>
+    measures.map(({ tokenEm, headerEm }) =>
+      minimumWidth(wholeHeaders ? Math.max(tokenEm, headerEm) : tokenEm, paddingEm),
     );
-  } else {
-    mode = 'dense';
-    paddingEm = TABLE_DENSE_PADDING_EM;
-    minimums = measures.map((column) => minimumWidth(column.tokenEm, paddingEm));
-    widths =
-      sum(minimums) <= available
-        ? distribute(
-            minimums,
-            measures.map((column, index) => maximumWidth(column.lineEm, minimums[index]!, paddingEm)),
-            available,
-          )
-        : shrink(minimums, measures, available, paddingEm);
-  }
+  const fitting = [true, false]
+    .flatMap((wholeHeaders) => PADDINGS.map((padding) => ({ ...padding, floors: minimumsAt(padding.paddingEm, wholeHeaders) })))
+    .find(({ floors }) => sum(floors) <= available);
+  const { mode, paddingEm } = fitting ?? PADDINGS.at(-1)!;
+  const minimums = minimumsAt(paddingEm, false);
+  const widths = fitting
+    ? raise(
+        distribute(
+          minimums,
+          measures.map((column, index) => maximumWidth(column.lineEm, minimums[index]!, paddingEm)),
+          available,
+        ),
+        fitting.floors,
+      )
+    : shrink(minimums, measures, available, paddingEm);
 
   const total = sum(widths);
   const fractions = widths.map((width) => width / total);

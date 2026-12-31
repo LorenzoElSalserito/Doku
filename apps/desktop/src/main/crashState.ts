@@ -1,4 +1,4 @@
-import { promises as fs } from 'node:fs';
+import { promises as fs, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 const CRASH_STATE_FILENAME = 'crash-state.json';
@@ -27,13 +27,16 @@ export class CrashStateManager {
     await this.write();
   }
 
-  async markBootstrapHealthy(): Promise<void> {
-    await this.read();
+  /**
+   * Synchronous, because it also runs while the app quits: an asynchronous write may not reach the
+   * disk in time, and the next start would take a normal exit for a crash.
+   */
+  markBootstrapHealthy(): void {
     if (this.state.consecutiveCrashes === 0) {
       return;
     }
     this.state = { consecutiveCrashes: 0, lastBootstrapAt: this.state.lastBootstrapAt };
-    await this.write();
+    writeFileSync(this.filePath, this.serialized(), 'utf-8');
   }
 
   isInSafeMode(): boolean {
@@ -66,6 +69,10 @@ export class CrashStateManager {
 
   private async write(): Promise<void> {
     await fs.mkdir(join(this.filePath, '..'), { recursive: true });
-    await fs.writeFile(this.filePath, JSON.stringify(this.state, null, 2), 'utf-8');
+    await fs.writeFile(this.filePath, this.serialized(), 'utf-8');
+  }
+
+  private serialized(): string {
+    return JSON.stringify(this.state, null, 2);
   }
 }

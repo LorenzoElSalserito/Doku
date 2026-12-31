@@ -53,6 +53,19 @@ export function registerScriptsChannel(host: VaultHost, workerPath: string, logg
   const vault: ScriptVault = {
     root: async () => (await host.call('current'))?.rootPath ?? null,
     scripts: () => host.call('scripts'),
+    // A status that cannot be read stops nothing: the calls that follow say what is wrong.
+    indexed: () => host.call('status').then(({ state }) => state !== 'loading-cache' && state !== 'indexing', () => true),
+    onIndexed: (listener) => {
+      // `ready` comes again at every change of a note: only the end of a pass counts.
+      let building = true;
+      return host.onStatus(({ state }) => {
+        if (state === 'loading-cache' || state === 'indexing') building = true;
+        else if (building && state !== 'idle') {
+          building = false;
+          listener();
+        }
+      });
+    },
     notes: async () => (await host.call('listNotes', { limit: MAX_LISTED_NOTES, offset: 0 })).map(({ path, title }) => ({ path, title })),
     read: async (path) => (await host.call('read', path)).content,
     target: (path) => host.call('scriptTarget', path),

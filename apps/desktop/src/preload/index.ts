@@ -25,6 +25,14 @@ const handleOpenFileRequest = (_event: Electron.IpcRendererEvent, payload: { fil
 
 ipcRenderer.on(IPC_CHANNELS.documentsOpenFileRequest, handleOpenFileRequest);
 
+let beforeClosing: (() => Promise<boolean>) | null = null;
+ipcRenderer.on(IPC_CHANNELS.systemWindowClosing, () => {
+  // Without anyone to ask there is nothing to save; an error must not close the window on unsaved text.
+  void (beforeClosing?.() ?? Promise.resolve(true))
+    .catch(() => false)
+    .then((mayClose) => ipcRenderer.send(IPC_CHANNELS.systemWindowClosingAnswer, mayClose));
+});
+
 const bridge: DokuBridge = {
   settings: {
     get: () => ipcRenderer.invoke(IPC_CHANNELS.settingsGet),
@@ -43,6 +51,12 @@ const bridge: DokuBridge = {
     logEvent: (event, context) =>
       ipcRenderer.invoke(IPC_CHANNELS.systemLogEvent, { event, context }),
     prepareForUninstall: () => ipcRenderer.invoke(IPC_CHANNELS.systemPrepareForUninstall),
+    onWindowClosing: (listener) => {
+      beforeClosing = listener;
+      return () => {
+        if (beforeClosing === listener) beforeClosing = null;
+      };
+    },
   },
   documents: {
     openMarkdownFile: () => ipcRenderer.invoke(IPC_CHANNELS.documentsOpenMarkdownFile),
@@ -177,6 +191,9 @@ const bridge: DokuBridge = {
     site: (request) => ipcRenderer.invoke(IPC_CHANNELS.vaultExportSite, request),
     reveal: () => ipcRenderer.invoke(IPC_CHANNELS.vaultExportReveal),
     onProgress: (listener) => subscribe(IPC_CHANNELS.vaultExportProgress, listener),
+  },
+  assistants: {
+    launch: (rootPath) => ipcRenderer.invoke(IPC_CHANNELS.assistantsLaunch, rootPath),
   },
 };
 

@@ -7,8 +7,9 @@ import { promisify } from 'node:util';
 import { PdfExportRequestSchema, type PdfExportRequest, type PdfExportResult } from '@doku/schemas';
 import { shouldInjectPandocTitle } from './markdownTitle.js';
 import { BOOK_WEASY_CSS, bookPandocArgs } from './bookFormat.js';
-import { pandocFilterEnv, pandocInputFormat } from './pandocInput.js';
-import { buildWeasyTypographyCss, resolvePdfTypography } from './pdfTypography.js';
+import { drawFormulas } from './formulas.js';
+import { joinFormulaLines, pandocFilterEnv, pandocInputFormat } from './pandocInput.js';
+import { buildWeasyPaletteCss, buildWeasyTypographyCss, fileUrl, resolvePdfTypography } from './pdfTypography.js';
 import { materializeVisualAssets } from './visualAssets.js';
 
 const execFileAsync = promisify(execFile);
@@ -26,6 +27,8 @@ interface WeasyPdfExportServiceOptions {
   pythonPath?: string;
   /** Pandoc Lua filter shared with the LuaLaTeX profile (table widths, task boxes). */
   tableFilterPath?: string;
+  /** KaTeX's stylesheet, with its fonts next to it (`katex/` in the export runtime). */
+  katexStylesheetPath?: string;
 }
 
 export class WeasyPdfExportService {
@@ -34,6 +37,7 @@ export class WeasyPdfExportService {
   private readonly pythonExecutablePath: string;
   private readonly pandocPath: string;
   private readonly tableFilterPath: string;
+  private readonly katexStylesheetPath: string;
   private readonly runtimeEnv: NodeJS.ProcessEnv;
 
   constructor(options: WeasyPdfExportServiceOptions = {}) {
@@ -42,6 +46,8 @@ export class WeasyPdfExportService {
     this.pythonExecutablePath = options.pythonExecutablePath ?? 'python3';
     this.pandocPath = options.pandocPath ?? 'pandoc';
     this.tableFilterPath = options.tableFilterPath ?? DEFAULT_TABLE_FILTER_PATH;
+    this.katexStylesheetPath =
+      options.katexStylesheetPath ?? join(dirname(this.printStylesheetPath), 'katex/katex.min.css');
     this.runtimeEnv = buildNativeRuntimeEnvironment(
       options.nativeLibraryDir,
       options.pythonHome,
@@ -71,7 +77,7 @@ export class WeasyPdfExportService {
         tempDir,
         'png-or-svg',
       );
-      await writeFile(markdownPath, markdown, 'utf-8');
+      await writeFile(markdownPath, joinFormulaLines(markdown), 'utf-8');
       await copyFile(this.printStylesheetPath, stylesheetPath);
       await writeFile(
         stylesheetPath,
@@ -81,6 +87,7 @@ export class WeasyPdfExportService {
         ),
         { flag: 'a' },
       );
+      if (input.palette) await writeFile(stylesheetPath, buildWeasyPaletteCss(input.palette), { flag: 'a' });
       if (input.book) await writeFile(stylesheetPath, BOOK_WEASY_CSS, { flag: 'a' });
       await mkdir(dirname(outputPath), { recursive: true });
 
@@ -91,6 +98,7 @@ export class WeasyPdfExportService {
         input,
         this.pandocPath,
         this.tableFilterPath,
+        this.katexStylesheetPath,
         this.runtimeEnv,
       );
       await renderPdf(htmlPath, outputPath, this.weasyScriptPath, this.pythonExecutablePath, this.runtimeEnv);
@@ -115,6 +123,7 @@ async function renderHtml(
   input: PdfExportRequest,
   pandocPath: string,
   tableFilterPath: string,
+  katexStylesheetPath: string,
   runtimeEnv: NodeJS.ProcessEnv,
 ): Promise<void> {
   try {
@@ -145,7 +154,7 @@ async function renderHtml(
     throw humanizeWeasyError(error);
   }
   const html = await readFile(htmlPath, 'utf-8');
-  const located = withDriveFileUrls(html);
+  const located = withFormulas(withDriveFileUrls(html), katexStylesheetPath);
   if (located !== html) await writeFile(htmlPath, located, 'utf-8');
 }
 
@@ -155,6 +164,13 @@ async function renderHtml(
  */
 export function withDriveFileUrls(html: string): string {
   return html.replace(/(<img\b[^>]*?\ssrc=")([A-Za-z]):[\\/]/g, '$1file:///$2:/');
+}
+
+/** Draws the formulas; their stylesheet comes first, so the print stylesheet has the last word. */
+function withFormulas(html: string, katexStylesheetPath: string): string {
+  const drawn = drawFormulas(html, 'html');
+  if (drawn === html) return html;
+  return drawn.replace('<head>', () => `<head>\n<link rel="stylesheet" href="${fileUrl(katexStylesheetPath)}" />`);
 }
 
 async function renderPdf(

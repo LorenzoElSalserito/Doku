@@ -12,6 +12,7 @@ import type { QueryTokenMeta } from './markdownItQueries.js';
 import { printableQueries } from './printQueries.js';
 import { QueryBlock, type QueryHost } from './QueryBlock.js';
 import { useQueryActions } from './useQueryActions.js';
+import { trackWrite } from '../../leaving.js';
 
 /** Folder of the vault that "Open as note" writes saved views into. */
 const VIEWS_FOLDER = 'Views';
@@ -99,18 +100,18 @@ export function useQueryTools(input: QueryToolsInput): QueryTools {
       const { notify, openHostFile } = shell.current;
       const base = (title ?? copy.untitled).replace(/[\\/:*?"<>|#^[\]]+/g, ' ').trim() || copy.untitled;
       try {
-        await window.doku.vault.createEntry({ parent: '', name: VIEWS_FOLDER, kind: 'directory' }).catch((error: unknown) => {
+        await trackWrite(window.doku.vault.createEntry({ parent: '', name: VIEWS_FOLDER, kind: 'directory' })).catch((error: unknown) => {
           if (vaultErrorCodeOf(error) !== 'already-exists') throw error;
         });
         for (let attempt = 1; attempt <= MAX_NAME_TRIES; attempt += 1) {
           const name = attempt === 1 ? base : `${base} ${attempt}`;
           try {
-            const created = await window.doku.vault.createEntry({
+            const created = await trackWrite(window.doku.vault.createEntry({
               parent: VIEWS_FOLDER,
               name,
               kind: 'markdown',
               content: viewNote(meta, name),
-            });
+            }));
             openHostFile(created.path);
             notify(copy.savedAs.replace('{{title}}', name));
             return;

@@ -25,8 +25,10 @@ import {
 } from '@doku/application';
 import { LANGUAGES } from '../../i18n/keys.js';
 import { useDict } from '../../i18n/I18nProvider.js';
+import { readyToLeave } from '../../leaving.js';
 import { CustomThemeDialog } from './CustomThemeDialog.js';
 import { SnippetsField } from './SnippetsField.js';
+import { AssistantsField } from './AssistantsField.js';
 
 interface SettingsDialogProps {
   open: boolean;
@@ -68,12 +70,14 @@ export function SettingsDialog({
   const sectionLabels = dict.settings.sections;
   const vaultEnabled = isFeatureEnabled(settings.features, 'vault');
   const snippetsEnabled = isFeatureEnabled(settings.features, 'templates');
+  const assistantsEnabled = vaultEnabled && window.doku.assistants !== undefined;
   const sections: Array<{ id: SettingsSectionId; label: string }> = [
     { id: 'general', label: sectionLabels.general },
     { id: 'appearance', label: sectionLabels.appearance },
     { id: 'files', label: sectionLabels.files },
     ...(vaultEnabled ? [{ id: 'vault' as const, label: dict.settings.vault.title }] : []),
     ...(snippetsEnabled ? [{ id: 'snippets' as const, label: dict.snippets.title }] : []),
+    ...(assistantsEnabled ? [{ id: 'assistants' as const, label: dict.assistants.title }] : []),
     ...(previewFeatures.length > 0
       ? [{ id: 'features' as const, label: dict.settings.previewFeatures.title }]
       : []),
@@ -251,6 +255,12 @@ export function SettingsDialog({
             </SettingsSection>
           ) : null}
 
+          {assistantsEnabled ? (
+            <SettingsSection id="assistants">
+              <AssistantsField settings={settings} onUpdate={onUpdate} />
+            </SettingsSection>
+          ) : null}
+
           {previewFeatures.length > 0 ? (
             <SettingsSection id="features">
               <PreviewFeaturesField
@@ -283,6 +293,11 @@ export function SettingsDialog({
                     return;
                   }
                   setUninstallPreparing(true);
+                  // Once the preparation starts nothing is saved any more.
+                  if (!(await readyToLeave())) {
+                    setUninstallPreparing(false);
+                    return;
+                  }
                   logSettingsDialogEvent('uninstall-preparation-confirmed');
                   void window.doku.system.prepareForUninstall();
                 }}
@@ -435,7 +450,7 @@ function FontSelect({
   );
 }
 
-type SettingsSectionId = 'general' | 'appearance' | 'files' | 'vault' | 'snippets' | 'features' | 'advanced';
+type SettingsSectionId = 'general' | 'appearance' | 'files' | 'vault' | 'snippets' | 'assistants' | 'features' | 'advanced';
 
 /** One group of preferences; the side navigation scrolls to it. */
 function SettingsSection({

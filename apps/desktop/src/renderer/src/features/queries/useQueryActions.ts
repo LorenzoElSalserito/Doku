@@ -2,6 +2,7 @@ import { useMemo, useRef } from 'react';
 import { vaultErrorCodeOf, type PropertySetRequest, type PropertyValueType, type QueryRowItem } from '@doku/application';
 import { setPageProperty, setPlanning, type PlanningKind } from '@doku/domain';
 import { useDict } from '../../i18n/I18nProvider.js';
+import { trackWrite } from '../../leaving.js';
 import { useLinkRewrites } from '../links/useLinkRewrites.js';
 import type { TaskActions } from '../journal/useTaskActions.js';
 
@@ -66,7 +67,7 @@ export function useQueryActions(input: QueryActionsInput): QueryActions {
         return false;
       }
       try {
-        await write();
+        await trackWrite(write());
         await tabs.reload([row.path]);
         return true;
       } catch (error) {

@@ -34,4 +34,13 @@ describe('Inspector', () => {
     render(<Inspector label="Inspector" panes={[DOCUMENT, REFERENCES]} />);
     expect(screen.getByRole('tab', { name: 'References' })).toHaveAttribute('aria-selected', 'true');
   });
+
+  it('forgets a pane that is not there at the next start', () => {
+    window.localStorage.setItem('doku.inspector.pane', 'references');
+    const beside: InspectorPane = { ...DOCUMENT, id: 'beside', label: 'Side note', transient: true };
+    render(<Inspector label="Inspector" panes={[DOCUMENT, REFERENCES, beside]} />);
+    fireEvent.click(screen.getByRole('tab', { name: 'Side note' }));
+    expect(screen.getByRole('tab', { name: 'Side note' })).toHaveAttribute('aria-selected', 'true');
+    expect(window.localStorage.getItem('doku.inspector.pane')).toBe('references');
+  });
 });
